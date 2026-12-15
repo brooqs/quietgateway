@@ -23,15 +23,16 @@
 - Proxy host list, create, edit, and delete interface
 - Allowlisted, location-scoped advanced Nginx directives
 
-## Phase 2 — TLS and Let's Encrypt
+## Phase 2 — TLS and Let's Encrypt (in progress)
 
 - HTTP-01 challenge server blocks
-- Direct ACME client based on `lego`
-- Certificate creation and renewal
-- Automatic renewal scheduler
-- Domain validation status and error reporting
-- Cloudflare DNS-01 provider
-- Pluggable DNS provider interface
+- Direct ACME client based on `lego` (completed)
+- Certificate creation and renewal (completed)
+- Automatic renewal scheduler (completed)
+- Domain validation status and error reporting (completed)
+- Cloudflare DNS-01 provider with wildcard certificates (completed)
+- Proxy host TLS assignment and Force SSL redirects (completed)
+- Pluggable DNS provider interface (planned)
 
 ## Phase 3 — Proxy management features
 
@@ -60,7 +61,8 @@
 - Nginx management inside a container
 - systemd package
 - Debian/RPM packaging
-- Multi-platform releases with GoReleaser
+- Multi-platform releases with GoReleaser (Debian packages completed as the initial stage)
+- systemd service unit included in the Debian package (completed)
 - Platform-specific Nginx binaries distributed as packages
 
 ## Quality gates

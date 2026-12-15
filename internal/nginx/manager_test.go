@@ -101,6 +101,86 @@ func TestRenderSecuresHTTPSUpstreams(t *testing.T) {
 	}
 }
 
+func TestRenderTLSProxyHostWithForceSSL(t *testing.T) {
+	certificateID := int64(7)
+	content, err := Render([]model.ProxyHost{{
+		Name:               "TLS host",
+		DomainNames:        []string{"app.example.com"},
+		ForwardScheme:      "http",
+		ForwardHost:        "127.0.0.1",
+		ForwardPort:        8080,
+		Enabled:            true,
+		CertificateID:      &certificateID,
+		ForceSSL:           true,
+		SSLCertificatePath: "/var/lib/npm-go/certificates/7/fullchain.pem",
+		SSLPrivateKeyPath:  "/var/lib/npm-go/certificates/7/privkey.pem",
+	}})
+	if err != nil {
+		t.Fatalf("render TLS configuration: %v", err)
+	}
+	output := string(content)
+	for _, expected := range []string{
+		"listen 443 ssl;",
+		"listen [::]:443 ssl;",
+		`ssl_certificate "/var/lib/npm-go/certificates/7/fullchain.pem";`,
+		`ssl_certificate_key "/var/lib/npm-go/certificates/7/privkey.pem";`,
+		"ssl_protocols TLSv1.2 TLSv1.3;",
+		"return 301 https://$host$request_uri;",
+	} {
+		if !strings.Contains(output, expected) {
+			t.Fatalf("expected %q in TLS output:\n%s", expected, output)
+		}
+	}
+	if strings.Count(output, "proxy_pass http://127.0.0.1:8080;") != 1 {
+		t.Fatalf("forced TLS host must only proxy through the HTTPS server:\n%s", output)
+	}
+	if strings.Count(output, "server_name app.example.com;") != 2 {
+		t.Fatalf("expected HTTP redirect and HTTPS server blocks:\n%s", output)
+	}
+}
+
+func TestRenderTLSProxyHostWithoutForceSSLProxiesBothSchemes(t *testing.T) {
+	certificateID := int64(8)
+	content, err := Render([]model.ProxyHost{{
+		Name:               "TLS optional host",
+		DomainNames:        []string{"optional.example.com"},
+		ForwardScheme:      "http",
+		ForwardHost:        "127.0.0.1",
+		ForwardPort:        8080,
+		Enabled:            true,
+		CertificateID:      &certificateID,
+		ForceSSL:           false,
+		SSLCertificatePath: "/var/lib/npm-go/certificates/8/fullchain.pem",
+		SSLPrivateKeyPath:  "/var/lib/npm-go/certificates/8/privkey.pem",
+	}})
+	if err != nil {
+		t.Fatalf("render TLS configuration: %v", err)
+	}
+	output := string(content)
+	if strings.Contains(output, "return 301 https://") {
+		t.Fatalf("did not expect a redirect without ForceSSL:\n%s", output)
+	}
+	if strings.Count(output, "proxy_pass http://127.0.0.1:8080;") != 2 {
+		t.Fatalf("expected HTTP and HTTPS proxy locations:\n%s", output)
+	}
+}
+
+func TestRenderRejectsCertificateWithoutPaths(t *testing.T) {
+	certificateID := int64(9)
+	_, err := Render([]model.ProxyHost{{
+		Name:          "Broken TLS host",
+		DomainNames:   []string{"broken.example.com"},
+		ForwardScheme: "http",
+		ForwardHost:   "127.0.0.1",
+		ForwardPort:   8080,
+		Enabled:       true,
+		CertificateID: &certificateID,
+	}})
+	if err == nil || !strings.Contains(err.Error(), "without certificate and key paths") {
+		t.Fatalf("expected missing certificate path error, got %v", err)
+	}
+}
+
 func TestConfigurationIncludedRequiresExactMarkerLine(t *testing.T) {
 	directory := t.TempDir()
 	includeDirectory := filepath.Join(directory, "conf.d")

@@ -16,6 +16,9 @@ A Go + JavaScript + HTML reverse proxy management panel inspired by Nginx Proxy 
 - Deterministic Nginx configuration generation
 - Nginx validation with `nginx -T`, include verification, and controlled reload
 - SNI and certificate verification for HTTPS upstreams
+- Let's Encrypt certificates with Cloudflare DNS-01 validation, including wildcard certificates and automatic renewal
+- HTTPS proxy hosts with optional HTTP-to-HTTPS redirection
+- Debian packaging with a systemd service unit
 - Vanilla HTML, CSS, and JavaScript frontend with no runtime Node.js dependency
 
 Documentation:
@@ -91,7 +94,30 @@ The workflow needs an online Gitea Actions runner and uses the job token exposed
 sudo apt install ./npm-go_<version>_amd64.deb
 ```
 
-The package installs `/usr/bin/npm-go` and documentation under `/usr/share/doc/npm-go/`; it does not modify Nginx configuration or create a systemd unit automatically.
+The package installs `/usr/bin/npm-go`, documentation under `/usr/share/doc/npm-go/`, the `npm-go.service` systemd unit, and `/etc/npm-go/npm-go.env.example`. It does not modify Nginx configuration or start the service automatically.
+
+### systemd service
+
+After installing the Debian package, prepare the environment file and start the service:
+
+```bash
+sudo cp /etc/npm-go/npm-go.env.example /etc/npm-go/npm-go.env
+sudo chmod 600 /etc/npm-go/npm-go.env
+sudo editor /etc/npm-go/npm-go.env
+sudo systemctl enable --now npm-go
+sudo systemctl status npm-go
+```
+
+The packaged unit runs `/usr/bin/npm-go serve --data-dir /var/lib/npm-go` and reads optional settings from `/etc/npm-go/npm-go.env`. Set `NPM_GO_LISTEN=0.0.0.0:8090` in that file if the panel must be reachable from the LAN; the default remains loopback-only. The service runs as root because it must write Nginx include files and reload the local Nginx service. If you previously ran npm-go manually using `/root/.config/npm-go`, stop the manual process and copy that data directory to `/var/lib/npm-go` before enabling the service.
+
+Common service commands:
+
+```bash
+sudo systemctl start npm-go
+sudo systemctl stop npm-go
+sudo systemctl restart npm-go
+sudo journalctl -u npm-go -f
+```
 
 ## Password recovery
 
@@ -123,6 +149,8 @@ The reset increments the account credential version, revokes every active sessio
 | `NPM_GO_SESSION_TTL` | `24h` | Session lifetime |
 | `NPM_GO_SECURE_COOKIE` | `false` | Set to `true` when the service is only available over HTTPS |
 | `NPM_GO_TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDRs allowed to supply `X-Forwarded-For` |
+| `NPM_GO_CLOUDFLARE_API_TOKEN` | empty | Cloudflare API token with Zone:Read and DNS:Edit permissions for ACME DNS-01 |
+| `NPM_GO_ACME_STAGING` | `false` | Use the Let's Encrypt staging directory instead of production |
 
 Most settings are also available as command-line flags. Run the binary with `--help` to list them. Malformed environment values stop startup instead of silently selecting a fallback. An explicitly configured CA bundle must point to an accessible regular file.
 
@@ -169,6 +197,25 @@ The expanded configuration must contain an exact configuration-file marker for t
 
 Nginx commands use a fixed executable and separate arguments. They never invoke a shell. Commands have bounded execution time, and on Unix the entire command process group is terminated on timeout so descendant processes cannot keep output pipes open indefinitely.
 
+## TLS certificates with Cloudflare DNS-01
+
+Certificate issuance uses Let's Encrypt ACME DNS-01 through Cloudflare. Configure a Cloudflare API token with **Zone:Read** and **DNS:Edit** permissions for the managed zones, then set it in the service environment:
+
+```bash
+NPM_GO_CLOUDFLARE_API_TOKEN='your-cloudflare-api-token'
+```
+
+The token is read from the environment and is not stored in SQLite. Use `--acme-staging` or `NPM_GO_ACME_STAGING=true` while testing against the Let's Encrypt staging directory. The panel's **Sertifikalar** section creates and renews certificates; certificate and private key files are stored under `<data-dir>/certificates/<id>/` with restrictive permissions.
+
+Wildcard certificates require both the wildcard and the apex domain when the apex must also be served:
+
+```text
+*.example.com
+example.com
+```
+
+A wildcard certificate covers exactly one leftmost label: `*.example.com` covers `app.example.com`, but not `example.com` or `a.b.example.com`. Assign a certificate to a proxy host from the host dialog. When **HTTP'yi HTTPS'e yönlendir** is enabled, Nginx listens on ports 80 and 443 and redirects HTTP requests to HTTPS; otherwise it proxies both schemes. Nginx management must be enabled for TLS hosts. Certificates expiring within 30 days are renewed automatically by a background scheduler every 12 hours, and Nginx is reloaded after a successful renewal.
+
 ## Custom proxy configuration
 
 Each proxy host supports:
@@ -208,7 +255,8 @@ The current test suite covers:
 
 - SQLite migrations, users, credential-versioned sessions, password rotation, and proxy host lifecycle
 - Proxy host, reserved custom header, and advanced configuration validation
-- Nginx rendering, IPv6 targets, HTTPS upstream verification and CA-bundle requirements, exact include checks, isolated staging preflight, and failed-validation/reload rollback
+- Nginx rendering, IPv6 targets, HTTPS upstream verification and CA-bundle requirements, TLS proxy hosts, exact include checks, isolated staging preflight, and failed-validation/reload rollback
+- ACME certificate validation, wildcard coverage matching, certificate storage, Cloudflare issuance lifecycle, host assignment, renewal failure handling, and certificate API flows
 - Authenticated API flows, mandatory password changes, session rotation, atomic rate limiting, trusted-proxy parsing, cross-origin rejection, and embedded UI delivery
 
 ## License

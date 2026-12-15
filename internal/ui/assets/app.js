@@ -4,6 +4,9 @@
   const state = {
     user: null,
     hosts: [],
+    certificates: [],
+    acmeConfigured: false,
+    activeSection: "hosts",
     editingHostID: null,
     passwordChangeRequired: false,
     toastTimer: null,
@@ -20,12 +23,34 @@
     logoutButton: document.querySelector("#logoutButton"),
     changePasswordButton: document.querySelector("#changePasswordButton"),
     userSummary: document.querySelector("#userSummary"),
+    navHosts: document.querySelector("#navHosts"),
+    navCertificates: document.querySelector("#navCertificates"),
+    pageTitle: document.querySelector("#pageTitle"),
+    hostsSection: document.querySelector("#hostsSection"),
+    certificatesSection: document.querySelector("#certificatesSection"),
     addHostButton: document.querySelector("#addHostButton"),
     addFirstHostButton: document.querySelector("#addFirstHostButton"),
     hostsLoading: document.querySelector("#hostsLoading"),
     hostsEmpty: document.querySelector("#hostsEmpty"),
     hostsTableWrap: document.querySelector("#hostsTableWrap"),
     hostsBody: document.querySelector("#hostsBody"),
+    addCertificateButton: document.querySelector("#addCertificateButton"),
+    addFirstCertificateButton: document.querySelector("#addFirstCertificateButton"),
+    certsLoading: document.querySelector("#certsLoading"),
+    certsEmpty: document.querySelector("#certsEmpty"),
+    certsTableWrap: document.querySelector("#certsTableWrap"),
+    certsBody: document.querySelector("#certsBody"),
+    acmeNotice: document.querySelector("#acmeNotice"),
+    certDialog: document.querySelector("#certDialog"),
+    certForm: document.querySelector("#certForm"),
+    certDialogTitle: document.querySelector("#certDialogTitle"),
+    closeCertDialogButton: document.querySelector("#closeCertDialogButton"),
+    cancelCertButton: document.querySelector("#cancelCertButton"),
+    certFormError: document.querySelector("#certFormError"),
+    saveCertButton: document.querySelector("#saveCertButton"),
+    certName: document.querySelector("#certName"),
+    certDomains: document.querySelector("#certDomains"),
+    certEmail: document.querySelector("#certEmail"),
     hostDialog: document.querySelector("#hostDialog"),
     hostForm: document.querySelector("#hostForm"),
     hostDialogTitle: document.querySelector("#hostDialogTitle"),
@@ -39,6 +64,8 @@
     forwardHost: document.querySelector("#forwardHost"),
     forwardPort: document.querySelector("#forwardPort"),
     websocketEnabled: document.querySelector("#websocketEnabled"),
+    hostCertificate: document.querySelector("#hostCertificate"),
+    forceSSL: document.querySelector("#forceSSL"),
     hostEnabled: document.querySelector("#hostEnabled"),
     addHeaderButton: document.querySelector("#addHeaderButton"),
     customHeadersList: document.querySelector("#customHeadersList"),
@@ -112,21 +139,42 @@
   function showLogin() {
     state.user = null;
     state.hosts = [];
+    state.certificates = [];
+    state.acmeConfigured = false;
+    state.activeSection = "hosts";
     state.passwordChangeRequired = false;
     elements.dashboardView.hidden = true;
     elements.loginView.hidden = false;
     elements.loginPassword.value = "";
     if (elements.hostDialog.open) elements.hostDialog.close();
+    if (elements.certDialog.open) elements.certDialog.close();
     if (elements.passwordDialog.open) elements.passwordDialog.close();
     elements.passwordForm.reset();
+    elements.certForm.reset();
     setPasswordError("");
+    setCertError("");
     window.setTimeout(() => elements.loginEmail.focus(), 0);
+  }
+
+  function showSection(section) {
+    state.activeSection = section === "certificates" ? "certificates" : "hosts";
+    const showingCertificates = state.activeSection === "certificates";
+    elements.hostsSection.hidden = showingCertificates;
+    elements.certificatesSection.hidden = !showingCertificates;
+    elements.navHosts.classList.toggle("nav__item--active", !showingCertificates);
+    elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
+    elements.pageTitle.textContent = showingCertificates ? "Sertifikalar" : "Proxy Host'ları";
   }
 
   function showDashboard() {
     elements.loginView.hidden = true;
     elements.dashboardView.hidden = false;
     elements.userSummary.textContent = state.user?.email || "";
+    showSection("hosts");
+  }
+
+  async function loadAll() {
+    await Promise.all([loadHosts(), loadCertificates(), loadNginxStatus()]);
   }
 
   function setLoginError(message) {
@@ -142,6 +190,11 @@
   function setPasswordError(message) {
     elements.passwordFormError.textContent = message || "";
     elements.passwordFormError.hidden = !message;
+  }
+
+  function setCertError(message) {
+    elements.certFormError.textContent = message || "";
+    elements.certFormError.hidden = !message;
   }
 
   function openPasswordDialog(required = false) {
@@ -196,7 +249,7 @@
       elements.passwordDialog.close();
       elements.passwordForm.reset();
       showDashboard();
-      await Promise.all([loadHosts(), loadNginxStatus()]);
+      await loadAll();
       showToast("Parolan başarıyla değiştirildi.", "success");
     } catch (error) {
       setPasswordError(error.message);
@@ -238,7 +291,7 @@
         return;
       }
       showDashboard();
-      await Promise.all([loadHosts(), loadNginxStatus()]);
+      await loadAll();
     } catch (error) {
       setLoginError(error.message);
     } finally {
@@ -272,6 +325,214 @@
       }
       showToast(error.message, "error");
       elements.hostsLoading.hidden = true;
+    }
+  }
+
+  async function loadCertificates() {
+    elements.certsLoading.hidden = false;
+    elements.certsEmpty.hidden = true;
+    elements.certsTableWrap.hidden = true;
+
+    try {
+      const payload = await api("/api/certificates");
+      state.certificates = Array.isArray(payload.items) ? payload.items : [];
+      state.acmeConfigured = Boolean(payload.acmeConfigured);
+      renderCertificates();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+      elements.certsLoading.hidden = true;
+    }
+  }
+
+  function formatDateTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function renderCertificates() {
+    elements.certsBody.replaceChildren();
+    elements.certsLoading.hidden = true;
+    elements.acmeNotice.hidden = state.acmeConfigured;
+    elements.certsEmpty.hidden = state.certificates.length !== 0;
+    elements.certsTableWrap.hidden = state.certificates.length === 0;
+
+    for (const cert of state.certificates) {
+      elements.certsBody.append(createCertificateRow(cert));
+    }
+  }
+
+  function createCertificateRow(cert) {
+    const row = document.createElement("tr");
+
+    const nameCell = document.createElement("td");
+    const name = document.createElement("span");
+    name.className = "cell-title";
+    name.textContent = cert.name;
+    const provider = document.createElement("span");
+    provider.className = "cell-subtitle";
+    provider.textContent = `#${cert.id} · ${cert.provider || "cloudflare"} DNS-01`;
+    nameCell.append(name, provider);
+
+    const domainsCell = document.createElement("td");
+    const domainList = document.createElement("div");
+    domainList.className = "domain-list";
+    for (const domain of cert.domains || []) {
+      const chip = document.createElement("span");
+      chip.className = "domain-chip";
+      chip.textContent = domain;
+      domainList.append(chip);
+    }
+    domainsCell.append(domainList);
+
+    const statusCell = document.createElement("td");
+    const status = document.createElement("span");
+    if (cert.status === "issued") {
+      status.className = "status status--success";
+      status.textContent = "Hazır";
+    } else if (cert.status === "error") {
+      status.className = "status status--danger";
+      status.textContent = "Hata";
+    } else {
+      status.className = "status status--warning";
+      status.textContent = "Bekliyor";
+    }
+    statusCell.append(status);
+    if (cert.lastError) {
+      const errorText = document.createElement("span");
+      errorText.className = "cell-subtitle";
+      errorText.title = cert.lastError;
+      errorText.textContent = cert.lastError.length > 90 ? `${cert.lastError.slice(0, 90)}…` : cert.lastError;
+      statusCell.append(errorText);
+    }
+
+    const expiryCell = document.createElement("td");
+    const expiry = document.createElement("span");
+    expiry.className = "cell-title";
+    expiry.textContent = cert.notAfter ? formatDateTime(cert.notAfter) : "—";
+    const remaining = document.createElement("span");
+    remaining.className = "cell-subtitle";
+    if (cert.notAfter) {
+      const days = Math.ceil((new Date(cert.notAfter).getTime() - Date.now()) / 86400000);
+      remaining.textContent = days < 0 ? "Süresi doldu" : `${days} gün kaldı`;
+    } else {
+      remaining.textContent = "Henüz alınmadı";
+    }
+    expiryCell.append(expiry, remaining);
+
+    const actionsCell = document.createElement("td");
+    const actions = document.createElement("div");
+    actions.className = "row-actions";
+
+    const renewButton = document.createElement("button");
+    renewButton.type = "button";
+    renewButton.className = "icon-button";
+    renewButton.title = "Yenile";
+    renewButton.setAttribute("aria-label", `${cert.name} sertifikasını yenile`);
+    renewButton.textContent = "↻";
+    renewButton.addEventListener("click", () => renewCertificate(cert));
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "icon-button icon-button--danger";
+    deleteButton.title = "Sil";
+    deleteButton.setAttribute("aria-label", `${cert.name} sertifikasını sil`);
+    deleteButton.textContent = "×";
+    deleteButton.addEventListener("click", () => deleteCertificate(cert));
+
+    actions.append(renewButton, deleteButton);
+    actionsCell.append(actions);
+    row.append(nameCell, domainsCell, statusCell, expiryCell, actionsCell);
+    return row;
+  }
+
+  function openCertDialog() {
+    elements.certForm.reset();
+    setCertError("");
+    elements.certEmail.value = state.user?.email || "";
+    elements.certDialog.showModal();
+    window.setTimeout(() => elements.certName.focus(), 0);
+  }
+
+  function closeCertDialog() {
+    elements.certDialog.close();
+    elements.certForm.reset();
+    setCertError("");
+  }
+
+  async function saveCertificate(event) {
+    event.preventDefault();
+    setCertError("");
+    const domains = elements.certDomains.value
+      .split(/[\n,]/)
+      .map((domain) => domain.trim())
+      .filter(Boolean);
+    if (domains.length === 0) {
+      setCertError("En az bir domain adı girilmelidir.");
+      return;
+    }
+
+    elements.saveCertButton.disabled = true;
+    elements.saveCertButton.textContent = "Sertifika alınıyor...";
+    try {
+      await api("/api/certificates", {
+        method: "POST",
+        body: JSON.stringify({
+          name: elements.certName.value.trim(),
+          domains,
+          email: elements.certEmail.value.trim(),
+        }),
+      });
+      closeCertDialog();
+      await loadAll();
+      showToast("Sertifika başarıyla alındı.", "success");
+    } catch (error) {
+      setCertError(error.message);
+      await loadCertificates();
+    } finally {
+      elements.saveCertButton.disabled = false;
+      elements.saveCertButton.textContent = "Sertifika Al";
+    }
+  }
+
+  async function renewCertificate(cert) {
+    const confirmed = window.confirm(`"${cert.name}" sertifikası yenilensin mi? Cloudflare DNS doğrulaması kullanılacak.`);
+    if (!confirmed) return;
+    try {
+      const result = await api(`/api/certificates/${cert.id}/renew`, {
+        method: "POST",
+        body: "{}",
+      });
+      await loadAll();
+      showToast(result.warning || "Sertifika yenilendi.", result.warning ? "error" : "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      await loadCertificates();
+      showToast(error.message, "error");
+    }
+  }
+
+  async function deleteCertificate(cert) {
+    const confirmed = window.confirm(`"${cert.name}" sertifikası silinsin mi? Bu işlem geri alınamaz.`);
+    if (!confirmed) return;
+    try {
+      await api(`/api/certificates/${cert.id}`, { method: "DELETE" });
+      await loadAll();
+      showToast("Sertifika silindi.", "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
     }
   }
 
@@ -323,6 +584,15 @@
     status.className = `status ${host.enabled ? "status--success" : "status--warning"}`;
     status.textContent = host.enabled ? "Aktif" : "Pasif";
     statusCell.append(status);
+    if (host.certificateId) {
+      const cert = state.certificates.find((item) => item.id === host.certificateId);
+      const sslInfo = document.createElement("span");
+      sslInfo.className = "cell-subtitle";
+      sslInfo.textContent = cert
+        ? `SSL: ${cert.name}${host.forceSSL ? " · HTTPS yönlendirme" : ""}`
+        : `SSL #${host.certificateId}`;
+      statusCell.append(sslInfo);
+    }
 
     const actionsCell = document.createElement("td");
     const actions = document.createElement("div");
@@ -391,6 +661,32 @@
       .filter((header) => header.name || header.value);
   }
 
+  function syncForceSSL() {
+    const hasCertificate = Number(elements.hostCertificate.value) > 0;
+    elements.forceSSL.disabled = !hasCertificate;
+    if (!hasCertificate) elements.forceSSL.checked = false;
+  }
+
+  function populateHostCertificateOptions(selectedID) {
+    elements.hostCertificate.replaceChildren();
+    const none = document.createElement("option");
+    none.value = "0";
+    none.textContent = "SSL yok (yalnız HTTP)";
+    elements.hostCertificate.append(none);
+    for (const cert of state.certificates) {
+      if (cert.status !== "issued") continue;
+      const option = document.createElement("option");
+      option.value = String(cert.id);
+      option.textContent = `${cert.name} (${(cert.domains || []).join(", ")})`;
+      elements.hostCertificate.append(option);
+    }
+    elements.hostCertificate.value = String(selectedID || 0);
+    if (elements.hostCertificate.value !== String(selectedID || 0)) {
+      elements.hostCertificate.value = "0";
+    }
+    syncForceSSL();
+  }
+
   function openHostDialog(host = null) {
     state.editingHostID = host?.id || null;
     elements.hostForm.reset();
@@ -413,6 +709,9 @@
         addCustomHeaderRow(header);
       }
     }
+    populateHostCertificateOptions(host?.certificateId || 0);
+    elements.forceSSL.checked = Boolean(host?.forceSSL);
+    syncForceSSL();
 
     elements.hostDialog.showModal();
     window.setTimeout(() => elements.hostName.focus(), 0);
@@ -441,6 +740,8 @@
       forwardPort: Number(elements.forwardPort.value),
       websocketEnabled: elements.websocketEnabled.checked,
       enabled: elements.hostEnabled.checked,
+      certificateId: Number(elements.hostCertificate.value) || 0,
+      forceSSL: elements.forceSSL.checked,
       advancedConfig: elements.advancedConfig.value.trim(),
       customHeaders: collectCustomHeaders(),
     };
@@ -555,12 +856,20 @@
   elements.changePasswordButton.addEventListener("click", () => openPasswordDialog(false));
   elements.passwordForm.addEventListener("submit", savePassword);
   elements.cancelPasswordButton.addEventListener("click", closePasswordDialog);
+  elements.navHosts.addEventListener("click", () => showSection("hosts"));
+  elements.navCertificates.addEventListener("click", () => showSection("certificates"));
   elements.addHostButton.addEventListener("click", () => openHostDialog());
   elements.addFirstHostButton.addEventListener("click", () => openHostDialog());
   elements.addHeaderButton.addEventListener("click", () => addCustomHeaderRow());
   elements.hostForm.addEventListener("submit", saveHost);
   elements.closeHostDialogButton.addEventListener("click", closeHostDialog);
   elements.cancelHostButton.addEventListener("click", closeHostDialog);
+  elements.hostCertificate.addEventListener("change", syncForceSSL);
+  elements.addCertificateButton.addEventListener("click", openCertDialog);
+  elements.addFirstCertificateButton.addEventListener("click", openCertDialog);
+  elements.certForm.addEventListener("submit", saveCertificate);
+  elements.closeCertDialogButton.addEventListener("click", closeCertDialog);
+  elements.cancelCertButton.addEventListener("click", closeCertDialog);
   elements.reloadNginxButton.addEventListener("click", reloadNginx);
 
   elements.passwordDialog.addEventListener("cancel", (event) => {
@@ -569,6 +878,10 @@
 
   elements.hostDialog.addEventListener("click", (event) => {
     if (event.target === elements.hostDialog) closeHostDialog();
+  });
+
+  elements.certDialog.addEventListener("click", (event) => {
+    if (event.target === elements.certDialog) closeCertDialog();
   });
 
   async function initialize() {
@@ -580,7 +893,7 @@
         return;
       }
       showDashboard();
-      await Promise.all([loadHosts(), loadNginxStatus()]);
+      await loadAll();
     } catch (_) {
       showLogin();
     }

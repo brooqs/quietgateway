@@ -45,10 +45,10 @@
           </div>
         </div>
         <nav class="nav" aria-label="Ana menü">
-          <button class="nav__item nav__item--active" type="button" data-section="hosts">
+          <button id="navHosts" class="nav__item nav__item--active" type="button" data-section="hosts">
             <span aria-hidden="true">⌁</span> Proxy Host'ları
           </button>
-          <button class="nav__item" type="button" disabled title="Yakında">
+          <button id="navCertificates" class="nav__item" type="button" data-section="certificates">
             <span aria-hidden="true">◇</span> Sertifikalar
           </button>
           <button class="nav__item" type="button" disabled title="Yakında">
@@ -80,7 +80,7 @@
           </div>
         </header>
 
-        <section class="content" aria-labelledby="pageTitle">
+        <section id="hostsSection" class="content" aria-labelledby="pageTitle">
           <div class="section-heading">
             <div>
               <h2>Proxy Host'ları</h2>
@@ -113,6 +113,47 @@
                 </tr>
               </thead>
               <tbody id="hostsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="certificatesSection" class="content" aria-labelledby="pageTitle" hidden>
+          <div class="section-heading">
+            <div>
+              <h2>Sertifikalar</h2>
+              <p class="muted">Let's Encrypt wildcard ve standart sertifikalarını Cloudflare DNS-01 doğrulaması ile yönetin.</p>
+            </div>
+            <button id="addCertificateButton" class="button button--primary" type="button">+ Yeni Sertifika</button>
+          </div>
+
+          <div id="acmeNotice" class="notice notice--warning section-notice" hidden>
+            Cloudflare API token yapılandırılmamış. Sertifika almak için servis ortamında <code>NPM_GO_CLOUDFLARE_API_TOKEN</code> değerini ayarlayın.
+          </div>
+
+          <div id="certsLoading" class="panel panel--center">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Sertifikalar yükleniyor...</span>
+          </div>
+
+          <div id="certsEmpty" class="panel empty-state" hidden>
+            <span class="empty-state__icon" aria-hidden="true">◇</span>
+            <h3>Henüz sertifika yok</h3>
+            <p>Wildcard sertifika için <code>*.example.com</code> ve <code>example.com</code> domainlerini ekleyin.</p>
+            <button id="addFirstCertificateButton" class="button button--primary" type="button">İlk sertifikayı al</button>
+          </div>
+
+          <div id="certsTableWrap" class="panel table-wrap" hidden>
+            <table>
+              <thead>
+                <tr>
+                  <th>Sertifika</th>
+                  <th>Domain'ler</th>
+                  <th>Durum</th>
+                  <th>Geçerlilik</th>
+                  <th><span class="sr-only">İşlemler</span></th>
+                </tr>
+              </thead>
+              <tbody id="certsBody"></tbody>
             </table>
           </div>
         </section>
@@ -158,6 +199,14 @@
             <span>Forward host</span>
             <input id="forwardHost" name="forwardHost" placeholder="127.0.0.1 veya upstream.example.com" required>
           </label>
+
+          <label class="form-grid__full">
+            <span>SSL sertifikası</span>
+            <select id="hostCertificate" name="certificateId">
+              <option value="0">SSL yok (yalnız HTTP)</option>
+            </select>
+            <small>Seçilen sertifika host domainlerinin tamamını kapsamalıdır. Wildcard sertifikalar tek seviye alt domainleri kapsar.</small>
+          </label>
         </div>
 
         <details class="advanced-panel">
@@ -188,6 +237,10 @@
             <span>WebSocket desteği</span>
           </label>
           <label class="switch">
+            <input id="forceSSL" name="forceSSL" type="checkbox">
+            <span>HTTP'yi HTTPS'e yönlendir</span>
+          </label>
+          <label class="switch">
             <input id="hostEnabled" name="enabled" type="checkbox" checked>
             <span>Host aktif</span>
           </label>
@@ -197,6 +250,44 @@
         <div class="dialog__actions">
           <button id="cancelHostButton" class="button button--ghost" type="button">Vazgeç</button>
           <button id="saveHostButton" class="button button--primary" type="submit">Kaydet</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="certDialog" class="dialog">
+      <form id="certForm" class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow">Let's Encrypt · Cloudflare DNS-01</p>
+            <h2 id="certDialogTitle">Yeni Sertifika</h2>
+          </div>
+          <button id="closeCertDialogButton" class="icon-button" type="button" aria-label="Kapat">×</button>
+        </div>
+
+        <div class="stack-form">
+          <label>
+            <span>Sertifika adı</span>
+            <input id="certName" name="name" maxlength="120" placeholder="Örn. Wildcard example.com" required>
+          </label>
+          <label>
+            <span>Domain adları</span>
+            <textarea id="certDomains" name="domains" rows="4" placeholder="*.example.com&#10;example.com" required></textarea>
+            <small>Wildcard için <code>*.example.com</code> yazın. Wildcard sertifika kök domaini kapsamadığından <code>example.com</code> adresini de ayrı satıra ekleyin.</small>
+          </label>
+          <label>
+            <span>ACME e-posta adresi</span>
+            <input id="certEmail" name="email" type="email" maxlength="254" placeholder="admin@example.com" required>
+          </label>
+        </div>
+
+        <div class="notice notice--warning">
+          Sertifika alma işlemi Cloudflare DNS kayıtlarını geçici olarak oluşturur ve doğrulama tamamlanana kadar birkaç dakika sürebilir.
+        </div>
+
+        <p id="certFormError" class="form-error" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="cancelCertButton" class="button button--ghost" type="button">Vazgeç</button>
+          <button id="saveCertButton" class="button button--primary" type="submit">Sertifika Al</button>
         </div>
       </form>
     </dialog>

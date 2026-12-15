@@ -72,6 +72,18 @@ nfpms:
         dst: /usr/share/doc/npm-go/ROADMAP.md
         file_info:
           mode: 0644
+      - src: packaging/systemd/npm-go.service
+        dst: /lib/systemd/system/npm-go.service
+        file_info:
+          mode: 0644
+      - src: packaging/systemd/npm-go.env.example
+        dst: /etc/npm-go/npm-go.env.example
+        type: config
+        file_info:
+          mode: 0640
+    scripts:
+      postinstall: packaging/debian/postinstall.sh
+      postremove: packaging/debian/postremove.sh
     deb:
       lintian_overrides:
         - statically-linked-binary

@@ -83,6 +83,25 @@ func TestLoadRejectsMalformedEnvironmentValues(t *testing.T) {
 			t.Fatal("expected malformed duration to be rejected")
 		}
 	})
+
+	t.Run("acme staging", func(t *testing.T) {
+		t.Setenv("NPM_GO_ACME_STAGING", "sometimes")
+		if _, err := Load(nil); err == nil {
+			t.Fatal("expected malformed ACME staging boolean to be rejected")
+		}
+	})
+}
+
+func TestLoadReadsCloudflareACMEConfiguration(t *testing.T) {
+	t.Setenv("NPM_GO_CLOUDFLARE_API_TOKEN", "  cloudflare-test-token  ")
+	t.Setenv("NPM_GO_ACME_STAGING", "true")
+	cfg, err := Load(nil)
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	if cfg.CloudflareAPIToken != "cloudflare-test-token" || !cfg.ACMEStaging {
+		t.Fatalf("unexpected ACME configuration: token=%q staging=%v", cfg.CloudflareAPIToken, cfg.ACMEStaging)
+	}
 }
 
 func TestLoadRejectsMissingExplicitCABundle(t *testing.T) {

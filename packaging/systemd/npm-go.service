@@ -1,0 +1,23 @@
+[Unit]
+Description=npm-go reverse proxy manager
+Documentation=https://code.yaman.tr/davuthan/npm-go
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=-/etc/npm-go/npm-go.env
+ExecStart=/usr/bin/npm-go serve --data-dir /var/lib/npm-go
+Restart=on-failure
+RestartSec=5s
+StateDirectory=npm-go
+StateDirectoryMode=0750
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -15,19 +15,21 @@ import (
 
 // Config contains all runtime configuration for npm-go.
 type Config struct {
-	ListenAddr        string
-	DataDir           string
-	AdminEmail        string
-	AdminPassword     string
-	NginxBinary       string
-	NginxConfig       string
-	NginxInclude      string
-	NginxCABundle     string
-	ManageNginx       bool
-	VerifyUpstreamTLS bool
-	SessionTTL        time.Duration
-	SecureCookie      bool
-	TrustedProxies    []string
+	ListenAddr         string
+	DataDir            string
+	AdminEmail         string
+	AdminPassword      string
+	NginxBinary        string
+	NginxConfig        string
+	NginxInclude       string
+	NginxCABundle      string
+	ManageNginx        bool
+	VerifyUpstreamTLS  bool
+	SessionTTL         time.Duration
+	SecureCookie       bool
+	TrustedProxies     []string
+	CloudflareAPIToken string
+	ACMEStaging        bool
 }
 
 // Load parses command-line flags and environment variables. Command-line
@@ -58,21 +60,27 @@ func Load(args []string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	acmeStaging, err := envBool("NPM_GO_ACME_STAGING", false)
+	if err != nil {
+		return Config{}, err
+	}
 
 	cfg := Config{
-		ListenAddr:        envString("NPM_GO_LISTEN", "127.0.0.1:8090"),
-		DataDir:           envString("NPM_GO_DATA_DIR", defaultDataDir),
-		AdminEmail:        envString("NPM_GO_ADMIN_EMAIL", "admin@example.com"),
-		AdminPassword:     os.Getenv("NPM_GO_ADMIN_PASSWORD"),
-		NginxBinary:       envString("NPM_GO_NGINX_BINARY", defaultNginxBinary()),
-		NginxConfig:       envString("NPM_GO_NGINX_CONFIG", defaultNginxConfig()),
-		NginxInclude:      envString("NPM_GO_NGINX_INCLUDE_DIR", defaultNginxIncludeDir()),
-		NginxCABundle:     envString("NPM_GO_NGINX_CA_BUNDLE", defaultCABundle()),
-		ManageNginx:       manageNginx,
-		VerifyUpstreamTLS: verifyUpstreamTLS,
-		SessionTTL:        sessionTTL,
-		SecureCookie:      secureCookie,
-		TrustedProxies:    splitCSV(os.Getenv("NPM_GO_TRUSTED_PROXIES")),
+		ListenAddr:         envString("NPM_GO_LISTEN", "127.0.0.1:8090"),
+		DataDir:            envString("NPM_GO_DATA_DIR", defaultDataDir),
+		AdminEmail:         envString("NPM_GO_ADMIN_EMAIL", "admin@example.com"),
+		AdminPassword:      os.Getenv("NPM_GO_ADMIN_PASSWORD"),
+		NginxBinary:        envString("NPM_GO_NGINX_BINARY", defaultNginxBinary()),
+		NginxConfig:        envString("NPM_GO_NGINX_CONFIG", defaultNginxConfig()),
+		NginxInclude:       envString("NPM_GO_NGINX_INCLUDE_DIR", defaultNginxIncludeDir()),
+		NginxCABundle:      envString("NPM_GO_NGINX_CA_BUNDLE", defaultCABundle()),
+		ManageNginx:        manageNginx,
+		VerifyUpstreamTLS:  verifyUpstreamTLS,
+		SessionTTL:         sessionTTL,
+		SecureCookie:       secureCookie,
+		TrustedProxies:     splitCSV(os.Getenv("NPM_GO_TRUSTED_PROXIES")),
+		CloudflareAPIToken: stringsTrimSpace(os.Getenv("NPM_GO_CLOUDFLARE_API_TOKEN")),
+		ACMEStaging:        acmeStaging,
 	}
 
 	fs := flag.NewFlagSet("npm-go", flag.ContinueOnError)
@@ -88,6 +96,7 @@ func Load(args []string) (Config, error) {
 	fs.BoolVar(&cfg.VerifyUpstreamTLS, "nginx-verify-upstream-tls", cfg.VerifyUpstreamTLS, "verify HTTPS upstream certificates")
 	fs.DurationVar(&cfg.SessionTTL, "session-ttl", cfg.SessionTTL, "session lifetime")
 	fs.BoolVar(&cfg.SecureCookie, "secure-cookie", cfg.SecureCookie, "set Secure on session cookies")
+	fs.BoolVar(&cfg.ACMEStaging, "acme-staging", cfg.ACMEStaging, "use the Let's Encrypt staging directory")
 	trustedProxies := joinCSV(cfg.TrustedProxies)
 	fs.StringVar(&trustedProxies, "trusted-proxies", trustedProxies, "comma-separated trusted proxy addresses")
 

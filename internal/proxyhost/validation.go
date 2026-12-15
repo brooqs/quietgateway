@@ -77,6 +77,17 @@ func NormalizeDomains(value string) []string {
 	return result
 }
 
+// ValidateDomain validates a single normalized or wildcard domain name.
+func ValidateDomain(domain string) error {
+	if len(domain) > 253 {
+		return fmt.Errorf("domain %q is too long", domain)
+	}
+	if !domainPattern.MatchString(domain) {
+		return fmt.Errorf("domain %q is invalid", domain)
+	}
+	return nil
+}
+
 // Validate normalizes and validates a proxy host.
 func Validate(host *model.ProxyHost) error {
 	host.Name = strings.TrimSpace(host.Name)
@@ -98,11 +109,8 @@ func Validate(host *model.ProxyHost) error {
 		return &ValidationError{Field: "domainNames", Message: "at most 100 domain names are allowed"}
 	}
 	for _, domain := range host.DomainNames {
-		if len(domain) > 253 {
-			return &ValidationError{Field: "domainNames", Message: fmt.Sprintf("domain %q is too long", domain)}
-		}
-		if !domainPattern.MatchString(domain) {
-			return &ValidationError{Field: "domainNames", Message: fmt.Sprintf("domain %q is invalid", domain)}
+		if err := ValidateDomain(domain); err != nil {
+			return &ValidationError{Field: "domainNames", Message: err.Error()}
 		}
 	}
 
@@ -117,6 +125,17 @@ func Validate(host *model.ProxyHost) error {
 	}
 	if host.ForwardPort < 1 || host.ForwardPort > 65535 {
 		return &ValidationError{Field: "forwardPort", Message: "forward port must be between 1 and 65535"}
+	}
+	if host.CertificateID != nil && *host.CertificateID <= 0 {
+		host.CertificateID = nil
+	}
+	if host.ForceSSL && host.CertificateID == nil {
+		return &ValidationError{Field: "forceSSL", Message: "force SSL requires an assigned certificate"}
+	}
+	if host.CertificateID == nil {
+		host.ForceSSL = false
+		host.SSLCertificatePath = ""
+		host.SSLPrivateKeyPath = ""
 	}
 
 	advancedConfig, err := normalizeAdvancedConfig(host.AdvancedConfig)

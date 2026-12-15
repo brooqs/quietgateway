@@ -14,11 +14,13 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/brooqs/npm-go/internal/certificate"
 	"github.com/brooqs/npm-go/internal/model"
 	"github.com/brooqs/npm-go/internal/nginx"
 	"github.com/brooqs/npm-go/internal/password"
@@ -34,12 +36,14 @@ const (
 
 // Options configures the HTTP server.
 type Options struct {
-	Store          store.Store
-	Nginx          *nginx.Manager
-	Logger         *slog.Logger
-	SessionTTL     time.Duration
-	SecureCookie   bool
-	TrustedProxies []string
+	Store             store.Store
+	Nginx             *nginx.Manager
+	Logger            *slog.Logger
+	SessionTTL        time.Duration
+	SecureCookie      bool
+	TrustedProxies    []string
+	DataDir           string
+	CertificateIssuer certificate.Issuer
 }
 
 // Server exposes the embedded API and web UI.
@@ -54,6 +58,9 @@ type Server struct {
 	loginIPLimiter      *loginLimiter
 	loginAccountLimiter *loginLimiter
 	trustedProxies      []netip.Prefix
+	dataDir             string
+	certificateIssuer   certificate.Issuer
+	certificateMu       sync.Mutex
 }
 
 // New creates an HTTP server.
@@ -84,6 +91,8 @@ func New(options Options) *Server {
 		loginIPLimiter:      newLoginLimiter(10, 5*time.Minute, 5*time.Minute),
 		loginAccountLimiter: newLoginLimiter(10, 15*time.Minute, 5*time.Minute),
 		trustedProxies:      trustedProxies,
+		dataDir:             options.DataDir,
+		certificateIssuer:   options.CertificateIssuer,
 	}
 }
 
@@ -102,6 +111,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/proxy-hosts/{id}", s.requireAuth(s.requirePasswordChanged(s.handleGetProxyHost)))
 	mux.HandleFunc("PUT /api/proxy-hosts/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleUpdateProxyHost))))
 	mux.HandleFunc("DELETE /api/proxy-hosts/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteProxyHost))))
+
+	mux.HandleFunc("GET /api/certificates", s.requireAuth(s.requirePasswordChanged(s.handleListCertificates)))
+	mux.HandleFunc("POST /api/certificates", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCreateCertificate))))
+	mux.HandleFunc("GET /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.handleGetCertificate)))
+	mux.HandleFunc("DELETE /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteCertificate))))
+	mux.HandleFunc("POST /api/certificates/{id}/renew", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleRenewCertificate))))
 
 	mux.HandleFunc("GET /api/nginx/status", s.requireAuth(s.requirePasswordChanged(s.handleNginxStatus)))
 	mux.HandleFunc("POST /api/nginx/reload", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleNginxReload))))
@@ -351,6 +366,8 @@ type proxyHostRequest struct {
 	ForwardPort      int                  `json:"forwardPort"`
 	WebSocketEnabled *bool                `json:"websocketEnabled"`
 	Enabled          *bool                `json:"enabled"`
+	CertificateID    *int64               `json:"certificateId"`
+	ForceSSL         *bool                `json:"forceSSL"`
 	AdvancedConfig   *string              `json:"advancedConfig"`
 	CustomHeaders    *[]model.ProxyHeader `json:"customHeaders"`
 }
@@ -378,6 +395,15 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 	if request.WebSocketEnabled != nil {
 		webSocketEnabled = *request.WebSocketEnabled
 	}
+	var certificateID *int64
+	if request.CertificateID != nil && *request.CertificateID > 0 {
+		value := *request.CertificateID
+		certificateID = &value
+	}
+	forceSSL := false
+	if request.ForceSSL != nil {
+		forceSSL = *request.ForceSSL
+	}
 	host := model.ProxyHost{
 		Name:             request.Name,
 		DomainNames:      request.DomainNames,
@@ -386,6 +412,8 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 		ForwardPort:      request.ForwardPort,
 		WebSocketEnabled: webSocketEnabled,
 		Enabled:          enabled,
+		CertificateID:    certificateID,
+		ForceSSL:         forceSSL,
 		AdvancedConfig:   advancedConfig,
 		CustomHeaders:    customHeaders,
 	}
@@ -397,6 +425,10 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 	s.mutationMu.Lock()
 	defer s.mutationMu.Unlock()
 
+	if err := s.validateHostCertificate(r.Context(), &host); err != nil {
+		s.writeHostCertificateError(w, err)
+		return
+	}
 	if err := s.validateNginxCandidate(r.Context(), host); err != nil {
 		writeAPIError(w, http.StatusUnprocessableEntity, "nginx_validation_error", err.Error())
 		return
@@ -446,6 +478,25 @@ func (s *Server) handleUpdateProxyHost(w http.ResponseWriter, r *http.Request) {
 	if request.CustomHeaders != nil {
 		customHeaders = *request.CustomHeaders
 	}
+	certificateID := existing.CertificateID
+	if request.CertificateID != nil {
+		if *request.CertificateID <= 0 {
+			certificateID = nil
+		} else {
+			value := *request.CertificateID
+			certificateID = &value
+		}
+	} else if existing.CertificateID != nil {
+		value := *existing.CertificateID
+		certificateID = &value
+	}
+	forceSSL := existing.ForceSSL
+	if certificateID == nil {
+		forceSSL = false
+	}
+	if request.ForceSSL != nil {
+		forceSSL = *request.ForceSSL
+	}
 	host := model.ProxyHost{
 		ID:               id,
 		Name:             request.Name,
@@ -455,11 +506,17 @@ func (s *Server) handleUpdateProxyHost(w http.ResponseWriter, r *http.Request) {
 		ForwardPort:      request.ForwardPort,
 		WebSocketEnabled: webSocketEnabled,
 		Enabled:          enabled,
+		CertificateID:    certificateID,
+		ForceSSL:         forceSSL,
 		AdvancedConfig:   advancedConfig,
 		CustomHeaders:    customHeaders,
 	}
 	if err := proxyhost.Validate(&host); err != nil {
 		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+		return
+	}
+	if err := s.validateHostCertificate(r.Context(), &host); err != nil {
+		s.writeHostCertificateError(w, err)
 		return
 	}
 	if err := s.validateNginxCandidate(r.Context(), host); err != nil {
@@ -490,6 +547,303 @@ func (s *Server) handleDeleteProxyHost(w http.ResponseWriter, r *http.Request) {
 	}
 	warning := s.applyNginx(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "warning": warning})
+}
+
+func (s *Server) handleListCertificates(w http.ResponseWriter, r *http.Request) {
+	certificates, err := s.store.ListCertificates(r.Context())
+	if err != nil {
+		s.internalError(w, "list certificates", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":          certificates,
+		"acmeConfigured": s.certificateIssuer != nil,
+	})
+}
+
+func (s *Server) handleGetCertificate(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	certificate, err := s.store.CertificateByID(r.Context(), id)
+	if err != nil {
+		s.storeError(w, "get certificate", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"certificate": certificate})
+}
+
+type certificateRequest struct {
+	Name    string   `json:"name"`
+	Domains []string `json:"domains"`
+	Email   string   `json:"email"`
+}
+
+func (s *Server) handleCreateCertificate(w http.ResponseWriter, r *http.Request) {
+	var request certificateRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	name := strings.TrimSpace(request.Name)
+	if name == "" {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "certificate name is required")
+		return
+	}
+	if len(name) > 120 {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "certificate name must be at most 120 characters")
+		return
+	}
+	domains, err := certificate.ValidateDomains(request.Domains)
+	if err != nil {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+		return
+	}
+	email, err := certificate.ValidateEmail(request.Email)
+	if err != nil {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+		return
+	}
+	if s.certificateIssuer == nil {
+		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış. NPM_GO_CLOUDFLARE_API_TOKEN değişkenini ayarlayın.")
+		return
+	}
+	if s.dataDir == "" {
+		writeAPIError(w, http.StatusInternalServerError, "certificate_storage_unavailable", "Sertifika veri dizini yapılandırılmamış.")
+		return
+	}
+
+	s.certificateMu.Lock()
+	defer s.certificateMu.Unlock()
+
+	created, err := s.store.CreateCertificate(r.Context(), model.Certificate{
+		Name:     name,
+		Domains:  domains,
+		Email:    email,
+		Provider: certificate.ProviderCloudflare,
+		Status:   certificate.StatusPending,
+	})
+	if err != nil {
+		s.storeError(w, "create certificate", err)
+		return
+	}
+	issued, err := s.issueCertificateLocked(r.Context(), created)
+	if err != nil {
+		writeCertificateIssueError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"certificate": issued})
+}
+
+func (s *Server) handleDeleteCertificate(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	s.certificateMu.Lock()
+	defer s.certificateMu.Unlock()
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
+
+	if _, err := s.store.CertificateByID(r.Context(), id); err != nil {
+		s.storeError(w, "get certificate", err)
+		return
+	}
+	if err := s.store.DeleteCertificate(r.Context(), id); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			writeAPIError(w, http.StatusConflict, "certificate_in_use", "Sertifika bir proxy host tarafından kullanılıyor; önce host atamasını kaldırın.")
+			return
+		}
+		s.storeError(w, "delete certificate", err)
+		return
+	}
+	if s.dataDir != "" {
+		if err := certificate.RemoveBundle(s.dataDir, id); err != nil {
+			s.logger.Warn("remove certificate files", "id", id, "error", err)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+func (s *Server) handleRenewCertificate(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if s.certificateIssuer == nil {
+		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış.")
+		return
+	}
+	if s.dataDir == "" {
+		writeAPIError(w, http.StatusInternalServerError, "certificate_storage_unavailable", "Sertifika veri dizini yapılandırılmamış.")
+		return
+	}
+
+	s.certificateMu.Lock()
+	defer s.certificateMu.Unlock()
+
+	existing, err := s.store.CertificateByID(r.Context(), id)
+	if err != nil {
+		s.storeError(w, "get certificate", err)
+		return
+	}
+	renewed, err := s.issueCertificateLocked(r.Context(), existing)
+	if err != nil {
+		writeCertificateIssueError(w, err)
+		return
+	}
+	warning := ""
+	if s.nginx != nil && s.nginx.Enabled() {
+		s.mutationMu.Lock()
+		warning = s.applyNginx(r.Context())
+		s.mutationMu.Unlock()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"certificate": renewed, "warning": warning})
+}
+
+func (s *Server) issueCertificateLocked(parent context.Context, cert model.Certificate) (model.Certificate, error) {
+	if s.certificateIssuer == nil {
+		return model.Certificate{}, certificate.ErrProviderNotConfigured
+	}
+	issueCtx, cancel := context.WithTimeout(context.WithoutCancel(parent), 6*time.Minute)
+	defer cancel()
+
+	bundle, err := s.certificateIssuer.Obtain(issueCtx, cert.Domains, cert.Email)
+	if err != nil {
+		s.recordCertificateFailure(cert, err)
+		return model.Certificate{}, err
+	}
+	certificatePath, privateKeyPath, err := certificate.WriteBundle(s.dataDir, cert.ID, bundle)
+	if err != nil {
+		s.recordCertificateFailure(cert, err)
+		return model.Certificate{}, fmt.Errorf("store certificate files: %w", err)
+	}
+	notBefore := bundle.NotBefore.UTC()
+	notAfter := bundle.NotAfter.UTC()
+	cert.Status = certificate.StatusIssued
+	cert.CertificatePath = certificatePath
+	cert.PrivateKeyPath = privateKeyPath
+	cert.NotBefore = &notBefore
+	cert.NotAfter = &notAfter
+	cert.LastError = ""
+	updateCtx, cancelUpdate := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelUpdate()
+	updated, err := s.store.UpdateCertificate(updateCtx, cert)
+	if err != nil {
+		return model.Certificate{}, fmt.Errorf("record issued certificate: %w", err)
+	}
+	return updated, nil
+}
+
+func (s *Server) recordCertificateFailure(cert model.Certificate, cause error) {
+	message := certificateErrorMessage(cause)
+	cert.LastError = message
+	if cert.Status != certificate.StatusIssued {
+		cert.Status = certificate.StatusError
+	}
+	updateCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := s.store.UpdateCertificate(updateCtx, cert); err != nil {
+		s.logger.Error("record certificate error", "id", cert.ID, "error", err)
+	}
+}
+
+// RenewCertificates renews certificates expiring within 30 days.
+func (s *Server) RenewCertificates(ctx context.Context) error {
+	if s.certificateIssuer == nil {
+		return nil
+	}
+	s.certificateMu.Lock()
+	defer s.certificateMu.Unlock()
+
+	due, err := s.store.ListDueCertificates(ctx, time.Now().UTC().Add(30*24*time.Hour))
+	if err != nil {
+		return fmt.Errorf("list certificates due for renewal: %w", err)
+	}
+	var renewErrors []error
+	renewed := 0
+	for _, cert := range due {
+		if err := ctx.Err(); err != nil {
+			renewErrors = append(renewErrors, err)
+			break
+		}
+		updated, err := s.issueCertificateLocked(ctx, cert)
+		if err != nil {
+			s.logger.Error("renew certificate", "id", cert.ID, "error", err)
+			renewErrors = append(renewErrors, fmt.Errorf("certificate %d: %w", cert.ID, err))
+			continue
+		}
+		renewed++
+		s.logger.Info("certificate renewed", "id", updated.ID, "not_after", updated.NotAfter)
+	}
+	if renewed > 0 && s.nginx != nil && s.nginx.Enabled() {
+		s.mutationMu.Lock()
+		warning := s.applyNginx(ctx)
+		s.mutationMu.Unlock()
+		if warning != "" {
+			s.logger.Error("apply nginx after certificate renewal", "warning", warning)
+		}
+	}
+	return errors.Join(renewErrors...)
+}
+
+func writeCertificateIssueError(w http.ResponseWriter, err error) {
+	if errors.Is(err, certificate.ErrProviderNotConfigured) {
+		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış.")
+		return
+	}
+	writeAPIError(w, http.StatusBadGateway, "certificate_issue_failed", certificateErrorMessage(err))
+}
+
+func certificateErrorMessage(err error) string {
+	message := strings.TrimSpace(err.Error())
+	if message == "" {
+		return "certificate issuance failed"
+	}
+	runes := []rune(message)
+	if len(runes) > 2000 {
+		return string(runes[:2000]) + "..."
+	}
+	return message
+}
+
+func (s *Server) validateHostCertificate(ctx context.Context, host *model.ProxyHost) error {
+	if host.CertificateID == nil {
+		host.SSLCertificatePath = ""
+		host.SSLPrivateKeyPath = ""
+		return nil
+	}
+	certificateValue, err := s.store.CertificateByID(ctx, *host.CertificateID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return &proxyhost.ValidationError{Field: "certificateId", Message: "assigned SSL certificate was not found"}
+		}
+		return fmt.Errorf("load assigned certificate: %w", err)
+	}
+	if certificateValue.Status != certificate.StatusIssued || certificateValue.CertificatePath == "" || certificateValue.PrivateKeyPath == "" {
+		return &proxyhost.ValidationError{Field: "certificateId", Message: "assigned SSL certificate is not issued"}
+	}
+	if !certificate.CoversAll(certificateValue.Domains, host.DomainNames) {
+		return &proxyhost.ValidationError{Field: "certificateId", Message: fmt.Sprintf("certificate %q does not cover all proxy host domains", certificateValue.Name)}
+	}
+	if info, err := os.Stat(certificateValue.CertificatePath); err != nil || !info.Mode().IsRegular() {
+		return &proxyhost.ValidationError{Field: "certificateId", Message: "certificate file is not accessible"}
+	}
+	if info, err := os.Stat(certificateValue.PrivateKeyPath); err != nil || !info.Mode().IsRegular() {
+		return &proxyhost.ValidationError{Field: "certificateId", Message: "certificate private key is not accessible"}
+	}
+	host.SSLCertificatePath = certificateValue.CertificatePath
+	host.SSLPrivateKeyPath = certificateValue.PrivateKeyPath
+	return nil
+}
+
+func (s *Server) writeHostCertificateError(w http.ResponseWriter, err error) {
+	if proxyhost.IsValidationError(err) {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+		return
+	}
+	s.internalError(w, "validate proxy host certificate", err)
 }
 
 func (s *Server) handleNginxStatus(w http.ResponseWriter, r *http.Request) {

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/brooqs/npm-go/internal/certificate"
 	"github.com/brooqs/npm-go/internal/config"
 	"github.com/brooqs/npm-go/internal/nginx"
 	"github.com/brooqs/npm-go/internal/password"
@@ -94,21 +95,28 @@ func run() error {
 		logger.Warn("initial nginx configuration was not applied", "error", err)
 	}
 
+	var certificateIssuer certificate.Issuer
+	if cfg.CloudflareAPIToken != "" {
+		certificateIssuer = certificate.NewLegoIssuer(cfg.DataDir, cfg.CloudflareAPIToken, cfg.ACMEStaging)
+	}
 	appServer := server.New(server.Options{
-		Store:          database,
-		Nginx:          nginxManager,
-		Logger:         logger,
-		SessionTTL:     cfg.SessionTTL,
-		SecureCookie:   cfg.SecureCookie,
-		TrustedProxies: cfg.TrustedProxies,
+		Store:             database,
+		Nginx:             nginxManager,
+		Logger:            logger,
+		SessionTTL:        cfg.SessionTTL,
+		SecureCookie:      cfg.SecureCookie,
+		TrustedProxies:    cfg.TrustedProxies,
+		DataDir:           cfg.DataDir,
+		CertificateIssuer: certificateIssuer,
 	})
+	startCertificateRenewal(ctx, appServer, logger)
 
 	httpServer := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           appServer.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		WriteTimeout:      10 * time.Minute,
 		IdleTimeout:       90 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
@@ -144,6 +152,27 @@ func run() error {
 	}
 	logger.Info("npm-go stopped")
 	return nil
+}
+
+func startCertificateRenewal(ctx context.Context, appServer *server.Server, logger *slog.Logger) {
+	go func() {
+		renew := func() {
+			if err := appServer.RenewCertificates(ctx); err != nil && ctx.Err() == nil {
+				logger.Error("renew certificates", "error", err)
+			}
+		}
+		renew()
+		ticker := time.NewTicker(12 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				renew()
+			}
+		}
+	}()
 }
 
 func runResetPassword(args []string) error {

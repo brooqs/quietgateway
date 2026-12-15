@@ -66,6 +66,10 @@ func TestValidateRejectsUnsafeValues(t *testing.T) {
 			name: "raw proxy set header",
 			host: model.ProxyHost{Name: "App", DomainNames: []string{"example.com"}, ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 80, AdvancedConfig: "proxy_set_header Host attacker.example;"},
 		},
+		{
+			name: "force ssl without certificate",
+			host: model.ProxyHost{Name: "App", DomainNames: []string{"example.com"}, ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 80, ForceSSL: true},
+		},
 	}
 
 	for _, test := range tests {

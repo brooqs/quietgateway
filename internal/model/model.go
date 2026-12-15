@@ -16,22 +16,43 @@ type User struct {
 
 // ProxyHost represents a managed reverse proxy virtual host.
 type ProxyHost struct {
-	ID               int64         `json:"id"`
-	Name             string        `json:"name"`
-	DomainNames      []string      `json:"domainNames"`
-	ForwardScheme    string        `json:"forwardScheme"`
-	ForwardHost      string        `json:"forwardHost"`
-	ForwardPort      int           `json:"forwardPort"`
-	WebSocketEnabled bool          `json:"websocketEnabled"`
-	Enabled          bool          `json:"enabled"`
-	AdvancedConfig   string        `json:"advancedConfig"`
-	CustomHeaders    []ProxyHeader `json:"customHeaders"`
-	CreatedAt        time.Time     `json:"createdAt"`
-	UpdatedAt        time.Time     `json:"updatedAt"`
+	ID                 int64         `json:"id"`
+	Name               string        `json:"name"`
+	DomainNames        []string      `json:"domainNames"`
+	ForwardScheme      string        `json:"forwardScheme"`
+	ForwardHost        string        `json:"forwardHost"`
+	ForwardPort        int           `json:"forwardPort"`
+	WebSocketEnabled   bool          `json:"websocketEnabled"`
+	Enabled            bool          `json:"enabled"`
+	CertificateID      *int64        `json:"certificateId,omitempty"`
+	ForceSSL           bool          `json:"forceSSL"`
+	SSLCertificatePath string        `json:"-"`
+	SSLPrivateKeyPath  string        `json:"-"`
+	AdvancedConfig     string        `json:"advancedConfig"`
+	CustomHeaders      []ProxyHeader `json:"customHeaders"`
+	CreatedAt          time.Time     `json:"createdAt"`
+	UpdatedAt          time.Time     `json:"updatedAt"`
 }
 
 // ProxyHeader is an additional header forwarded to the upstream service.
 type ProxyHeader struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+}
+
+// Certificate is a managed TLS certificate obtained through ACME DNS-01.
+type Certificate struct {
+	ID              int64      `json:"id"`
+	Name            string     `json:"name"`
+	Domains         []string   `json:"domains"`
+	Email           string     `json:"email"`
+	Provider        string     `json:"provider"`
+	Status          string     `json:"status"`
+	CertificatePath string     `json:"-"`
+	PrivateKeyPath  string     `json:"-"`
+	NotBefore       *time.Time `json:"notBefore,omitempty"`
+	NotAfter        *time.Time `json:"notAfter,omitempty"`
+	LastError       string     `json:"lastError,omitempty"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
 }

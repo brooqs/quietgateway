@@ -73,6 +73,7 @@ The database change is durable even if the final Nginx reload fails. The API ret
 - `internal/store`: persistence contract.
 - `internal/store/sqlite`: pure-Go SQLite implementation.
 - `internal/nginx`: validation, rendering, atomic writes, testing, and reload.
+- `internal/certificate`: ACME DNS-01 issuance through Cloudflare, certificate domain validation, and atomic certificate file storage.
 - `internal/password`: password policy, SHA-256 pre-hashing, bcrypt hashing, and verification.
 - `internal/server`: HTTP handlers, sessions, rate limiting, and cross-origin protection.
 - `internal/ui`: web application embedded with `go:embed`.
@@ -95,6 +96,7 @@ Initial tables:
 
 - `users`
 - `sessions`
+- `certificates`
 - `proxy_hosts`
 - `proxy_host_domains`
 - `proxy_host_headers`
@@ -117,6 +119,14 @@ The pure-Go `modernc.org/sqlite` driver is used, allowing static binaries to be 
 - `GET /api/proxy-hosts/{id}`
 - `PUT /api/proxy-hosts/{id}`
 - `DELETE /api/proxy-hosts/{id}`
+
+### Certificates
+
+- `GET /api/certificates`
+- `POST /api/certificates`
+- `GET /api/certificates/{id}`
+- `POST /api/certificates/{id}/renew`
+- `DELETE /api/certificates/{id}`
 
 ### Nginx
 
@@ -150,6 +160,9 @@ Errors use a consistent envelope:
 - Proxy host fields are checked against allow-list validation rules. Framework-managed and hop-by-hop header names are reserved.
 - Advanced Nginx directives are restricted to an allowlist and rendered only inside the managed location block.
 - HTTPS upstreams use SNI and certificate verification by default. Verification requires a non-empty PEM CA bundle because Nginx does not automatically use the operating-system trust store; verification must be explicitly disabled if no bundle is available.
+- ACME certificates use DNS-01 validation through the Cloudflare API. The API token is supplied through the environment, is redacted from returned errors, and is never stored in SQLite. Certificate private keys are written with `0600` permissions under the data directory.
+- Proxy hosts may assign only issued certificates whose domain patterns cover all host domains. Wildcards follow TLS semantics and cover exactly one leftmost label. Certificates in use cannot be deleted.
+- Certificates expiring within 30 days are renewed by a background scheduler, and Nginx is reloaded after successful renewal. Failed renewals retain the existing issued certificate and record a bounded last-error message.
 - Configuration files are written atomically.
 - `nginx -T` and an exact, canonicalized expanded-configuration include check always run before a commit and reload.
 - Nginx standard output and stderr are captured separately; only bounded diagnostics are logged or returned. Candidate preflight uses staged files and a temporary main configuration instead of writing candidates to the live include path.
@@ -176,7 +189,7 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-The application listens on `127.0.0.1:8090` by default. For public access, place it behind Nginx, terminate TLS there, set `NPM_GO_SECURE_COOKIE=true`, and configure `NPM_GO_TRUSTED_PROXIES` with the addresses of the trusted reverse proxies.
+The application listens on `127.0.0.1:8090` by default. For public access, place it behind Nginx, terminate TLS there, set `NPM_GO_SECURE_COOKIE=true`, and configure `NPM_GO_TRUSTED_PROXIES` with the addresses of the trusted reverse proxies. The Debian package also includes a `npm-go.service` systemd unit and an example environment file under `/etc/npm-go/npm-go.env.example`. The packaged service uses `/var/lib/npm-go` as its data directory, reads optional settings from `/etc/npm-go/npm-go.env`, and runs as root so it can update `/etc/nginx` and reload Nginx.
 
 The previous default listener was `:8090`. Existing deployments that require direct external access must set `NPM_GO_LISTEN=0.0.0.0:8090` explicitly.
 

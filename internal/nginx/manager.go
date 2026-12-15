@@ -369,6 +369,7 @@ func render(hosts []model.ProxyHost, options Options) ([]byte, error) {
 	}
 
 	enabledHosts := make([]model.ProxyHost, 0, len(hosts))
+	hasTLS := false
 	for _, host := range hosts {
 		if !host.Enabled {
 			continue
@@ -379,13 +380,23 @@ func render(hosts []model.ProxyHost, options Options) ([]byte, error) {
 		if host.ForwardScheme == "https" && options.VerifyUpstreamTLS && strings.TrimSpace(options.CABundle) == "" {
 			return nil, fmt.Errorf("proxy host %q uses HTTPS but no nginx CA bundle is configured for certificate verification", host.Name)
 		}
+		if host.CertificateID != nil {
+			if strings.TrimSpace(host.SSLCertificatePath) == "" || strings.TrimSpace(host.SSLPrivateKeyPath) == "" {
+				return nil, fmt.Errorf("proxy host %q has a certificate assigned without certificate and key paths", host.Name)
+			}
+			hasTLS = true
+		} else if host.ForceSSL {
+			return nil, fmt.Errorf("proxy host %q enables Force SSL without a certificate", host.Name)
+		}
 		enabledHosts = append(enabledHosts, host)
 	}
 
 	data := struct {
-		Hosts []model.ProxyHost
+		Hosts  []model.ProxyHost
+		HasTLS bool
 	}{
-		Hosts: enabledHosts,
+		Hosts:  enabledHosts,
+		HasTLS: hasTLS,
 	}
 	var output bytes.Buffer
 	if err := tmpl.Execute(&output, data); err != nil {
@@ -888,12 +899,13 @@ map $http_upgrade $npm_go_connection_upgrade {
     default upgrade;
     ''      close;
 }
-{{ range .Hosts }}
-server {
-    listen 80;
-    listen [::]:80;
-    server_name {{ join .DomainNames " " }};
 
+{{ if .HasTLS }}
+ssl_session_cache shared:NPMGoSSL:10m;
+ssl_session_timeout 1d;
+{{ end }}
+
+{{ define "proxy_location" }}
     location / {
         proxy_pass {{ .ForwardScheme }}://{{ address .ForwardHost .ForwardPort }};
         proxy_http_version 1.1;
@@ -927,6 +939,36 @@ server {
 {{ .AdvancedConfig }}
 {{- end }}
     }
+{{ end }}
+{{- range .Hosts }}
+{{- if .SSLCertificatePath }}
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{ join .DomainNames " " }};
+{{- if .ForceSSL }}
+    return 301 https://$host$request_uri;
+{{- else }}
+{{ template "proxy_location" . }}
+{{- end }}
 }
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name {{ join .DomainNames " " }};
+    ssl_certificate {{ quote .SSLCertificatePath }};
+    ssl_certificate_key {{ quote .SSLPrivateKeyPath }};
+    ssl_protocols TLSv1.2 TLSv1.3;
+{{ template "proxy_location" . }}
+}
+{{- else }}
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{ join .DomainNames " " }};
+{{ template "proxy_location" . }}
+}
+{{- end }}
 {{ end }}
 `

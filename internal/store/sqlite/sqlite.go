@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -100,6 +101,22 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 
+CREATE TABLE IF NOT EXISTS certificates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    domains_json TEXT NOT NULL,
+    email TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT 'cloudflare',
+    status TEXT NOT NULL DEFAULT 'pending',
+    certificate_path TEXT NOT NULL DEFAULT '',
+    private_key_path TEXT NOT NULL DEFAULT '',
+    not_before TEXT NOT NULL DEFAULT '',
+    not_after TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS proxy_hosts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -108,6 +125,8 @@ CREATE TABLE IF NOT EXISTS proxy_hosts (
     forward_port INTEGER NOT NULL,
     websocket_enabled INTEGER NOT NULL DEFAULT 0,
     enabled INTEGER NOT NULL DEFAULT 1,
+    certificate_id INTEGER REFERENCES certificates(id) ON DELETE RESTRICT,
+    force_ssl INTEGER NOT NULL DEFAULT 0,
     advanced_config TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -145,6 +164,12 @@ CREATE INDEX IF NOT EXISTS idx_proxy_host_headers_host_id ON proxy_host_headers(
 	if err := db.ensureColumn(ctx, "proxy_hosts", "advanced_config", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return fmt.Errorf("migrate proxy hosts table: %w", err)
 	}
+	if err := db.ensureColumn(ctx, "proxy_hosts", "certificate_id", "INTEGER REFERENCES certificates(id) ON DELETE RESTRICT"); err != nil {
+		return fmt.Errorf("migrate proxy hosts certificate: %w", err)
+	}
+	if err := db.ensureColumn(ctx, "proxy_hosts", "force_ssl", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return fmt.Errorf("migrate proxy hosts force ssl: %w", err)
+	}
 	return nil
 }
 
@@ -159,6 +184,10 @@ func (db *DB) ensureColumn(ctx context.Context, table, column, definition string
 		statement = `ALTER TABLE sessions ADD COLUMN credential_version INTEGER NOT NULL DEFAULT 1`
 	case table == "proxy_hosts" && column == "advanced_config" && definition == "TEXT NOT NULL DEFAULT ''":
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN advanced_config TEXT NOT NULL DEFAULT ''`
+	case table == "proxy_hosts" && column == "certificate_id" && definition == "INTEGER REFERENCES certificates(id) ON DELETE RESTRICT":
+		statement = `ALTER TABLE proxy_hosts ADD COLUMN certificate_id INTEGER REFERENCES certificates(id) ON DELETE RESTRICT`
+	case table == "proxy_hosts" && column == "force_ssl" && definition == "INTEGER NOT NULL DEFAULT 0":
+		statement = `ALTER TABLE proxy_hosts ADD COLUMN force_ssl INTEGER NOT NULL DEFAULT 0`
 	default:
 		return errors.New("unsupported schema migration")
 	}
@@ -406,10 +435,13 @@ func (db *DB) ListProxyHosts(ctx context.Context) ([]model.ProxyHost, error) {
 	defer tx.Rollback()
 
 	rows, err := tx.QueryContext(ctx, `
-SELECT id, name, forward_scheme, forward_host, forward_port,
-       websocket_enabled, enabled, advanced_config, created_at, updated_at
-FROM proxy_hosts
-ORDER BY id DESC`)
+SELECT h.id, h.name, h.forward_scheme, h.forward_host, h.forward_port,
+       h.websocket_enabled, h.enabled, h.certificate_id, h.force_ssl,
+       COALESCE(c.certificate_path, ''), COALESCE(c.private_key_path, ''),
+       h.advanced_config, h.created_at, h.updated_at
+FROM proxy_hosts h
+LEFT JOIN certificates c ON c.id = h.certificate_id
+ORDER BY h.id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list proxy hosts: %w", err)
 	}
@@ -458,9 +490,13 @@ func (db *DB) ProxyHostByID(ctx context.Context, id int64) (model.ProxyHost, err
 	defer tx.Rollback()
 
 	row := tx.QueryRowContext(ctx, `
-SELECT id, name, forward_scheme, forward_host, forward_port,
-       websocket_enabled, enabled, advanced_config, created_at, updated_at
-FROM proxy_hosts WHERE id = ?`, id)
+SELECT h.id, h.name, h.forward_scheme, h.forward_host, h.forward_port,
+       h.websocket_enabled, h.enabled, h.certificate_id, h.force_ssl,
+       COALESCE(c.certificate_path, ''), COALESCE(c.private_key_path, ''),
+       h.advanced_config, h.created_at, h.updated_at
+FROM proxy_hosts h
+LEFT JOIN certificates c ON c.id = h.certificate_id
+WHERE h.id = ?`, id)
 
 	host, err := scanProxyHost(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -495,11 +531,12 @@ func (db *DB) CreateProxyHost(ctx context.Context, host model.ProxyHost) (model.
 	result, err := tx.ExecContext(ctx, `
 INSERT INTO proxy_hosts (
     name, forward_scheme, forward_host, forward_port,
-    websocket_enabled, enabled, advanced_config, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    websocket_enabled, enabled, certificate_id, force_ssl,
+    advanced_config, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		host.Name, host.ForwardScheme, host.ForwardHost, host.ForwardPort,
-		host.WebSocketEnabled, host.Enabled, host.AdvancedConfig,
-		now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
+		host.WebSocketEnabled, host.Enabled, host.CertificateID, host.ForceSSL,
+		host.AdvancedConfig, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
 	)
 	if err != nil {
 		return model.ProxyHost{}, translateWriteError("create proxy host", err)
@@ -534,10 +571,12 @@ func (db *DB) UpdateProxyHost(ctx context.Context, host model.ProxyHost) (model.
 	result, err := tx.ExecContext(ctx, `
 UPDATE proxy_hosts
 SET name = ?, forward_scheme = ?, forward_host = ?, forward_port = ?,
-    websocket_enabled = ?, enabled = ?, advanced_config = ?, updated_at = ?
+    websocket_enabled = ?, enabled = ?, certificate_id = ?, force_ssl = ?,
+    advanced_config = ?, updated_at = ?
 WHERE id = ?`,
 		host.Name, host.ForwardScheme, host.ForwardHost, host.ForwardPort,
-		host.WebSocketEnabled, host.Enabled, host.AdvancedConfig, now, host.ID,
+		host.WebSocketEnabled, host.Enabled, host.CertificateID, host.ForceSSL,
+		host.AdvancedConfig, now, host.ID,
 	)
 	if err != nil {
 		return model.ProxyHost{}, translateWriteError("update proxy host", err)
@@ -583,6 +622,168 @@ func (db *DB) DeleteProxyHost(ctx context.Context, id int64) error {
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+// ListCertificates returns all managed certificates, newest first.
+func (db *DB) ListCertificates(ctx context.Context) ([]model.Certificate, error) {
+	rows, err := db.db.QueryContext(ctx, `
+SELECT id, name, domains_json, email, provider, status,
+       certificate_path, private_key_path, not_before, not_after,
+       last_error, created_at, updated_at
+FROM certificates
+ORDER BY id DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("list certificates: %w", err)
+	}
+	defer rows.Close()
+
+	certificates := make([]model.Certificate, 0)
+	for rows.Next() {
+		certificate, err := scanCertificate(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan certificate: %w", err)
+		}
+		certificates = append(certificates, certificate)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate certificates: %w", err)
+	}
+	return certificates, nil
+}
+
+// CertificateByID returns a managed certificate.
+func (db *DB) CertificateByID(ctx context.Context, id int64) (model.Certificate, error) {
+	row := db.db.QueryRowContext(ctx, `
+SELECT id, name, domains_json, email, provider, status,
+       certificate_path, private_key_path, not_before, not_after,
+       last_error, created_at, updated_at
+FROM certificates WHERE id = ?`, id)
+	certificate, err := scanCertificate(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.Certificate{}, store.ErrNotFound
+	}
+	if err != nil {
+		return model.Certificate{}, fmt.Errorf("get certificate: %w", err)
+	}
+	return certificate, nil
+}
+
+// CreateCertificate inserts a managed certificate record.
+func (db *DB) CreateCertificate(ctx context.Context, certificate model.Certificate) (model.Certificate, error) {
+	domains, err := json.Marshal(certificate.Domains)
+	if err != nil {
+		return model.Certificate{}, fmt.Errorf("encode certificate domains: %w", err)
+	}
+	now := time.Now().UTC()
+	result, err := db.db.ExecContext(ctx, `
+INSERT INTO certificates (
+    name, domains_json, email, provider, status,
+    certificate_path, private_key_path, not_before, not_after,
+    last_error, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		certificate.Name, string(domains), certificate.Email, certificate.Provider, certificate.Status,
+		certificate.CertificatePath, certificate.PrivateKeyPath,
+		formatOptionalTime(certificate.NotBefore), formatOptionalTime(certificate.NotAfter),
+		certificate.LastError, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
+	)
+	if err != nil {
+		return model.Certificate{}, translateWriteError("create certificate", err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return model.Certificate{}, fmt.Errorf("read created certificate id: %w", err)
+	}
+	return db.CertificateByID(ctx, id)
+}
+
+// UpdateCertificate updates a managed certificate record.
+func (db *DB) UpdateCertificate(ctx context.Context, certificate model.Certificate) (model.Certificate, error) {
+	domains, err := json.Marshal(certificate.Domains)
+	if err != nil {
+		return model.Certificate{}, fmt.Errorf("encode certificate domains: %w", err)
+	}
+	result, err := db.db.ExecContext(ctx, `
+UPDATE certificates
+SET name = ?, domains_json = ?, email = ?, provider = ?, status = ?,
+    certificate_path = ?, private_key_path = ?, not_before = ?, not_after = ?,
+    last_error = ?, updated_at = ?
+WHERE id = ?`,
+		certificate.Name, string(domains), certificate.Email, certificate.Provider, certificate.Status,
+		certificate.CertificatePath, certificate.PrivateKeyPath,
+		formatOptionalTime(certificate.NotBefore), formatOptionalTime(certificate.NotAfter),
+		certificate.LastError, time.Now().UTC().Format(time.RFC3339Nano), certificate.ID,
+	)
+	if err != nil {
+		return model.Certificate{}, translateWriteError("update certificate", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return model.Certificate{}, fmt.Errorf("read updated certificate count: %w", err)
+	}
+	if rows == 0 {
+		return model.Certificate{}, store.ErrNotFound
+	}
+	return db.CertificateByID(ctx, certificate.ID)
+}
+
+// DeleteCertificate removes an unused certificate record.
+func (db *DB) DeleteCertificate(ctx context.Context, id int64) error {
+	tx, err := db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin certificate delete transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	var references int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM proxy_hosts WHERE certificate_id = ?`, id).Scan(&references); err != nil {
+		return fmt.Errorf("check certificate references: %w", err)
+	}
+	if references > 0 {
+		return store.ErrConflict
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM certificates WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete certificate: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read deleted certificate count: %w", err)
+	}
+	if rows == 0 {
+		return store.ErrNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit certificate delete: %w", err)
+	}
+	return nil
+}
+
+// ListDueCertificates returns issued certificates expiring before the supplied time.
+func (db *DB) ListDueCertificates(ctx context.Context, before time.Time) ([]model.Certificate, error) {
+	rows, err := db.db.QueryContext(ctx, `
+SELECT id, name, domains_json, email, provider, status,
+       certificate_path, private_key_path, not_before, not_after,
+       last_error, created_at, updated_at
+FROM certificates
+WHERE status = 'issued' AND not_after <> '' AND julianday(not_after) <= julianday(?)
+ORDER BY julianday(not_after) ASC`, before.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return nil, fmt.Errorf("list due certificates: %w", err)
+	}
+	defer rows.Close()
+
+	certificates := make([]model.Certificate, 0)
+	for rows.Next() {
+		certificate, err := scanCertificate(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan due certificate: %w", err)
+		}
+		certificates = append(certificates, certificate)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate due certificates: %w", err)
+	}
+	return certificates, nil
 }
 
 // Close closes the underlying database.
@@ -698,7 +899,8 @@ func scanUser(row scanner) (model.User, error) {
 
 func scanProxyHost(row scanner) (model.ProxyHost, error) {
 	var host model.ProxyHost
-	var websocketEnabled, enabled bool
+	var websocketEnabled, enabled, forceSSL bool
+	var certificateID sql.NullInt64
 	var createdAt, updatedAt string
 	if err := row.Scan(
 		&host.ID,
@@ -708,6 +910,10 @@ func scanProxyHost(row scanner) (model.ProxyHost, error) {
 		&host.ForwardPort,
 		&websocketEnabled,
 		&enabled,
+		&certificateID,
+		&forceSSL,
+		&host.SSLCertificatePath,
+		&host.SSLPrivateKeyPath,
 		&host.AdvancedConfig,
 		&createdAt,
 		&updatedAt,
@@ -717,6 +923,11 @@ func scanProxyHost(row scanner) (model.ProxyHost, error) {
 
 	host.WebSocketEnabled = websocketEnabled
 	host.Enabled = enabled
+	host.ForceSSL = forceSSL
+	if certificateID.Valid {
+		value := certificateID.Int64
+		host.CertificateID = &value
+	}
 	var err error
 	host.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
 	if err != nil {
@@ -727,6 +938,62 @@ func scanProxyHost(row scanner) (model.ProxyHost, error) {
 		return model.ProxyHost{}, fmt.Errorf("parse proxy host updated_at: %w", err)
 	}
 	return host, nil
+}
+
+func scanCertificate(row scanner) (model.Certificate, error) {
+	var certificate model.Certificate
+	var domainsJSON, notBefore, notAfter, createdAt, updatedAt string
+	if err := row.Scan(
+		&certificate.ID,
+		&certificate.Name,
+		&domainsJSON,
+		&certificate.Email,
+		&certificate.Provider,
+		&certificate.Status,
+		&certificate.CertificatePath,
+		&certificate.PrivateKeyPath,
+		&notBefore,
+		&notAfter,
+		&certificate.LastError,
+		&createdAt,
+		&updatedAt,
+	); err != nil {
+		return model.Certificate{}, err
+	}
+	if err := json.Unmarshal([]byte(domainsJSON), &certificate.Domains); err != nil {
+		return model.Certificate{}, fmt.Errorf("decode certificate domains: %w", err)
+	}
+	var err error
+	if notBefore != "" {
+		value, err := time.Parse(time.RFC3339Nano, notBefore)
+		if err != nil {
+			return model.Certificate{}, fmt.Errorf("parse certificate not_before: %w", err)
+		}
+		certificate.NotBefore = &value
+	}
+	if notAfter != "" {
+		value, err := time.Parse(time.RFC3339Nano, notAfter)
+		if err != nil {
+			return model.Certificate{}, fmt.Errorf("parse certificate not_after: %w", err)
+		}
+		certificate.NotAfter = &value
+	}
+	certificate.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
+	if err != nil {
+		return model.Certificate{}, fmt.Errorf("parse certificate created_at: %w", err)
+	}
+	certificate.UpdatedAt, err = time.Parse(time.RFC3339Nano, updatedAt)
+	if err != nil {
+		return model.Certificate{}, fmt.Errorf("parse certificate updated_at: %w", err)
+	}
+	return certificate, nil
+}
+
+func formatOptionalTime(value *time.Time) string {
+	if value == nil {
+		return ""
+	}
+	return value.UTC().Format(time.RFC3339Nano)
 }
 
 func translateWriteError(operation string, err error) error {
