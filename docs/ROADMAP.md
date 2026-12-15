@@ -1,67 +1,72 @@
-# Ürün roadmap'u
+# Product roadmap
 
-## Faz 0 — Temel iskelet (tamamlanan başlangıç)
+## Phase 0 — Project foundation (completed)
 
-- Go modülü ve Makefile
-- Gömülü HTML/CSS/JS paneli
-- API ve UI health endpoint'i
-- Konfigürasyon katmanı
-- Temiz mimari ve dokümantasyon
+- Go module and Makefile
+- Embedded HTML, CSS, and JavaScript panel
+- API and UI health endpoint
+- Configuration layer
+- Clean architecture and English documentation
 
-## Faz 1 — Proxy host yönetimi (MVP)
+## Phase 1 — Proxy host management (completed)
 
-- SQLite şeması ve migration'ları
-- Yönetici kullanıcısı, login/logout, oturumlar
+- SQLite schema and forward-only migrations
+- Administrator user, login/logout, and hashed sessions
+- Mandatory password rotation for initial and reset passwords
+- Credential-versioned sessions and token rotation after password changes
+- Atomic per-IP and per-account login rate limiting with trusted-proxy support
 - Proxy host CRUD
-- Domain ve hedef doğrulaması
-- Nginx config render + atomik yazma
-- `nginx -t` ve reload
-- Proxy host listeleme/oluşturma/silme arayüzü
+- Domain, upstream, custom header, and advanced configuration validation
+- Deterministic Nginx configuration rendering and atomic writes
+- `nginx -T`, canonicalized expanded-configuration include verification, candidate preflight, and controlled reload
+- SNI and certificate verification for HTTPS upstreams
+- Proxy host list, create, edit, and delete interface
+- Allowlisted, location-scoped advanced Nginx directives
 
-## Faz 2 — TLS / Let's Encrypt
+## Phase 2 — TLS and Let's Encrypt
 
-- HTTP-01 challenge için Nginx server block
-- `lego` ile ACME/Let's Encrypt sertifika üretimi
-- Certbot alternatifi değil, doğrudan ACME istemcisi
-- Otomatik yenileme zamanlayıcısı
-- Domain doğrulama durumu ve hata raporu
-- DNS-01 için ilk provider (Cloudflare)
-- DNS provider eklenti arayüzü
+- HTTP-01 challenge server blocks
+- Direct ACME client based on `lego`
+- Certificate creation and renewal
+- Automatic renewal scheduler
+- Domain validation status and error reporting
+- Cloudflare DNS-01 provider
+- Pluggable DNS provider interface
 
-## Faz 3 — Proxy yönetim özellikleri
+## Phase 3 — Proxy management features
 
-- Access list / IP allowlist / basic auth
-- Redirection host (301/302)
-- 404 host
-- WebSocket ve SSE
-- Basic auth veya forward auth upstream
-- Host/path bazlı ileri yönlendirme
-- Advanced config / custom snippets
-- Upstream health check
+- Access lists, IP allowlists, and basic authentication
+- Redirection hosts (301/302)
+- 404 hosts
+- Server-sent event support
+- Basic auth and forward auth upstreams
+- Host/path-based forwarding
+- Richer custom configuration controls with contextual validation
+- Upstream health checks
 
-## Faz 4 — Operasyon
+## Phase 4 — Operations
 
 - Audit log
-- Yapılandırma yedekleme/geri yükleme
+- Configuration backup and restore
 - Nginx log viewer
-- Sistem kaynak metrikleri
-- Prometheus endpoint'i
-- Prometheus/PostgreSQL opsiyonu
-- API token'ları ve RBAC
+- System resource metrics
+- Prometheus endpoint
+- Optional Prometheus/PostgreSQL storage
+- API tokens and role-based access control
 
-## Faz 5 — Dağıtım seçenekleri
+## Phase 5 — Deployment options
 
 - Docker Compose
-- Container içinde Nginx yönetimi
-- systemd paketi
-- Debian/RPM paketleme
-- GoReleaser ile çok platformlu dağıtım
-- Nginx binary'nin platform paketi olarak gömülmesi
+- Nginx management inside a container
+- systemd package
+- Debian/RPM packaging
+- Multi-platform releases with GoReleaser
+- Platform-specific Nginx binaries distributed as packages
 
-## Kalite kapıları
+## Quality gates
 
-- Go unit ve integration testleri
-- API sözleşme testleri
-- Playwright ile temel UI akış testleri
-- `go vet`, `staticcheck` ve `govulncheck`
-- Frontend lint ve format kontrolü
+- Go unit and integration tests
+- API contract tests
+- Core UI flow tests with Playwright
+- `go vet`, `staticcheck`, and `govulncheck`
+- Frontend linting and formatting

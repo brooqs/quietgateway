@@ -46,6 +46,26 @@ func TestValidateRejectsUnsafeValues(t *testing.T) {
 			name: "invalid port",
 			host: model.ProxyHost{Name: "App", DomainNames: []string{"example.com"}, ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 70000},
 		},
+		{
+			name: "context-changing advanced directive",
+			host: model.ProxyHost{Name: "App", DomainNames: []string{"example.com"}, ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 80, AdvancedConfig: "server { listen 8080; }"},
+		},
+		{
+			name: "disallowed advanced directive",
+			host: model.ProxyHost{Name: "App", DomainNames: []string{"example.com"}, ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 80, AdvancedConfig: "proxy_pass http://attacker.example;"},
+		},
+		{
+			name: "header injection",
+			host: model.ProxyHost{Name: "App", DomainNames: []string{"example.com"}, ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 80, CustomHeaders: []model.ProxyHeader{{Name: "X-Test", Value: "value\r\nInjected: yes"}}},
+		},
+		{
+			name: "reserved custom header",
+			host: model.ProxyHost{Name: "App", DomainNames: []string{"example.com"}, ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 80, CustomHeaders: []model.ProxyHeader{{Name: "Host", Value: "attacker.example"}}},
+		},
+		{
+			name: "raw proxy set header",
+			host: model.ProxyHost{Name: "App", DomainNames: []string{"example.com"}, ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 80, AdvancedConfig: "proxy_set_header Host attacker.example;"},
+		},
 	}
 
 	for _, test := range tests {

@@ -13,6 +13,8 @@ var (
 	ErrNotFound = errors.New("record not found")
 	// ErrConflict is returned when a unique record already exists.
 	ErrConflict = errors.New("record conflicts with an existing record")
+	// ErrCredentialsChanged is returned when credentials change during an operation.
+	ErrCredentialsChanged = errors.New("credentials changed during the operation")
 )
 
 // Store is the persistence contract used by the HTTP and Nginx layers.
@@ -20,7 +22,9 @@ type Store interface {
 	Migrate(ctx context.Context) error
 	BootstrapAdmin(ctx context.Context, email, password, name string) (bool, error)
 	UserByEmail(ctx context.Context, email string) (model.User, error)
-	CreateSession(ctx context.Context, tokenHash string, userID int64, expiresAt time.Time) error
+	ChangePassword(ctx context.Context, userID int64, passwordHash, currentTokenHash, newTokenHash string, expiresAt time.Time) error
+	ResetPassword(ctx context.Context, email, passwordHash string) error
+	CreateSession(ctx context.Context, tokenHash string, userID, credentialVersion int64, expiresAt time.Time) error
 	UserBySessionHash(ctx context.Context, tokenHash string) (model.User, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
 

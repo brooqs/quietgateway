@@ -60,6 +60,7 @@
         </nav>
         <div class="sidebar__footer">
           <div id="userSummary" class="user-summary"></div>
+          <button id="changePasswordButton" class="button button--ghost button--full" type="button">Parolayı değiştir</button>
           <button id="logoutButton" class="button button--ghost button--full" type="button">Çıkış yap</button>
         </div>
       </aside>
@@ -71,7 +72,10 @@
             <h1 id="pageTitle">Proxy Host'ları</h1>
           </div>
           <div class="topbar__actions">
-            <span id="nginxStatus" class="status status--loading">Nginx durumu yükleniyor</span>
+            <div class="nginx-state">
+              <span id="nginxStatus" class="status status--loading">Nginx durumu yükleniyor</span>
+              <p id="nginxStatusDetail" class="nginx-status-detail" hidden></p>
+            </div>
             <button id="reloadNginxButton" class="button button--secondary" type="button">Nginx'i yeniden yükle</button>
           </div>
         </header>
@@ -156,6 +160,28 @@
           </label>
         </div>
 
+        <details class="advanced-panel">
+          <summary>Gelişmiş ayarlar</summary>
+          <div class="advanced-panel__content">
+            <div class="advanced-section">
+              <div class="advanced-section__heading">
+                <div>
+                  <strong>Özel header'lar</strong>
+                  <p class="muted">Upstream'e gönderilecek ek HTTP header'ları.</p>
+                </div>
+                <button id="addHeaderButton" class="button button--secondary button--small" type="button">+ Header ekle</button>
+              </div>
+              <div id="customHeadersList" class="header-list"></div>
+            </div>
+
+            <label class="advanced-section">
+              <span>Özel Nginx ayarları</span>
+              <textarea id="advancedConfig" name="advancedConfig" rows="7" maxlength="16384" placeholder="proxy_read_timeout 600s;&#10;proxy_buffering off;"></textarea>
+              <small>Her satır tek bir Nginx directive olmalı ve noktalı virgülle bitmelidir. Yalnızca izin verilen location seviyesi directive'ları kabul edilir.</small>
+            </label>
+          </div>
+        </details>
+
         <div class="switch-row">
           <label class="switch">
             <input id="websocketEnabled" name="websocketEnabled" type="checkbox">
@@ -171,6 +197,44 @@
         <div class="dialog__actions">
           <button id="cancelHostButton" class="button button--ghost" type="button">Vazgeç</button>
           <button id="saveHostButton" class="button button--primary" type="submit">Kaydet</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="passwordDialog" class="dialog dialog--password">
+      <form id="passwordForm" class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow">Güvenlik</p>
+            <h2 id="passwordDialogTitle">Parolanı değiştir</h2>
+          </div>
+        </div>
+
+        <div id="passwordRequirementNotice" class="notice notice--warning">
+          Güvenlik nedeniyle ilk girişten sonra mevcut parolanı değiştirmen gerekiyor.
+        </div>
+
+        <p class="muted password-intro">Yeni parola en az 12 karakter olmalı ve mevcut paroladan farklı olmalıdır.</p>
+
+        <div class="stack-form">
+          <label>
+            <span>Mevcut parola</span>
+            <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required>
+          </label>
+          <label>
+            <span>Yeni parola</span>
+            <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          </label>
+          <label>
+            <span>Yeni parola (tekrar)</span>
+            <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          </label>
+        </div>
+
+        <p id="passwordFormError" class="form-error" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="cancelPasswordButton" class="button button--ghost" type="button" hidden>Vazgeç</button>
+          <button id="savePasswordButton" class="button button--primary" type="submit">Parolayı değiştir</button>
         </div>
       </form>
     </dialog>

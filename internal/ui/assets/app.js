@@ -5,6 +5,7 @@
     user: null,
     hosts: [],
     editingHostID: null,
+    passwordChangeRequired: false,
     toastTimer: null,
   };
 
@@ -17,6 +18,7 @@
     loginError: document.querySelector("#loginError"),
     loginButton: document.querySelector("#loginButton"),
     logoutButton: document.querySelector("#logoutButton"),
+    changePasswordButton: document.querySelector("#changePasswordButton"),
     userSummary: document.querySelector("#userSummary"),
     addHostButton: document.querySelector("#addHostButton"),
     addFirstHostButton: document.querySelector("#addFirstHostButton"),
@@ -38,7 +40,21 @@
     forwardPort: document.querySelector("#forwardPort"),
     websocketEnabled: document.querySelector("#websocketEnabled"),
     hostEnabled: document.querySelector("#hostEnabled"),
+    addHeaderButton: document.querySelector("#addHeaderButton"),
+    customHeadersList: document.querySelector("#customHeadersList"),
+    advancedConfig: document.querySelector("#advancedConfig"),
+    passwordDialog: document.querySelector("#passwordDialog"),
+    passwordForm: document.querySelector("#passwordForm"),
+    passwordDialogTitle: document.querySelector("#passwordDialogTitle"),
+    passwordRequirementNotice: document.querySelector("#passwordRequirementNotice"),
+    cancelPasswordButton: document.querySelector("#cancelPasswordButton"),
+    passwordFormError: document.querySelector("#passwordFormError"),
+    savePasswordButton: document.querySelector("#savePasswordButton"),
+    currentPassword: document.querySelector("#currentPassword"),
+    newPassword: document.querySelector("#newPassword"),
+    confirmPassword: document.querySelector("#confirmPassword"),
     nginxStatus: document.querySelector("#nginxStatus"),
+    nginxStatusDetail: document.querySelector("#nginxStatusDetail"),
     reloadNginxButton: document.querySelector("#reloadNginxButton"),
     toast: document.querySelector("#toast"),
   };
@@ -77,6 +93,13 @@
 
     if (!response.ok) {
       const error = payload.error || {};
+      if (response.status === 401 && path !== "/api/auth/login") {
+        showLogin();
+      }
+      if (error.code === "password_change_required") {
+        state.passwordChangeRequired = true;
+        openPasswordDialog(true);
+      }
       throw new APIError(
         error.message || `İstek başarısız oldu (${response.status}).`,
         response.status,
@@ -89,9 +112,14 @@
   function showLogin() {
     state.user = null;
     state.hosts = [];
+    state.passwordChangeRequired = false;
     elements.dashboardView.hidden = true;
     elements.loginView.hidden = false;
     elements.loginPassword.value = "";
+    if (elements.hostDialog.open) elements.hostDialog.close();
+    if (elements.passwordDialog.open) elements.passwordDialog.close();
+    elements.passwordForm.reset();
+    setPasswordError("");
     window.setTimeout(() => elements.loginEmail.focus(), 0);
   }
 
@@ -109,6 +137,73 @@
   function setFormError(message) {
     elements.hostFormError.textContent = message || "";
     elements.hostFormError.hidden = !message;
+  }
+
+  function setPasswordError(message) {
+    elements.passwordFormError.textContent = message || "";
+    elements.passwordFormError.hidden = !message;
+  }
+
+  function openPasswordDialog(required = false) {
+    state.passwordChangeRequired = required;
+    elements.passwordForm.reset();
+    setPasswordError("");
+    elements.passwordRequirementNotice.hidden = !required;
+    elements.cancelPasswordButton.hidden = required;
+    elements.passwordDialogTitle.textContent = required
+      ? "Devam etmek için parolanı değiştir"
+      : "Parolayı değiştir";
+    if (!elements.passwordDialog.open) elements.passwordDialog.showModal();
+    window.setTimeout(() => elements.currentPassword.focus(), 0);
+  }
+
+  function closePasswordDialog() {
+    if (state.passwordChangeRequired) return;
+    elements.passwordDialog.close();
+    elements.passwordForm.reset();
+    setPasswordError("");
+  }
+
+  async function savePassword(event) {
+    event.preventDefault();
+    setPasswordError("");
+
+    const currentPassword = elements.currentPassword.value;
+    const newPassword = elements.newPassword.value;
+    const confirmation = elements.confirmPassword.value;
+    if (newPassword.length < 12) {
+      setPasswordError("Yeni parola en az 12 karakter olmalıdır.");
+      return;
+    }
+    if (newPassword !== confirmation) {
+      setPasswordError("Yeni parolalar birbiriyle eşleşmiyor.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError("Yeni parola mevcut paroladan farklı olmalıdır.");
+      return;
+    }
+
+    elements.savePasswordButton.disabled = true;
+    elements.savePasswordButton.textContent = "Değiştiriliyor...";
+    try {
+      const payload = await api("/api/auth/password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      state.user = payload.user;
+      state.passwordChangeRequired = false;
+      elements.passwordDialog.close();
+      elements.passwordForm.reset();
+      showDashboard();
+      await Promise.all([loadHosts(), loadNginxStatus()]);
+      showToast("Parolan başarıyla değiştirildi.", "success");
+    } catch (error) {
+      setPasswordError(error.message);
+    } finally {
+      elements.savePasswordButton.disabled = false;
+      elements.savePasswordButton.textContent = "Parolayı değiştir";
+    }
   }
 
   function showToast(message, type = "info") {
@@ -138,6 +233,10 @@
         }),
       });
       state.user = payload.user;
+      if (state.user?.mustChangePassword) {
+        openPasswordDialog(true);
+        return;
+      }
       showDashboard();
       await Promise.all([loadHosts(), loadNginxStatus()]);
     } catch (error) {
@@ -251,10 +350,53 @@
     return row;
   }
 
+  function addCustomHeaderRow(header = { name: "", value: "" }) {
+    const row = document.createElement("div");
+    row.className = "header-row";
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "header-row__name";
+    nameInput.placeholder = "Header adı";
+    nameInput.maxLength = 128;
+    nameInput.value = header.name || "";
+    nameInput.setAttribute("aria-label", "Header adı");
+
+    const valueInput = document.createElement("input");
+    valueInput.type = "text";
+    valueInput.className = "header-row__value";
+    valueInput.placeholder = "Header değeri";
+    valueInput.maxLength = 2048;
+    valueInput.value = header.value || "";
+    valueInput.setAttribute("aria-label", "Header değeri");
+
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "icon-button icon-button--danger";
+    removeButton.title = "Header'ı kaldır";
+    removeButton.setAttribute("aria-label", "Header'ı kaldır");
+    removeButton.textContent = "×";
+    removeButton.addEventListener("click", () => row.remove());
+
+    row.append(nameInput, valueInput, removeButton);
+    elements.customHeadersList.append(row);
+  }
+
+  function collectCustomHeaders() {
+    return Array.from(elements.customHeadersList.querySelectorAll(".header-row"))
+      .map((row) => ({
+        name: row.querySelector(".header-row__name").value.trim(),
+        value: row.querySelector(".header-row__value").value.trim(),
+      }))
+      .filter((header) => header.name || header.value);
+  }
+
   function openHostDialog(host = null) {
     state.editingHostID = host?.id || null;
     elements.hostForm.reset();
     setFormError("");
+    elements.customHeadersList.replaceChildren();
+    elements.advancedConfig.value = "";
     elements.hostDialogTitle.textContent = host ? "Proxy Host'u düzenle" : "Yeni Proxy Host";
     elements.hostEnabled.checked = true;
 
@@ -266,6 +408,10 @@
       elements.forwardPort.value = host.forwardPort || 80;
       elements.websocketEnabled.checked = Boolean(host.websocketEnabled);
       elements.hostEnabled.checked = Boolean(host.enabled);
+      elements.advancedConfig.value = host.advancedConfig || "";
+      for (const header of host.customHeaders || []) {
+        addCustomHeaderRow(header);
+      }
     }
 
     elements.hostDialog.showModal();
@@ -295,6 +441,8 @@
       forwardPort: Number(elements.forwardPort.value),
       websocketEnabled: elements.websocketEnabled.checked,
       enabled: elements.hostEnabled.checked,
+      advancedConfig: elements.advancedConfig.value.trim(),
+      customHeaders: collectCustomHeaders(),
     };
 
     try {
@@ -306,7 +454,7 @@
       });
 
       closeHostDialog();
-      await loadHosts();
+      await Promise.all([loadHosts(), loadNginxStatus()]);
       showToast(
         result.warning || `Proxy Host başarıyla ${isUpdate ? "güncellendi" : "oluşturuldu"}.`,
         result.warning ? "error" : "success",
@@ -327,7 +475,7 @@
 
     try {
       const result = await api(`/api/proxy-hosts/${host.id}`, { method: "DELETE" });
-      await loadHosts();
+      await Promise.all([loadHosts(), loadNginxStatus()]);
       showToast(
         result.warning || "Proxy Host silindi.",
         result.warning ? "error" : "success",
@@ -341,31 +489,50 @@
     }
   }
 
+  function setNginxStatusDetail(message) {
+    const value = String(message || "");
+    elements.nginxStatus.title = value;
+    elements.nginxStatusDetail.textContent =
+      value.length > 1000 ? `${value.slice(0, 1000)}…` : value;
+    elements.nginxStatusDetail.hidden = value === "";
+  }
+
   async function loadNginxStatus() {
     elements.nginxStatus.className = "status status--loading";
     elements.nginxStatus.textContent = "Nginx durumu yükleniyor";
+    setNginxStatusDetail("");
 
     try {
       const payload = await api("/api/nginx/status");
       const status = payload.status || {};
+      setNginxStatusDetail(status.lastError || "");
       if (!status.managed) {
         elements.nginxStatus.className = "status status--warning";
         elements.nginxStatus.textContent = "Nginx yönetimi kapalı";
         elements.reloadNginxButton.disabled = true;
         return;
       }
-      if (status.binaryAvailable) {
+      if (!status.binaryAvailable) {
+        elements.nginxStatus.className = "status status--danger";
+        elements.nginxStatus.textContent = "Nginx bulunamadı";
+        elements.reloadNginxButton.disabled = true;
+      } else if (!status.includeVerified) {
+        elements.nginxStatus.className = "status status--danger";
+        elements.nginxStatus.textContent = "Nginx include doğrulanmadı";
+        elements.reloadNginxButton.disabled = false;
+      } else if (status.ready) {
         elements.nginxStatus.className = "status status--success";
         elements.nginxStatus.textContent = "Nginx hazır";
         elements.reloadNginxButton.disabled = false;
       } else {
-        elements.nginxStatus.className = "status status--danger";
-        elements.nginxStatus.textContent = "Nginx bulunamadı";
-        elements.reloadNginxButton.disabled = true;
+        elements.nginxStatus.className = "status status--warning";
+        elements.nginxStatus.textContent = "Nginx uyarı var";
+        elements.reloadNginxButton.disabled = false;
       }
     } catch (error) {
       elements.nginxStatus.className = "status status--danger";
       elements.nginxStatus.textContent = "Nginx durumu alınamadı";
+      setNginxStatusDetail(error.message || "");
       elements.reloadNginxButton.disabled = true;
     }
   }
@@ -379,18 +546,26 @@
     } catch (error) {
       showToast(error.message, "error");
     } finally {
-      elements.reloadNginxButton.disabled = false;
+      await loadNginxStatus();
     }
   }
 
   elements.loginForm.addEventListener("submit", handleLogin);
   elements.logoutButton.addEventListener("click", handleLogout);
+  elements.changePasswordButton.addEventListener("click", () => openPasswordDialog(false));
+  elements.passwordForm.addEventListener("submit", savePassword);
+  elements.cancelPasswordButton.addEventListener("click", closePasswordDialog);
   elements.addHostButton.addEventListener("click", () => openHostDialog());
   elements.addFirstHostButton.addEventListener("click", () => openHostDialog());
+  elements.addHeaderButton.addEventListener("click", () => addCustomHeaderRow());
   elements.hostForm.addEventListener("submit", saveHost);
   elements.closeHostDialogButton.addEventListener("click", closeHostDialog);
   elements.cancelHostButton.addEventListener("click", closeHostDialog);
   elements.reloadNginxButton.addEventListener("click", reloadNginx);
+
+  elements.passwordDialog.addEventListener("cancel", (event) => {
+    if (state.passwordChangeRequired) event.preventDefault();
+  });
 
   elements.hostDialog.addEventListener("click", (event) => {
     if (event.target === elements.hostDialog) closeHostDialog();
@@ -400,6 +575,10 @@
     try {
       const payload = await api("/api/auth/me");
       state.user = payload.user;
+      if (state.user?.mustChangePassword) {
+        openPasswordDialog(true);
+        return;
+      }
       showDashboard();
       await Promise.all([loadHosts(), loadNginxStatus()]);
     } catch (_) {

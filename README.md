@@ -1,54 +1,60 @@
 # npm-go
 
-Nginx Proxy Manager benzeri bir ters proxy yönetim panelinin Go + JavaScript + HTML tabanlı, gömülü UI ve tek binary yaklaşımıyla geliştirilmiş sürümü.
+A Go + JavaScript + HTML reverse proxy management panel inspired by Nginx Proxy Manager, built with an embedded UI and delivered as a single binary.
 
-> Bu proje Nginx Proxy Manager'ın bağımsız bir yeniden uygulamasıdır; Nginx, Inc. veya Nginx Proxy Manager projesi tarafından desteklenmemektedir.
+> npm-go is an independent implementation. It is not endorsed or supported by Nginx, Inc. or the Nginx Proxy Manager project.
 
-## Mevcut kapsam
+## Current scope
 
-- Tek Go binary içine gömülmüş web paneli
-- Yönetici girişi ve cookie tabanlı oturum
-- SQLite'da proxy host kayıtları
-- Proxy host oluşturma, listeleme, güncelleme ve silme
-- Nginx yapılandırmasının üretilmesi
-- `nginx -t` ile doğrulama ve kontrollü reload
-- Vanilla HTML/CSS/JavaScript arayüz
+- Web panel embedded directly into a single Go binary
+- Administrator authentication and hashed cookie-based sessions
+- Mandatory password change for initial and reset passwords, with session-token rotation
+- Atomic per-client and per-account login rate limiting with trusted-proxy support
+- Proxy host records stored in SQLite
+- Create, list, update, and delete proxy hosts
+- Custom upstream headers and allowlisted advanced Nginx directives
+- Deterministic Nginx configuration generation
+- Nginx validation with `nginx -T`, include verification, and controlled reload
+- SNI and certificate verification for HTTPS upstreams
+- Vanilla HTML, CSS, and JavaScript frontend with no runtime Node.js dependency
 
-Detaylı dokümanlar:
+Documentation:
 
-- [Mimari](docs/ARCHITECTURE.md)
+- [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 
-## Gereksinimler
+## Requirements
 
-- Go 1.25+
-- Yerel Nginx modu için Nginx
-- Geçici geliştirme için Nginx olmadan da API/UI çalıştırılabilir
+- Go 1.25 or newer
+- Nginx for local Nginx management mode
+- The API and UI can run without Nginx for development
 
-## Hızlı başlangıç
+## Quick start
 
 ```bash
 go run ./cmd/npm-go --data-dir ./data --manage-nginx=false
 ```
 
-Ardından `http://localhost:8090` adresini açın. İlk çalıştırmada oluşturulan yönetici parolası terminalde gösterilir.
+Open `http://127.0.0.1:8090`. The initial administrator password is printed to the terminal on the first run. The administrator must replace this temporary password before any management API is available.
 
-Belirli bir ilk yönetici parolası vermek için:
+To provide an explicit initial administrator password:
 
 ```bash
 NPM_GO_ADMIN_EMAIL=admin@example.com \
-NPM_GO_ADMIN_PASSWORD='guclu-parola' \
+NPM_GO_ADMIN_PASSWORD='a-strong-temporary-password' \
 go run ./cmd/npm-go --data-dir ./data --manage-nginx=false
 ```
 
-## Derleme
+The initial password is still marked for mandatory rotation, even when it is supplied explicitly.
+
+## Build
 
 ```bash
 make build
 ./dist/npm-go serve --data-dir ./data
 ```
 
-Statik Linux binary örneği:
+Static Linux binary example:
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
@@ -56,28 +62,126 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
   -o dist/npm-go-linux-amd64 ./cmd/npm-go
 ```
 
-## Yapılandırma
+The `serve` command is optional; `npm-go --data-dir ./data` is equivalent.
 
-| Ortam değişkeni | Varsayılan | Açıklama |
+## Password recovery
+
+An administrator can reset a password from the command line. The password is read from `NPM_GO_ADMIN_PASSWORD` so it is not exposed in command-line arguments. If the environment variable is empty, a temporary password is generated and printed once.
+
+```bash
+NPM_GO_ADMIN_PASSWORD='a-new-temporary-password' \
+  ./dist/npm-go reset-password \
+  --data-dir ./data \
+  --email admin@example.com
+```
+
+The reset increments the account credential version, revokes every active session, and requires the temporary password to be changed after the next login. Reset only reads the data-directory and administrator-email settings, so unrelated server configuration cannot block recovery.
+
+## Configuration
+
+| Environment variable | Default | Description |
 |---|---:|---|
-| `NPM_GO_LISTEN` | `:8090` | API ve UI dinleme adresi |
-| `NPM_GO_DATA_DIR` | kullanıcı config dizini | SQLite ve çalışma zamanı verileri |
-| `NPM_GO_ADMIN_EMAIL` | `admin@example.com` | İlk yönetici e-postası |
-| `NPM_GO_ADMIN_PASSWORD` | rastgele | İlk yönetici parolası |
-| `NPM_GO_NGINX_BINARY` | `nginx` | Nginx çalıştırılabilir dosyası |
-| `NPM_GO_NGINX_CONFIG` | `/etc/nginx/nginx.conf` | Ana Nginx yapılandırması |
-| `NPM_GO_NGINX_INCLUDE_DIR` | `/etc/nginx/conf.d` | Üretilen include dizini |
-| `NPM_GO_MANAGE_NGINX` | `true` | Nginx config üretme/reload etkinliği |
-| `NPM_GO_SESSION_TTL` | `24h` | Oturum geçerlilik süresi |
-| `NPM_GO_SECURE_COOKIE` | `false` | Yalnızca HTTPS üzerinden çalışırken `true` yapın |
+| `NPM_GO_LISTEN` | `127.0.0.1:8090` | API and UI listen address |
+| `NPM_GO_DATA_DIR` | user config directory | SQLite and runtime data directory |
+| `NPM_GO_ADMIN_EMAIL` | `admin@example.com` | Initial administrator email |
+| `NPM_GO_ADMIN_PASSWORD` | generated | Initial or reset administrator password |
+| `NPM_GO_NGINX_BINARY` | `nginx` | Nginx executable path |
+| `NPM_GO_NGINX_CONFIG` | `/etc/nginx/nginx.conf` (`C:\nginx\conf\nginx.conf` on Windows) | Main Nginx configuration file |
+| `NPM_GO_NGINX_INCLUDE_DIR` | `/etc/nginx/conf.d` (`C:\nginx\conf\conf.d` on Windows) | Directory for generated configuration |
+| `NPM_GO_NGINX_CA_BUNDLE` | `/etc/ssl/certs/ca-certificates.crt` on Linux, `/etc/ssl/cert.pem` on macOS, empty on Windows | PEM CA bundle used to verify HTTPS upstreams |
+| `NPM_GO_NGINX_VERIFY_UPSTREAM_TLS` | `true` | Verifies HTTPS upstream certificates; SNI is always enabled |
+| `NPM_GO_MANAGE_NGINX` | `true` | Enables Nginx configuration generation and reload |
+| `NPM_GO_SESSION_TTL` | `24h` | Session lifetime |
+| `NPM_GO_SECURE_COOKIE` | `false` | Set to `true` when the service is only available over HTTPS |
+| `NPM_GO_TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDRs allowed to supply `X-Forwarded-For` |
 
-Aynı ayarların çoğu CLI flag'i olarak da verilebilir.
+Most settings are also available as command-line flags. Run the binary with `--help` to list them. Malformed environment values stop startup instead of silently selecting a fallback. An explicitly configured CA bundle must point to an accessible regular file.
 
-## Mimari özeti
+Nginx does not automatically use the operating-system trust store for upstream verification. When upstream TLS verification is enabled, npm-go therefore requires a non-empty PEM CA bundle and stops startup if none is configured. Windows has no implicit bundle path, so configure `NPM_GO_NGINX_CA_BUNDLE` (or `--nginx-ca-bundle`) with a PEM file, or explicitly set `NPM_GO_NGINX_VERIFY_UPSTREAM_TLS=false` / `--nginx-verify-upstream-tls=false` when verification cannot be provided.
+
+When npm-go runs behind a reverse proxy, configure `NPM_GO_TRUSTED_PROXIES` with the proxy addresses. Forwarded client addresses are accepted only from a trusted immediate peer and are parsed from right to left. Untrusted peers cannot spoof the login rate-limit key by setting `X-Forwarded-For`.
+
+> The default listener changed from `:8090` to `127.0.0.1:8090`. Set `NPM_GO_LISTEN=0.0.0.0:8090` explicitly for deployments that intentionally require direct network access.
+
+## Architecture overview
 
 ```text
 Browser → Go API → SQLite
-             └────→ Nginx config renderer → nginx -t → reload
+             └────→ Nginx config renderer → nginx -T → include check → reload
 ```
 
-Web varlıkları `go:embed` ile binary içine gömülür. Uygulamayı çalıştırmak için Node.js veya ayrı web sunucusu gerekmez.
+Web assets are embedded with `go:embed`. Running the application does not require Node.js, npm, or a separate web server.
+
+All proxy host mutations are serialized. Before a candidate is committed, npm-go renders it into an isolated staging directory with a temporary copy of the main configuration and validates it there. The database write, complete host snapshot, atomic Nginx file write, final validation, and reload then occur under the same mutation lock so concurrent requests cannot publish stale configuration or expose a failed candidate on the live include path.
+
+## Nginx integration
+
+The application writes the generated configuration to:
+
+```text
+$NPM_GO_NGINX_INCLUDE_DIR/npm-go.conf
+```
+
+The main Nginx configuration must include the managed directory. A typical Debian/Ubuntu configuration already contains:
+
+```nginx
+http {
+    include /etc/nginx/conf.d/*.conf;
+}
+```
+
+Before every reload, npm-go runs:
+
+```bash
+nginx -T -c /etc/nginx/nginx.conf
+```
+
+The expanded configuration must contain an exact configuration-file marker for the generated path after path canonicalization. Configuration warnings that indicate conflicting server names or listen options are treated as failures. Standard output and diagnostics are captured separately, and only bounded stderr diagnostics are returned. If candidate preflight validation fails, the live generated file is never replaced. If a publish test or reload fails, the previously generated configuration is restored and the running Nginx configuration is left untouched.
+
+Nginx commands use a fixed executable and separate arguments. They never invoke a shell. Commands have bounded execution time, and on Unix the entire command process group is terminated on timeout so descendant processes cannot keep output pipes open indefinitely.
+
+## Custom proxy configuration
+
+Each proxy host supports:
+
+- Additional upstream headers with validated names and values
+- Advanced location-level Nginx directives
+- WebSocket forwarding
+- HTTP and HTTPS upstream targets
+
+Advanced directives are restricted to an allowlist. Context-changing directives such as `server`, `location`, `include`, `proxy_pass`, `rewrite`, `return`, and raw `proxy_set_header` are rejected. This prevents the custom configuration field from becoming an arbitrary Nginx configuration injection point.
+
+Custom header names and values are validated, and framework-managed or hop-by-hop names such as `Host`, `Content-Length`, `Connection`, `Upgrade`, and `X-Forwarded-For` are reserved. Use the dedicated custom-header field for headers sent to the upstream service.
+
+## Security model
+
+- Passwords are SHA-256 pre-hashed and then hashed with `bcrypt`; plaintext passwords are never stored. The pre-hash preserves the documented 12–128 character policy beyond bcrypt's 72-byte input limit, while legacy bcrypt hashes remain verifiable during rotation.
+- Session tokens are stored as SHA-256 hashes; cookies are `HttpOnly` and `SameSite=Strict`.
+- Initial and administratively reset passwords must be changed before management access is enabled.
+- Password changes increment a credential version, revoke every old session, and issue a new session token in the same database transaction.
+- Login attempts are atomically reserved per client address and per account, so concurrent requests cannot bypass the thresholds.
+- Forwarded client addresses are used only when the immediate peer is in the configured trusted-proxy list.
+- Unknown accounts still execute a bcrypt comparison to reduce timing differences.
+- API responses use `Cache-Control: no-store`.
+- State-changing requests validate the `Origin` header when present.
+- CRUD fields use allowlists, size limits, transactional writes, and parameterized SQL.
+- The default listener is loopback-only. Public deployments should use Nginx for TLS termination and set `NPM_GO_SECURE_COOKIE=true`.
+
+## Development
+
+```bash
+make test
+make fmt
+make vet
+```
+
+The current test suite covers:
+
+- SQLite migrations, users, credential-versioned sessions, password rotation, and proxy host lifecycle
+- Proxy host, reserved custom header, and advanced configuration validation
+- Nginx rendering, IPv6 targets, HTTPS upstream verification and CA-bundle requirements, exact include checks, isolated staging preflight, and failed-validation/reload rollback
+- Authenticated API flows, mandatory password changes, session rotation, atomic rate limiting, trusted-proxy parsing, cross-origin rejection, and embedded UI delivery
+
+## License
+
+No open-source license has been selected yet. Add a `LICENSE` file before distributing the project publicly.

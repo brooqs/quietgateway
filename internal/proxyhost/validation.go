@@ -11,9 +11,36 @@ import (
 )
 
 var (
-	domainPattern = regexp.MustCompile(`^(?:\*\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
-	hostPattern   = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+	domainPattern     = regexp.MustCompile(`^(?:\*\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+	hostPattern       = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+	headerNamePattern = regexp.MustCompile("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
 )
+
+var allowedAdvancedDirectives = map[string]struct{}{
+	"add_header": {}, "client_body_buffer_size": {}, "client_body_timeout": {},
+	"client_header_timeout": {}, "client_max_body_size": {}, "etag": {},
+	"expires": {}, "gzip": {}, "gzip_disable": {}, "gzip_min_length": {},
+	"gzip_proxied": {}, "gzip_types": {}, "gzip_vary": {}, "keepalive_timeout": {},
+	"limit_conn": {}, "limit_req": {}, "proxy_buffer_size": {}, "proxy_buffering": {},
+	"proxy_buffers": {}, "proxy_busy_buffers_size": {}, "proxy_cache": {},
+	"proxy_cache_background_update": {}, "proxy_cache_bypass": {},
+	"proxy_cache_key": {}, "proxy_cache_lock": {}, "proxy_cache_methods": {},
+	"proxy_cache_min_uses": {}, "proxy_cache_revalidate": {},
+	"proxy_cache_use_stale": {}, "proxy_cache_valid": {}, "proxy_connect_timeout": {},
+	"proxy_hide_header": {}, "proxy_ignore_headers": {}, "proxy_intercept_errors": {},
+	"proxy_next_upstream": {}, "proxy_next_upstream_tries": {},
+	"proxy_next_upstream_timeout": {}, "proxy_pass_header": {},
+	"proxy_read_timeout": {}, "proxy_request_buffering": {}, "proxy_send_timeout": {},
+	"send_timeout": {},
+}
+
+var reservedProxyHeaderNames = map[string]struct{}{
+	"connection": {}, "content-length": {}, "host": {}, "keep-alive": {},
+	"proxy-authenticate": {}, "proxy-authorization": {}, "proxy-connection": {},
+	"te": {}, "trailer": {},
+	"transfer-encoding": {}, "upgrade": {}, "x-forwarded-for": {},
+	"x-forwarded-proto": {}, "x-real-ip": {},
+}
 
 // ValidationError identifies an invalid proxy host field.
 type ValidationError struct {
@@ -92,7 +119,97 @@ func Validate(host *model.ProxyHost) error {
 		return &ValidationError{Field: "forwardPort", Message: "forward port must be between 1 and 65535"}
 	}
 
+	advancedConfig, err := normalizeAdvancedConfig(host.AdvancedConfig)
+	if err != nil {
+		return err
+	}
+	host.AdvancedConfig = advancedConfig
+
+	headers, err := normalizeCustomHeaders(host.CustomHeaders)
+	if err != nil {
+		return err
+	}
+	host.CustomHeaders = headers
+
 	return nil
+}
+
+func normalizeAdvancedConfig(value string) (string, error) {
+	value = strings.ReplaceAll(value, "\r\n", "\n")
+	value = strings.ReplaceAll(value, "\r", "\n")
+	if len(value) > 16*1024 {
+		return "", &ValidationError{Field: "advancedConfig", Message: "advanced configuration must be at most 16 KiB"}
+	}
+	if strings.ContainsRune(value, '\x00') {
+		return "", &ValidationError{Field: "advancedConfig", Message: "advanced configuration contains an invalid control character"}
+	}
+
+	lines := make([]string, 0)
+	for index, line := range strings.Split(value, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.ContainsAny(line, "{}") {
+			return "", &ValidationError{Field: "advancedConfig", Message: fmt.Sprintf("advanced configuration line %d cannot contain braces", index+1)}
+		}
+		if !strings.HasSuffix(line, ";") || strings.Count(line, ";") != 1 {
+			return "", &ValidationError{Field: "advancedConfig", Message: fmt.Sprintf("advanced configuration line %d must be a single directive ending with a semicolon", index+1)}
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if _, allowed := allowedAdvancedDirectives[fields[0]]; !allowed {
+			return "", &ValidationError{Field: "advancedConfig", Message: fmt.Sprintf("advanced configuration directive %q is not allowed", fields[0])}
+		}
+		for _, character := range line {
+			if character < 0x20 && character != '\t' {
+				return "", &ValidationError{Field: "advancedConfig", Message: fmt.Sprintf("advanced configuration line %d contains an invalid control character", index+1)}
+			}
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+func normalizeCustomHeaders(headers []model.ProxyHeader) ([]model.ProxyHeader, error) {
+	if len(headers) > 50 {
+		return nil, &ValidationError{Field: "customHeaders", Message: "at most 50 custom headers are allowed"}
+	}
+	seen := make(map[string]struct{}, len(headers))
+	result := make([]model.ProxyHeader, 0, len(headers))
+	for _, header := range headers {
+		header.Name = strings.TrimSpace(header.Name)
+		header.Value = strings.TrimSpace(header.Value)
+		if header.Name == "" && header.Value == "" {
+			continue
+		}
+		if header.Name == "" {
+			return nil, &ValidationError{Field: "customHeaders", Message: "custom header name is required"}
+		}
+		if len(header.Name) > 128 || !headerNamePattern.MatchString(header.Name) {
+			return nil, &ValidationError{Field: "customHeaders", Message: fmt.Sprintf("custom header name %q is invalid", header.Name)}
+		}
+		key := strings.ToLower(header.Name)
+		if _, reserved := reservedProxyHeaderNames[key]; reserved {
+			return nil, &ValidationError{Field: "customHeaders", Message: fmt.Sprintf("custom header name %q is reserved", header.Name)}
+		}
+		if len(header.Value) > 2048 {
+			return nil, &ValidationError{Field: "customHeaders", Message: fmt.Sprintf("custom header %q value must be at most 2048 characters", header.Name)}
+		}
+		for index := 0; index < len(header.Value); index++ {
+			if header.Value[index] < 0x20 || header.Value[index] > 0x7e {
+				return nil, &ValidationError{Field: "customHeaders", Message: fmt.Sprintf("custom header %q value contains invalid characters", header.Name)}
+			}
+		}
+		if _, exists := seen[key]; exists {
+			return nil, &ValidationError{Field: "customHeaders", Message: fmt.Sprintf("custom header %q is duplicated", header.Name)}
+		}
+		seen[key] = struct{}{}
+		result = append(result, header)
+	}
+	return result, nil
 }
 
 // IsValidationError reports whether err represents invalid user input.

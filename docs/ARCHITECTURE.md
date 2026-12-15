@@ -1,112 +1,116 @@
-# npm-go mimari tasarımı
+# npm-go architecture
 
-## 1. Hedef
+## 1. Objective
 
-`npm-go`, Nginx Proxy Manager benzeri bir ters proxy yönetim panelini Go, JavaScript, HTML ve CSS kullanarak tek bir yürütülebilir dosya olarak sunar.
+`npm-go` is a reverse proxy management panel similar to Nginx Proxy Manager, implemented with Go, JavaScript, HTML, and CSS, and distributed as a single executable file.
 
-Çekirdek hedefler:
+Core goals:
 
-- UI, API, iş mantığı ve Nginx yapılandırma üreticisinin tek binary içinde bulunması.
-- Harici Node.js, npm veya web sunucusu gerektirmemesi.
-- Yapılandırmanın, kullanıcıların ve oturumların kalıcı depoda tutulması.
-- Değişikliklerin doğrulanmış Nginx yapılandırmasına dönüştürülmesi.
-- Linux, macOS ve Windows için kolay çapraz derleme.
+- Embed the UI, API, business logic, and Nginx configuration renderer in one binary.
+- Require no external Node.js, npm, or web server at runtime.
+- Persist configuration, users, and sessions in an embedded database.
+- Translate managed resources into validated Nginx configuration.
+- Support straightforward cross-compilation for Linux, macOS, and Windows.
 
-> Not: Nginx Proxy Manager açık kaynaklı bir projedir ve AGPL lisansı kullanır. Bu proje mevcut NPM kodunu veya arayüz varlıklarını kopyalamadan bağımsız olarak geliştirilir. NPM kodu yeniden kullanılırsa AGPL yükümlülükleri ayrıca değerlendirilmelidir.
+> Nginx Proxy Manager is an open-source project licensed under AGPL. This project is developed independently and does not copy its source code or copyrighted interface assets. If NPM code is reused, its AGPL obligations must be reviewed separately.
 
-## 2. “Tek binary” sınırı
+## 2. Meaning of “single binary”
 
-Tek binary şu bileşenleri içerir:
+The binary contains:
 
 - HTTP API
-- Web paneli (HTML/CSS/JS)
-- Go yönetim mantığı
-- SQLite veri tabanı sürücüsü
-- Nginx yapılandırma şablonları
+- Web panel (HTML, CSS, and JavaScript)
+- Go management logic
+- SQLite database driver
+- Nginx configuration templates
 
-Nginx çalışma zamanı iki farklı modelde yönetilebilir:
+The Nginx runtime is managed through one of two models:
 
-1. **Yerel Nginx modu:** Uygulama sistemde kurulu Nginx ile çalışır ve `nginx -t` / `nginx -s reload` kullanır. Nginx ayrı bir sistem bağımlılığıdır.
-2. **Container modu (ileriki aşama):** Uygulama Docker API üzerinden Nginx container'ını yönetir. Docker yine ayrı bir sistem bağımlılığıdır.
+1. **Local Nginx mode:** The application manages a system Nginx installation using `nginx -T` and `nginx -s reload`. Nginx remains an operating-system dependency.
+2. **Container mode (planned):** The application manages an Nginx container through the Docker API. Docker remains an operating-system dependency.
 
-Bir işletim sistemine özel Nginx binary'sini Go binary'sinin içine gömmek mümkündür; ancak bu binary artık taşınabilir değildir. Bu nedenle MVP'de Nginx ayrı bağımlılık olarak bırakılmıştır.
+Embedding a platform-specific Nginx executable in the Go binary is technically possible, but the resulting artifact would no longer be portable. Nginx is therefore kept as a separate dependency in the MVP.
 
-## 3. Yüksek seviye akış
+## 3. High-level flow
 
 ```text
 Browser
    │  JSON / static assets
    ▼
-Go HTTP API (:8090)
-   ├── Kimlik doğrulama / oturum yönetimi
+Go HTTP API (127.0.0.1:8090)
+   ├── Authentication and session management
    ├── ProxyHost CRUD
-   ├── AccessList / Certificate servisleri
+   ├── AccessList / Certificate services
    ├── Nginx configuration renderer
    └── SQLite repository
              │
              ▼
-      proxy-hosts.conf
+      npm-go.conf
              │
              ▼
-       nginx -t && reload
+       nginx -T && include check && reload
 ```
 
-Yazma işlemleri şu sırayla yürütülür:
+Write operations follow this sequence:
 
-1. Girdi doğrulanır.
-2. Veritabanına yazılır.
-3. Tüm aktif proxy host'ları yeniden render edilir.
-4. Nginx yapılandırması geçici dosyaya yazılıp atomik olarak taşınır.
-5. `nginx -t` çalıştırılır.
-6. Test başarılıysa reload yapılır.
+1. Validate the request.
+2. Render a candidate from the current snapshot plus the proposed record.
+3. Stage the candidate in an isolated temporary include directory with a temporary copy of the main configuration whose managed include path is redirected to staging, then run `nginx -T` against that temporary main configuration.
+4. Verify the exact include marker for the staged path, canonical paths, and blocking warnings.
+5. Reject the request if preflight validation fails; the live generated file is never modified.
+6. Commit the accepted change to SQLite.
+7. Render the complete current snapshot, write it atomically, validate it again, and reload Nginx. If the test or reload fails, restore the previous generated file and preserve the previous published-state indicators.
 
-Veritabanı yazımı Nginx hatasından bağımsız olarak kalıcıdır. UI, Nginx testinin başarısız olması halinde kaydın kaydedildiğini ve reload için uyarı döndürür.
+The database change is durable even if the final Nginx reload fails. The API returns a warning indicating that the record was saved but Nginx could not be reloaded. A candidate that fails preflight validation is never persisted. Published status is reported under the same mutation lock as proxy-host changes and reloads.
 
-## 4. Bileşenler
+## 4. Components
 
 ### 4.1 Go backend
 
-- `cmd/npm-go`: giriş noktası, sinyal yönetimi, açılış görevleri.
-- `internal/config`: environment, flag ve varsayılan ayarlar.
-- `internal/model`: alan modelleri.
-- `internal/store`: depolama arayüzü.
-- `internal/store/sqlite`: saf Go SQLite uygulaması.
-- `internal/nginx`: doğrulama, render, atomik yazma, test ve reload.
-- `internal/server`: HTTP handler'ları, oturum ve CSRF koruması.
-- `internal/ui`: `go:embed` ile gömülü statik web arayüzü.
+- `cmd/npm-go`: entry point, signal handling, and startup tasks.
+- `internal/config`: environment, flag, and default configuration.
+- `internal/model`: domain models.
+- `internal/store`: persistence contract.
+- `internal/store/sqlite`: pure-Go SQLite implementation.
+- `internal/nginx`: validation, rendering, atomic writes, testing, and reload.
+- `internal/password`: password policy, SHA-256 pre-hashing, bcrypt hashing, and verification.
+- `internal/server`: HTTP handlers, sessions, rate limiting, and cross-origin protection.
+- `internal/ui`: web application embedded with `go:embed`.
 
-Harici framework kullanılmadan Go 1.22+ `net/http` yönlendirmesi kullanılır. Bu yaklaşım binary boyutunu ve bağımlılık sayısını azaltır.
+The HTTP layer uses the Go 1.22+ `net/http` routing patterns instead of an external web framework. This keeps the dependency surface and binary size small.
 
-### 4.2 Web arayüzü
+### 4.2 Web interface
 
-MVP'de derleme adımı olmayan vanilla HTML/CSS/JavaScript kullanılır. Dosyalar `internal/ui/assets` altında tutulur ve `go:embed` ile binary içine gömülür.
+The MVP uses build-free vanilla HTML, CSS, and JavaScript. Assets live under `internal/ui/assets` and are embedded into the binary with `go:embed`.
 
-Frontend yalnızca aynı origin üzerindeki `/api` uç noktalarını çağırır. CDN, dış font veya harici asset kullanılmaz.
+The frontend only calls same-origin `/api` endpoints. It does not use CDNs, external fonts, or remote assets.
 
-İleride React/Vite gibi bir yapıya geçilirse yalnızca build çıktısı embed edilir; Go backend değişmez.
+A React/Vite frontend can be introduced later without changing the Go backend. Only its compiled output would need to be embedded.
 
-### 4.3 Depolama
+### 4.3 Storage
 
-SQLite varsayılan olarak `data/npm-go.db` dosyasında tutulur.
+SQLite is stored at `<data-dir>/npm-go.db`. The data directory defaults to the operating system's user configuration directory and can be overridden with `--data-dir` or `NPM_GO_DATA_DIR`.
 
-Temel tablolar:
+Initial tables:
 
 - `users`
 - `sessions`
 - `proxy_hosts`
 - `proxy_host_domains`
+- `proxy_host_headers`
 
-Saf Go sürücü `modernc.org/sqlite` kullanır; böylece `CGO_ENABLED=0` ile statik ve kolay çapraz derlenebilir binary üretilir.
+The pure-Go `modernc.org/sqlite` driver is used, allowing static binaries to be built with `CGO_ENABLED=0`.
 
-## 5. API tasarımı
+## 5. API design
 
-### Kimlik
+### Authentication
 
 - `POST /api/auth/login`
 - `POST /api/auth/logout`
+- `POST /api/auth/password`
 - `GET /api/auth/me`
 
-### Proxy host'ları
+### Proxy hosts
 
 - `GET /api/proxy-hosts`
 - `POST /api/proxy-hosts`
@@ -119,32 +123,42 @@ Saf Go sürücü `modernc.org/sqlite` kullanır; böylece `CGO_ENABLED=0` ile st
 - `GET /api/nginx/status`
 - `POST /api/nginx/reload`
 
-Tüm hatalar tek biçimdedir:
+Errors use a consistent envelope:
 
 ```json
 {
   "error": {
     "code": "validation_error",
-    "message": "Alan doğrulanamadı."
+    "message": "The request could not be validated."
   }
 }
 ```
 
-## 6. Güvenlik
+## 6. Security
 
-- Parolalar `bcrypt` ile hash'lenir; düz metin parola veritabanında tutulmaz.
-- Oturum token'ı yalnızca SHA-256 hash'i olarak veritabanında saklanır.
-- Oturum cookie'si `HttpOnly`, `SameSite=Strict` ve yapılandırılabilir `Secure` özelliklerine sahiptir.
-- Durum değiştiren isteklerde `Origin` kontrolü yapılır.
-- Nginx reload komutları shell üzerinden çalıştırılmaz; `exec.CommandContext` kullanılır.
-- Proxy host alanları beyaz liste doğrulamasından geçer.
-- Yapılandırma dosyası atomik yazılır.
-- Nginx reload öncesinde mutlaka `nginx -t` çalıştırılır.
-- Hassas değerler loglara yazılmaz.
+- Passwords are SHA-256 pre-hashed and then hashed with `bcrypt`; plaintext passwords are never stored.
+- The 12–128 character password policy is enforced for initial, reset, and changed passwords. Legacy bcrypt-only hashes remain verifiable during mandatory rotation.
+- Initial and administratively reset passwords must be changed before management access is enabled.
+- Password changes increment a credential version, revoke every old session, and issue a new token in the same transaction.
+- Only the SHA-256 hash of a session token is stored in the database.
+- Session cookies use `HttpOnly`, `SameSite=Strict`, and an optional `Secure` flag.
+- Login attempts are atomically reserved independently per client address and account, preventing concurrent bypasses.
+- `X-Forwarded-For` is used only when the immediate peer belongs to the configured trusted-proxy list.
+- Unknown accounts still execute a bcrypt comparison to reduce timing differences.
+- State-changing requests validate the `Origin` header when it is present.
+- Nginx commands use fixed arguments and never invoke a shell, bound execution time, and terminate the command process group on Unix when a timeout expires. Process commands configure `WaitDelay` so inherited output pipes cannot hang cleanup.
+- Proxy host fields are checked against allow-list validation rules. Framework-managed and hop-by-hop header names are reserved.
+- Advanced Nginx directives are restricted to an allowlist and rendered only inside the managed location block.
+- HTTPS upstreams use SNI and certificate verification by default. Verification requires a non-empty PEM CA bundle because Nginx does not automatically use the operating-system trust store; verification must be explicitly disabled if no bundle is available.
+- Configuration files are written atomically.
+- `nginx -T` and an exact, canonicalized expanded-configuration include check always run before a commit and reload.
+- Nginx standard output and stderr are captured separately; only bounded diagnostics are logged or returned. Candidate preflight uses staged files and a temporary main configuration instead of writing candidates to the live include path.
+- Sensitive values are not written to logs.
+- Platform defaults use `/etc/nginx` paths on Unix and `C:\nginx\conf` paths on Windows; Windows requires an explicit CA bundle when upstream verification is enabled.
 
-## 7. Dağıtım
+## 7. Deployment
 
-Linux systemd örneği:
+Example systemd unit:
 
 ```ini
 [Unit]
@@ -162,8 +176,10 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-Uygulama varsayılan olarak `:8090` üzerinde dinler. TLS sonlandırma ve public erişim için Nginx'in önüne yerleştirilmesi önerilir.
+The application listens on `127.0.0.1:8090` by default. For public access, place it behind Nginx, terminate TLS there, set `NPM_GO_SECURE_COOKIE=true`, and configure `NPM_GO_TRUSTED_PROXIES` with the addresses of the trusted reverse proxies.
 
-## 8. Ölçeklenebilirlik sınırları
+The previous default listener was `:8090`. Existing deployments that require direct external access must set `NPM_GO_LISTEN=0.0.0.0:8090` explicitly.
 
-Bu MVP tek instance, düşük-orta trafik ve yerel Nginx yönetimi içindir. Çok instance kullanımı, dağıtık lock, merkezi audit log ve yüksek trafik senaryoları için ek tasarım gerekir.
+## 8. Scalability limits
+
+This MVP is designed for a single instance with low-to-medium traffic and local Nginx management. Multi-instance deployments, distributed locking, centralized audit logs, and high-traffic scenarios require additional design work.

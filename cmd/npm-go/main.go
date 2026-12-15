@@ -11,14 +11,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/brooqs/npm-go/internal/config"
 	"github.com/brooqs/npm-go/internal/nginx"
+	"github.com/brooqs/npm-go/internal/password"
 	"github.com/brooqs/npm-go/internal/server"
+	"github.com/brooqs/npm-go/internal/store"
 	"github.com/brooqs/npm-go/internal/store/sqlite"
 )
 
@@ -35,6 +36,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+		return runResetPassword(os.Args[2:])
+	}
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
 		return err
@@ -78,7 +82,10 @@ func run() error {
 		}
 	}
 
-	nginxManager := nginx.New(cfg.NginxBinary, cfg.NginxConfig, cfg.NginxInclude, cfg.ManageNginx)
+	nginxManager := nginx.New(cfg.NginxBinary, cfg.NginxConfig, cfg.NginxInclude, cfg.ManageNginx, nginx.Options{
+		CABundle:          cfg.NginxCABundle,
+		VerifyUpstreamTLS: cfg.VerifyUpstreamTLS,
+	})
 	hosts, err := database.ListProxyHosts(ctx)
 	if err != nil {
 		return fmt.Errorf("list proxy hosts: %w", err)
@@ -88,11 +95,12 @@ func run() error {
 	}
 
 	appServer := server.New(server.Options{
-		Store:        database,
-		Nginx:        nginxManager,
-		Logger:       logger,
-		SessionTTL:   cfg.SessionTTL,
-		SecureCookie: cfg.SecureCookie,
+		Store:          database,
+		Nginx:          nginxManager,
+		Logger:         logger,
+		SessionTTL:     cfg.SessionTTL,
+		SecureCookie:   cfg.SecureCookie,
+		TrustedProxies: cfg.TrustedProxies,
 	})
 
 	httpServer := &http.Server{
@@ -138,14 +146,83 @@ func run() error {
 	return nil
 }
 
+func runResetPassword(args []string) error {
+	defaultDataDirectory, err := config.DefaultDataDir()
+	if err != nil {
+		return err
+	}
+	dataDirectoryDefault := os.Getenv("NPM_GO_DATA_DIR")
+	if dataDirectoryDefault == "" {
+		dataDirectoryDefault = defaultDataDirectory
+	}
+	emailDefault := os.Getenv("NPM_GO_ADMIN_EMAIL")
+	if emailDefault == "" {
+		emailDefault = "admin@example.com"
+	}
+
+	flags := flag.NewFlagSet("npm-go reset-password", flag.ContinueOnError)
+	dataDirectory := flags.String("data-dir", dataDirectoryDefault, "persistent data directory")
+	email := flags.String("email", emailDefault, "administrator email")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("unexpected argument: %s", flags.Arg(0))
+	}
+	*dataDirectory = strings.TrimSpace(*dataDirectory)
+	*email = strings.ToLower(strings.TrimSpace(*email))
+	if *dataDirectory == "" {
+		return errors.New("data directory cannot be empty")
+	}
+	if *email == "" {
+		return errors.New("administrator email cannot be empty")
+	}
+
+	passwordValue := os.Getenv("NPM_GO_ADMIN_PASSWORD")
+	generated := false
+	if passwordValue == "" {
+		passwordValue, err = generatePassword()
+		if err != nil {
+			return fmt.Errorf("generate reset password: %w", err)
+		}
+		generated = true
+	}
+	if err := password.Validate(passwordValue); err != nil {
+		return err
+	}
+	hash, err := password.Hash(passwordValue)
+	if err != nil {
+		return fmt.Errorf("hash reset password: %w", err)
+	}
+
+	database, err := sqlite.Open(*dataDirectory)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	ctx := context.Background()
+	if err := database.Migrate(ctx); err != nil {
+		return err
+	}
+	if err := database.ResetPassword(ctx, *email, hash); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("administrator %q was not found", *email)
+		}
+		return err
+	}
+
+	fmt.Printf("Password reset completed for %s. All sessions were revoked.\n", *email)
+	if generated {
+		fmt.Printf("New temporary password: %s\n", passwordValue)
+		fmt.Println("The temporary password must be changed after the next login.")
+	}
+	return nil
+}
+
 func generatePassword() (string, error) {
 	bytes := make([]byte, 18)
 	if _, err := rand.Read(bytes); err != nil {
 		return "", err
 	}
 	return strings.TrimRight(base64.RawURLEncoding.EncodeToString(bytes), "="), nil
-}
-
-func dataFile(dataDir, name string) string {
-	return filepath.Join(dataDir, name)
 }
