@@ -64,6 +64,35 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 The `serve` command is optional; `npm-go --data-dir ./data` is equivalent.
 
+### Debian packages and Gitea releases
+
+Releases are automated by the Gitea Actions workflow at `.gitea/workflows/release.yml`. Pushing a tag matching `v*` runs the tests and invokes GoReleaser to build and publish:
+
+- `npm-go_<version>_amd64.deb`
+- `npm-go_<version>_arm64.deb`
+- `checksums.txt`
+
+Only Debian packages are produced in this initial packaging stage; snapshots can be built locally with GoReleaser v2:
+
+```bash
+goreleaser release --snapshot --clean
+```
+
+To create a release from Gitea:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The workflow needs an online Gitea Actions runner and uses the job token exposed as `secrets.GITEA_TOKEN`. Install a downloaded package on Debian/Ubuntu with:
+
+```bash
+sudo apt install ./npm-go_<version>_amd64.deb
+```
+
+The package installs `/usr/bin/npm-go` and documentation under `/usr/share/doc/npm-go/`; it does not modify Nginx configuration or create a systemd unit automatically.
+
 ## Password recovery
 
 An administrator can reset a password from the command line. The password is read from `NPM_GO_ADMIN_PASSWORD` so it is not exposed in command-line arguments. If the environment variable is empty, a temporary password is generated and printed once.

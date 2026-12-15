@@ -2,6 +2,18 @@ version: 2
 
 project_name: npm-go
 
+# Gitea Actions provides a repository-scoped job token. Force GoReleaser to
+# use it for the Gitea API instead of trying GitHub first.
+force_token: gitea
+
+gitea_urls:
+  api: https://code.yaman.tr/api/v1
+  download: https://code.yaman.tr
+
+before:
+  hooks:
+    - go test ./...
+
 builds:
   - id: npm-go
     main: ./cmd/npm-go
@@ -10,8 +22,6 @@ builds:
       - CGO_ENABLED=0
     goos:
       - linux
-      - darwin
-      - windows
     goarch:
       - amd64
       - arm64
@@ -20,17 +30,52 @@ builds:
     flags:
       - -trimpath
 
+# Initial packaging stage produces Debian packages only. No tar.gz/zip
+# archives or standalone binaries are published to the release.
 archives:
-  - formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
-    files:
-      - README.md
-      - docs/**
+  - formats: [none]
 
 checksum:
   name_template: checksums.txt
+
+nfpms:
+  - id: npm-go-deb
+    ids:
+      - npm-go
+    package_name: npm-go
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: npm-go
+    homepage: https://code.yaman.tr/davuthan/npm-go
+    maintainer: davuthan <davuthan@yaman.tr>
+    description: |-
+      Nginx Proxy Manager-like reverse proxy management panel.
+      Single-binary Go application with an embedded web UI.
+    license: Proprietary
+    formats:
+      - deb
+    bindir: /usr/bin
+    section: net
+    priority: optional
+    recommends:
+      - nginx
+      - ca-certificates
+    contents:
+      - src: README.md
+        dst: /usr/share/doc/npm-go/README.md
+        file_info:
+          mode: 0644
+      - src: docs/ARCHITECTURE.md
+        dst: /usr/share/doc/npm-go/ARCHITECTURE.md
+        file_info:
+          mode: 0644
+      - src: docs/ROADMAP.md
+        dst: /usr/share/doc/npm-go/ROADMAP.md
+        file_info:
+          mode: 0644
+    deb:
+      lintian_overrides:
+        - statically-linked-binary
+        - changelog-file-missing-in-native-package
 
 changelog:
   sort: asc
