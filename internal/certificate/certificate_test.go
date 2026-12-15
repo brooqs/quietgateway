@@ -95,7 +95,7 @@ func TestWriteAndRemoveBundle(t *testing.T) {
 }
 
 func TestLegoIssuerRequiresCloudflareToken(t *testing.T) {
-	issuer := NewLegoIssuer(t.TempDir(), "", false)
+	issuer := NewLegoIssuer(t.TempDir(), "", false, nil)
 	_, err := issuer.Obtain(context.Background(), []string{"example.com"}, "admin@example.com")
 	if !errors.Is(err, ErrProviderNotConfigured) {
 		t.Fatalf("expected ErrProviderNotConfigured, got %v", err)

@@ -97,7 +97,7 @@ func run() error {
 
 	var certificateIssuer certificate.Issuer
 	if cfg.CloudflareAPIToken != "" {
-		certificateIssuer = certificate.NewLegoIssuer(cfg.DataDir, cfg.CloudflareAPIToken, cfg.ACMEStaging)
+		certificateIssuer = certificate.NewLegoIssuer(cfg.DataDir, cfg.CloudflareAPIToken, cfg.ACMEStaging, cfg.ACMEDNSResolvers)
 	}
 	appServer := server.New(server.Options{
 		Store:             database,

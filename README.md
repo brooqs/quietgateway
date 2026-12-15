@@ -151,6 +151,7 @@ The reset increments the account credential version, revokes every active sessio
 | `NPM_GO_TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDRs allowed to supply `X-Forwarded-For` |
 | `NPM_GO_CLOUDFLARE_API_TOKEN` | empty | Cloudflare API token with Zone:Read and DNS:Edit permissions for ACME DNS-01 |
 | `NPM_GO_ACME_STAGING` | `false` | Use the Let's Encrypt staging directory instead of production |
+| `NPM_GO_ACME_DNS_RESOLVERS` | `1.1.1.1:53,8.8.8.8:53` | Recursive DNS resolvers used for ACME DNS-01 zone discovery and propagation checks |
 
 Most settings are also available as command-line flags. Run the binary with `--help` to list them. Malformed environment values stop startup instead of silently selecting a fallback. An explicitly configured CA bundle must point to an accessible regular file.
 
@@ -205,7 +206,7 @@ Certificate issuance uses Let's Encrypt ACME DNS-01 through Cloudflare. Configur
 NPM_GO_CLOUDFLARE_API_TOKEN='your-cloudflare-api-token'
 ```
 
-The token is read from the environment and is not stored in SQLite. Use `--acme-staging` or `NPM_GO_ACME_STAGING=true` while testing against the Let's Encrypt staging directory. The panel's **Sertifikalar** section creates and renews certificates; certificate and private key files are stored under `<data-dir>/certificates/<id>/` with restrictive permissions.
+The token is read from the environment and is not stored in SQLite. Use `--acme-staging` or `NPM_GO_ACME_STAGING=true` while testing against the Let's Encrypt staging directory. DNS-01 zone discovery and propagation checks use public resolvers (`1.1.1.1:53,8.8.8.8:53`) by default so a local DNS forwarder that drops SOA/NS records cannot cause the zone to be misdetected; override this with `NPM_GO_ACME_DNS_RESOLVERS` or `--acme-dns-resolvers` if required. The panel's **Sertifikalar** section creates and renews certificates; certificate and private key files are stored under `<data-dir>/certificates/<id>/` with restrictive permissions.
 
 Wildcard certificates require both the wildcard and the apex domain when the apex must also be served:
 

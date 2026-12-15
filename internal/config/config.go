@@ -30,6 +30,7 @@ type Config struct {
 	TrustedProxies     []string
 	CloudflareAPIToken string
 	ACMEStaging        bool
+	ACMEDNSResolvers   []string
 }
 
 // Load parses command-line flags and environment variables. Command-line
@@ -81,6 +82,7 @@ func Load(args []string) (Config, error) {
 		TrustedProxies:     splitCSV(os.Getenv("NPM_GO_TRUSTED_PROXIES")),
 		CloudflareAPIToken: stringsTrimSpace(os.Getenv("NPM_GO_CLOUDFLARE_API_TOKEN")),
 		ACMEStaging:        acmeStaging,
+		ACMEDNSResolvers:   splitCSV(envString("NPM_GO_ACME_DNS_RESOLVERS", "1.1.1.1:53,8.8.8.8:53")),
 	}
 
 	fs := flag.NewFlagSet("npm-go", flag.ContinueOnError)
@@ -97,6 +99,8 @@ func Load(args []string) (Config, error) {
 	fs.DurationVar(&cfg.SessionTTL, "session-ttl", cfg.SessionTTL, "session lifetime")
 	fs.BoolVar(&cfg.SecureCookie, "secure-cookie", cfg.SecureCookie, "set Secure on session cookies")
 	fs.BoolVar(&cfg.ACMEStaging, "acme-staging", cfg.ACMEStaging, "use the Let's Encrypt staging directory")
+	acmeDNSResolvers := joinCSV(cfg.ACMEDNSResolvers)
+	fs.StringVar(&acmeDNSResolvers, "acme-dns-resolvers", acmeDNSResolvers, "comma-separated DNS resolvers used for ACME DNS-01 validation")
 	trustedProxies := joinCSV(cfg.TrustedProxies)
 	fs.StringVar(&trustedProxies, "trusted-proxies", trustedProxies, "comma-separated trusted proxy addresses")
 
@@ -114,6 +118,10 @@ func Load(args []string) (Config, error) {
 	}
 	cfg.TrustedProxies = splitCSV(trustedProxies)
 	if err := validateTrustedProxies(cfg.TrustedProxies); err != nil {
+		return Config{}, err
+	}
+	cfg.ACMEDNSResolvers = splitCSV(acmeDNSResolvers)
+	if err := validateDNSResolvers(cfg.ACMEDNSResolvers); err != nil {
 		return Config{}, err
 	}
 
@@ -268,6 +276,22 @@ func lower(value string) string {
 		}
 	}
 	return string(result)
+}
+
+func validateDNSResolvers(values []string) error {
+	if len(values) == 0 {
+		return errors.New("at least one ACME DNS resolver is required")
+	}
+	for _, value := range values {
+		if _, err := netip.ParseAddr(value); err == nil {
+			continue
+		}
+		if addrPort, err := netip.ParseAddrPort(value); err == nil && addrPort.Port() != 0 {
+			continue
+		}
+		return fmt.Errorf("invalid ACME DNS resolver %q: expected an IP address or IP:port", value)
+	}
+	return nil
 }
 
 func validateTrustedProxies(values []string) error {

@@ -95,12 +95,23 @@ func TestLoadRejectsMalformedEnvironmentValues(t *testing.T) {
 func TestLoadReadsCloudflareACMEConfiguration(t *testing.T) {
 	t.Setenv("NPM_GO_CLOUDFLARE_API_TOKEN", "  cloudflare-test-token  ")
 	t.Setenv("NPM_GO_ACME_STAGING", "true")
+	t.Setenv("NPM_GO_ACME_DNS_RESOLVERS", "9.9.9.9:53, [2606:4700:4700::1111]:53")
 	cfg, err := Load(nil)
 	if err != nil {
 		t.Fatalf("load config: %v", err)
 	}
 	if cfg.CloudflareAPIToken != "cloudflare-test-token" || !cfg.ACMEStaging {
 		t.Fatalf("unexpected ACME configuration: token=%q staging=%v", cfg.CloudflareAPIToken, cfg.ACMEStaging)
+	}
+	if len(cfg.ACMEDNSResolvers) != 2 || cfg.ACMEDNSResolvers[0] != "9.9.9.9:53" || cfg.ACMEDNSResolvers[1] != "[2606:4700:4700::1111]:53" {
+		t.Fatalf("unexpected ACME DNS resolvers: %+v", cfg.ACMEDNSResolvers)
+	}
+}
+
+func TestLoadRejectsInvalidACMEDNSResolver(t *testing.T) {
+	t.Setenv("NPM_GO_ACME_DNS_RESOLVERS", "not-a-resolver")
+	if _, err := Load(nil); err == nil {
+		t.Fatal("expected invalid ACME DNS resolver to be rejected")
 	}
 }
 

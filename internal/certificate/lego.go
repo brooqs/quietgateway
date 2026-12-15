@@ -17,6 +17,7 @@ import (
 	"time"
 
 	legocertificate "github.com/go-acme/lego/v4/certificate"
+	"github.com/go-acme/lego/v4/challenge/dns01"
 	"github.com/go-acme/lego/v4/lego"
 	"github.com/go-acme/lego/v4/providers/dns/cloudflare"
 	"github.com/go-acme/lego/v4/registration"
@@ -24,15 +25,21 @@ import (
 
 // LegoIssuer obtains Let's Encrypt certificates using Cloudflare DNS-01.
 type LegoIssuer struct {
-	mu       sync.Mutex
-	dataDir  string
-	apiToken string
-	staging  bool
+	mu           sync.Mutex
+	dataDir      string
+	apiToken     string
+	staging      bool
+	dnsResolvers []string
 }
 
 // NewLegoIssuer creates a Cloudflare DNS-01 ACME issuer.
-func NewLegoIssuer(dataDir, apiToken string, staging bool) *LegoIssuer {
-	return &LegoIssuer{dataDir: dataDir, apiToken: strings.TrimSpace(apiToken), staging: staging}
+func NewLegoIssuer(dataDir, apiToken string, staging bool, dnsResolvers []string) *LegoIssuer {
+	return &LegoIssuer{
+		dataDir:      dataDir,
+		apiToken:     strings.TrimSpace(apiToken),
+		staging:      staging,
+		dnsResolvers: append([]string(nil), dnsResolvers...),
+	}
 }
 
 type acmeUser struct {
@@ -91,7 +98,11 @@ func (i *LegoIssuer) Obtain(ctx context.Context, domains []string, email string)
 	if err != nil {
 		return Bundle{}, i.safeError(fmt.Errorf("create ACME client: %w", err))
 	}
-	if err := client.Challenge.SetDNS01Provider(provider); err != nil {
+	dnsOptions := make([]dns01.ChallengeOption, 0, 1)
+	if len(i.dnsResolvers) > 0 {
+		dnsOptions = append(dnsOptions, dns01.AddRecursiveNameservers(append([]string(nil), i.dnsResolvers...)))
+	}
+	if err := client.Challenge.SetDNS01Provider(provider, dnsOptions...); err != nil {
 		return Bundle{}, i.safeError(fmt.Errorf("configure DNS-01 challenge: %w", err))
 	}
 	resource, err := client.Registration.Register(registration.RegisterOptions{TermsOfServiceAgreed: true})
