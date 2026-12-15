@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>npm-go</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div id="loginView" class="login-view">
+      <section class="login-card" aria-labelledby="loginTitle">
+        <div class="brand brand--large">
+          <span class="brand__mark">N</span>
+          <div>
+            <strong>npm-go</strong>
+            <span>Proxy Manager</span>
+          </div>
+        </div>
+        <h1 id="loginTitle">Yönetici girişi</h1>
+        <p class="muted">Panelinizi yönetmek için hesabınıza giriş yapın.</p>
+        <form id="loginForm" class="stack-form">
+          <label>
+            <span>E-posta</span>
+            <input id="loginEmail" name="email" type="email" autocomplete="username" required autofocus>
+          </label>
+          <label>
+            <span>Parola</span>
+            <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
+          </label>
+          <p id="loginError" class="form-error" role="alert" hidden></p>
+          <button id="loginButton" class="button button--primary button--full" type="submit">Giriş yap</button>
+        </form>
+      </section>
+    </div>
+
+    <div id="dashboardView" class="app-shell" hidden>
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand__mark">N</span>
+          <div>
+            <strong>npm-go</strong>
+            <span>Proxy Manager</span>
+          </div>
+        </div>
+        <nav class="nav" aria-label="Ana menü">
+          <button class="nav__item nav__item--active" type="button" data-section="hosts">
+            <span aria-hidden="true">⌁</span> Proxy Host'ları
+          </button>
+          <button class="nav__item" type="button" disabled title="Yakında">
+            <span aria-hidden="true">◇</span> Sertifikalar
+          </button>
+          <button class="nav__item" type="button" disabled title="Yakında">
+            <span aria-hidden="true">☷</span> Access List'ler
+          </button>
+          <button class="nav__item" type="button" disabled title="Yakında">
+            <span aria-hidden="true">⚙</span> Ayarlar
+          </button>
+        </nav>
+        <div class="sidebar__footer">
+          <div id="userSummary" class="user-summary"></div>
+          <button id="logoutButton" class="button button--ghost button--full" type="button">Çıkış yap</button>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Yönetim paneli</p>
+            <h1 id="pageTitle">Proxy Host'ları</h1>
+          </div>
+          <div class="topbar__actions">
+            <span id="nginxStatus" class="status status--loading">Nginx durumu yükleniyor</span>
+            <button id="reloadNginxButton" class="button button--secondary" type="button">Nginx'i yeniden yükle</button>
+          </div>
+        </header>
+
+        <section class="content" aria-labelledby="pageTitle">
+          <div class="section-heading">
+            <div>
+              <h2>Proxy Host'ları</h2>
+              <p class="muted">Trafiği proxy üzerinden yönlendirecek domain ve upstream tanımları.</p>
+            </div>
+            <button id="addHostButton" class="button button--primary" type="button">+ Yeni Proxy Host</button>
+          </div>
+
+          <div id="hostsLoading" class="panel panel--center">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Proxy host'ları yükleniyor...</span>
+          </div>
+
+          <div id="hostsEmpty" class="panel empty-state" hidden>
+            <span class="empty-state__icon" aria-hidden="true">⌁</span>
+            <h3>Henüz proxy host yok</h3>
+            <p>İlk yönlendirme kuralınızı oluşturarak başlayın.</p>
+            <button id="addFirstHostButton" class="button button--primary" type="button">İlk host'u oluştur</button>
+          </div>
+
+          <div id="hostsTableWrap" class="panel table-wrap" hidden>
+            <table>
+              <thead>
+                <tr>
+                  <th>Host</th>
+                  <th>Domain'ler</th>
+                  <th>Forward hedefi</th>
+                  <th>Durum</th>
+                  <th><span class="sr-only">İşlemler</span></th>
+                </tr>
+              </thead>
+              <tbody id="hostsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="hostDialog" class="dialog">
+      <form id="hostForm" class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow">Proxy yönlendirmesi</p>
+            <h2 id="hostDialogTitle">Yeni Proxy Host</h2>
+          </div>
+          <button id="closeHostDialogButton" class="icon-button" type="button" aria-label="Kapat">×</button>
+        </div>
+
+        <div class="form-grid">
+          <label class="form-grid__full">
+            <span>Ad</span>
+            <input id="hostName" name="name" maxlength="120" placeholder="Örn. Uygulama" required>
+          </label>
+
+          <label class="form-grid__full">
+            <span>Domain adları</span>
+            <textarea id="hostDomains" name="domains" rows="3" placeholder="app.example.com&#10;www.example.com" required></textarea>
+            <small>Her satıra bir domain yazın. Birden fazla domain virgülle de ayırılabilir.</small>
+          </label>
+
+          <label>
+            <span>Forward şeması</span>
+            <select id="forwardScheme" name="forwardScheme">
+              <option value="http">http</option>
+              <option value="https">https</option>
+            </select>
+          </label>
+
+          <label>
+            <span>Forward portu</span>
+            <input id="forwardPort" name="forwardPort" type="number" min="1" max="65535" value="80" required>
+          </label>
+
+          <label class="form-grid__full">
+            <span>Forward host</span>
+            <input id="forwardHost" name="forwardHost" placeholder="127.0.0.1 veya upstream.example.com" required>
+          </label>
+        </div>
+
+        <div class="switch-row">
+          <label class="switch">
+            <input id="websocketEnabled" name="websocketEnabled" type="checkbox">
+            <span>WebSocket desteği</span>
+          </label>
+          <label class="switch">
+            <input id="hostEnabled" name="enabled" type="checkbox" checked>
+            <span>Host aktif</span>
+          </label>
+        </div>
+
+        <p id="hostFormError" class="form-error" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="cancelHostButton" class="button button--ghost" type="button">Vazgeç</button>
+          <button id="saveHostButton" class="button button--primary" type="submit">Kaydet</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

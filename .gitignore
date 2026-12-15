@@ -1,0 +1,17 @@
+# Build output
+/dist/
+
+# Runtime data
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Local configuration
+.env
+*.local
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
