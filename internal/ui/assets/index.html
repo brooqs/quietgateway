@@ -58,7 +58,7 @@
           <button id="navAccessLists" class="nav__item" type="button" data-section="accessLists">
             <span aria-hidden="true">☷</span><span data-i18n="nav.accessLists">Access List'ler</span>
           </button>
-          <button class="nav__item" type="button" disabled data-i18n-title="nav.soon" title="Yakında">
+          <button id="navSettings" class="nav__item" type="button" data-section="settings">
             <span aria-hidden="true">⚙</span><span data-i18n="nav.settings">Ayarlar</span>
           </button>
         </nav>
@@ -203,6 +203,87 @@
               </thead>
               <tbody id="accessListsBody"></tbody>
             </table>
+          </div>
+        </section>
+
+        <section id="settingsSection" class="content" aria-labelledby="pageTitle" hidden>
+          <div class="section-heading">
+            <div>
+              <h2 data-i18n="settings.heading">Ayarlar</h2>
+              <p class="muted" data-i18n="settings.description">ACME sertifika ayarlarını ve çalışma zamanı bilgilerini yönetin.</p>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="panel settings-card">
+              <h3 data-i18n="settings.acmeTitle">ACME ve Cloudflare</h3>
+              <p class="muted" data-i18n="settings.acmeDescription">Let's Encrypt sertifikaları için varsayılan e-posta, DNS doğrulama ve Cloudflare erişim bilgileri.</p>
+              <form id="settingsForm" class="stack-form">
+                <label>
+                  <span data-i18n="settings.acmeEmail">Varsayılan ACME e-posta adresi</span>
+                  <input id="settingsAcmeEmail" name="acmeEmail" type="email" maxlength="254" placeholder="admin@example.com">
+                  <small data-i18n="settings.acmeEmailHelp">Sertifika oluştururken önerilen iletişim adresi. Boş bırakılırsa giriş yapan yöneticinin e-postası kullanılır.</small>
+                </label>
+
+                <label>
+                  <span data-i18n="settings.acmeResolvers">ACME DNS çözümleyicileri</span>
+                  <textarea id="settingsAcmeResolvers" name="acmeDnsResolvers" rows="3" placeholder="1.1.1.1:53&#10;8.8.8.8:53"></textarea>
+                  <small data-i18n="settings.acmeResolversHelp">DNS-01 zone tespiti ve yayılım kontrolü için kullanılır. Her satıra bir IP veya IP:port yazın.</small>
+                </label>
+
+                <label class="switch">
+                  <input id="settingsAcmeStaging" name="acmeStaging" type="checkbox">
+                  <span data-i18n="settings.acmeStaging">Let's Encrypt staging ortamını kullan</span>
+                </label>
+
+                <label>
+                  <span data-i18n="settings.cloudflareToken">Cloudflare API token</span>
+                  <input id="settingsCloudflareToken" name="cloudflareApiToken" type="password" maxlength="4096" autocomplete="new-password">
+                  <small id="settingsTokenStatus"></small>
+                </label>
+
+                <label id="settingsClearTokenWrapper" class="checkbox-inline" hidden>
+                  <input id="settingsClearCloudflareToken" type="checkbox">
+                  <span data-i18n="settings.clearCloudflareToken">Panelde kayıtlı token'ı kaldır</span>
+                </label>
+
+                <p id="settingsFormError" class="form-error" role="alert" hidden></p>
+                <div class="dialog__actions dialog__actions--start">
+                  <button id="settingsSaveButton" class="button button--primary" type="submit" data-i18n="settings.save">Ayarları Kaydet</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel settings-card">
+              <h3 data-i18n="settings.systemTitle">Sistem Bilgisi</h3>
+              <p class="muted" data-i18n="settings.systemDescription">Salt okunur çalışma zamanı ve Nginx yapılandırma bilgileri.</p>
+              <dl class="settings-list">
+                <div>
+                  <dt data-i18n="settings.version">Sürüm</dt>
+                  <dd id="settingsVersion">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="settings.dataDir">Veri dizini</dt>
+                  <dd id="settingsDataDir">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="settings.nginxManaged">Nginx yönetimi</dt>
+                  <dd id="settingsNginxManaged">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="settings.nginxConfig">Ana Nginx config</dt>
+                  <dd id="settingsNginxConfig">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="settings.nginxGeneratedConfig">Üretilen config yolu</dt>
+                  <dd id="settingsGeneratedConfig">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="settings.upstreamTLS">Upstream TLS doğrulaması</dt>
+                  <dd id="settingsUpstreamTLS">—</dd>
+                </div>
+              </dl>
+            </div>
           </div>
         </section>
       </main>

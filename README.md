@@ -19,6 +19,7 @@ A Go + JavaScript + HTML reverse proxy management panel inspired by Nginx Proxy 
 - Let's Encrypt certificates with Cloudflare DNS-01 validation, including wildcard certificates and automatic renewal
 - HTTPS proxy hosts with optional HTTP-to-HTTPS redirection
 - Access Lists with ordered IP allow/deny rules and HTTP Basic Authentication
+- Web Settings panel for ACME/Cloudflare configuration and system information
 - Debian packaging with a systemd service unit
 - Vanilla HTML, CSS, and JavaScript frontend with no runtime Node.js dependency
 
@@ -211,9 +212,9 @@ The reset increments the account credential version, revokes every active sessio
 | `NPM_GO_SESSION_TTL` | `24h` | Session lifetime |
 | `NPM_GO_SECURE_COOKIE` | `false` | Set to `true` when the service is only available over HTTPS |
 | `NPM_GO_TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDRs allowed to supply `X-Forwarded-For` |
-| `NPM_GO_CLOUDFLARE_API_TOKEN` | empty | Cloudflare API token with Zone:Read and DNS:Edit permissions for ACME DNS-01 |
-| `NPM_GO_ACME_STAGING` | `false` | Use the Let's Encrypt staging directory instead of production |
-| `NPM_GO_ACME_DNS_RESOLVERS` | `1.1.1.1:53,8.8.8.8:53` | Recursive DNS resolvers used for ACME DNS-01 zone discovery and propagation checks |
+| `NPM_GO_CLOUDFLARE_API_TOKEN` | empty | Default Cloudflare API token with Zone:Read and DNS:Edit permissions for ACME DNS-01; a token saved from Settings overrides it |
+| `NPM_GO_ACME_STAGING` | `false` | Initial Let's Encrypt staging selection; can be changed from Settings |
+| `NPM_GO_ACME_DNS_RESOLVERS` | `1.1.1.1:53,8.8.8.8:53` | Initial recursive resolvers used for ACME DNS-01 checks; can be changed from Settings |
 
 Most settings are also available as command-line flags. Run the binary with `--help` to list them. Malformed environment values stop startup instead of silently selecting a fallback. An explicitly configured CA bundle must point to an accessible regular file.
 
@@ -268,7 +269,19 @@ Certificate issuance uses Let's Encrypt ACME DNS-01 through Cloudflare. Configur
 NPM_GO_CLOUDFLARE_API_TOKEN='your-cloudflare-api-token'
 ```
 
-The token is read from the environment and is not stored in SQLite. Use `--acme-staging` or `NPM_GO_ACME_STAGING=true` while testing against the Let's Encrypt staging directory. DNS-01 zone discovery and propagation checks use public resolvers (`1.1.1.1:53,8.8.8.8:53`) by default so a local DNS forwarder that drops SOA/NS records cannot cause the zone to be misdetected; override this with `NPM_GO_ACME_DNS_RESOLVERS` or `--acme-dns-resolvers` if required. The panel's **Sertifikalar** section creates and renews certificates; certificate and private key files are stored under `<data-dir>/certificates/<id>/` with restrictive permissions.
+The token is read from the environment or a protected secret file, and is never stored in SQLite. Use `--acme-staging` or `NPM_GO_ACME_STAGING=true` while testing against the Let's Encrypt staging directory. DNS-01 zone discovery and propagation checks use public resolvers (`1.1.1.1:53,8.8.8.8:53`) by default so a local DNS forwarder that drops SOA/NS records cannot cause the zone to be misdetected; override this with `NPM_GO_ACME_DNS_RESOLVERS` or `--acme-dns-resolvers` if required. The panel's **Sertifikalar** section creates and renews certificates; certificate and private key files are stored under `<data-dir>/certificates/<id>/` with restrictive permissions.
+
+### Settings panel
+
+The **Ayarlar** section manages ACME and Cloudflare settings without restarting the service:
+
+- Default ACME contact email (prefilled when issuing certificates)
+- Let's Encrypt staging toggle
+- ACME DNS resolvers (persisted in SQLite)
+- Cloudflare API token, write-only in the API; when saved from the panel it is stored in `<data-dir>/secrets/cloudflare-api-token` with `0600` permissions and overrides `NPM_GO_CLOUDFLARE_API_TOKEN`. Removing the stored token falls back to the environment variable.
+- Read-only system information: version, data directory, Nginx management state, Nginx config paths, and upstream TLS verification setting.
+
+Changes take effect immediately for subsequent certificate issuance/renewal; provider settings are updated atomically under the certificate lock. The token value is never returned by the API.
 
 Wildcard certificates require both the wildcard and the apex domain when the apex must also be served:
 

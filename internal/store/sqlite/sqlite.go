@@ -119,6 +119,12 @@ CREATE TABLE IF NOT EXISTS certificates (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS access_lists (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -661,6 +667,30 @@ func (db *DB) DeleteProxyHost(ctx context.Context, id int64) error {
 	}
 	if rows == 0 {
 		return store.ErrNotFound
+	}
+	return nil
+}
+
+// GetSetting returns one persisted application setting.
+func (db *DB) GetSetting(ctx context.Context, key string) (string, error) {
+	var value string
+	if err := db.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&value); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", store.ErrNotFound
+		}
+		return "", fmt.Errorf("get setting %s: %w", key, err)
+	}
+	return value, nil
+}
+
+// SetSetting creates or updates one persisted application setting.
+func (db *DB) SetSetting(ctx context.Context, key, value string) error {
+	_, err := db.db.ExecContext(ctx, `
+INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		key, value, time.Now().UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return fmt.Errorf("set setting %s: %w", key, err)
 	}
 	return nil
 }

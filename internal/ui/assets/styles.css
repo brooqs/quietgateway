@@ -321,6 +321,16 @@ tbody tr:hover { background: #fafbff; }
 .header-list { display: grid; gap: 8px; }
 .header-row { display: grid; grid-template-columns: minmax(130px, 0.7fr) minmax(180px, 1.5fr) 36px; gap: 8px; align-items: center; }
 .header-row__name, .header-row__value { min-width: 0; }
+.settings-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.85fr); gap: 20px; align-items: start; }
+.settings-card { display: grid; gap: 14px; padding: 22px; }
+.settings-card h3 { margin: 0; font-size: 1.05rem; }
+.settings-card > p { margin: -6px 0 4px; font-size: 0.86rem; }
+.settings-list { display: grid; gap: 0; margin: 0; }
+.settings-list > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.settings-list > div:last-child { border-bottom: 0; }
+.settings-list dt { color: var(--text-muted); font-size: 0.8rem; font-weight: 650; }
+.settings-list dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; overflow-wrap: anywhere; }
+.dialog__actions--start { justify-content: flex-start; }
 .access-list-section { display: grid; gap: 10px; }
 .access-rule-list, .access-user-list { display: grid; gap: 8px; }
 .access-rule-row { display: grid; grid-template-columns: 120px minmax(180px, 1fr) 36px; gap: 8px; align-items: center; }
@@ -367,6 +377,7 @@ tbody tr:hover { background: #fafbff; }
   .section-heading .button { width: 100%; }
   .section-actions { width: 100%; flex-direction: column; }
   .import-toolbar { align-items: flex-start; flex-direction: column; }
+  .settings-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 520px) {
@@ -382,6 +393,7 @@ tbody tr:hover { background: #fafbff; }
   .access-user-row { grid-template-columns: 1fr 36px; }
   .access-user-row input { grid-column: 1; }
   .access-user-row .icon-button { grid-column: 2; grid-row: 1 / span 2; }
+  .settings-list > div { grid-template-columns: 1fr; gap: 4px; }
   .topbar { flex-direction: column; }
   .topbar__actions { width: 100%; align-items: stretch; }
   .nginx-state { justify-items: stretch; }

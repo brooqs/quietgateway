@@ -21,6 +21,7 @@ import (
 	"github.com/brooqs/npm-go/internal/npmimport"
 	"github.com/brooqs/npm-go/internal/password"
 	"github.com/brooqs/npm-go/internal/server"
+	"github.com/brooqs/npm-go/internal/settings"
 	"github.com/brooqs/npm-go/internal/store"
 	"github.com/brooqs/npm-go/internal/store/sqlite"
 )
@@ -99,10 +100,22 @@ func run() error {
 		logger.Warn("initial nginx configuration was not applied", "error", err)
 	}
 
-	var certificateIssuer certificate.Issuer
-	if cfg.CloudflareAPIToken != "" {
-		certificateIssuer = certificate.NewLegoIssuer(cfg.DataDir, cfg.CloudflareAPIToken, cfg.ACMEStaging, cfg.ACMEDNSResolvers)
+	settingsDefaults := settings.Defaults{
+		ACMEEmail:          cfg.AdminEmail,
+		ACMEStaging:        cfg.ACMEStaging,
+		ACMEDNSResolvers:   cfg.ACMEDNSResolvers,
+		CloudflareAPIToken: cfg.CloudflareAPIToken,
 	}
+	loadedSettings, err := settings.Load(ctx, database, cfg.DataDir, settingsDefaults)
+	if err != nil {
+		return fmt.Errorf("load application settings: %w", err)
+	}
+	certificateIssuer := certificate.NewLegoIssuer(
+		cfg.DataDir,
+		loadedSettings.CloudflareToken,
+		loadedSettings.ACMEStaging,
+		loadedSettings.ACMEDNSResolvers,
+	)
 	appServer := server.New(server.Options{
 		Store:             database,
 		Nginx:             nginxManager,
@@ -112,6 +125,9 @@ func run() error {
 		TrustedProxies:    cfg.TrustedProxies,
 		DataDir:           cfg.DataDir,
 		CertificateIssuer: certificateIssuer,
+		Settings:          loadedSettings,
+		SettingsDefaults:  settingsDefaults,
+		Version:           version,
 	})
 	startCertificateRenewal(ctx, appServer, logger)
 

@@ -37,6 +37,7 @@
 ## Phase 3 — Proxy management features
 
 - Access lists, IP allowlists, and basic authentication (host-level completed)
+- Web Settings panel for ACME, Cloudflare, and runtime information (completed)
 - Redirection hosts (301/302)
 - 404 hosts
 - Server-sent event support

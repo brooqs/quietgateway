@@ -100,6 +100,17 @@ func TestLegoIssuerRequiresCloudflareToken(t *testing.T) {
 	if !errors.Is(err, ErrProviderNotConfigured) {
 		t.Fatalf("expected ErrProviderNotConfigured, got %v", err)
 	}
+	if issuer.Configured() {
+		t.Fatal("issuer without a token must not be configured")
+	}
+	issuer.Configure("runtime-token", true, []string{"9.9.9.9:53"})
+	if !issuer.Configured() {
+		t.Fatal("issuer should be configured after runtime configuration")
+	}
+	snapshot := issuer.snapshot()
+	if snapshot.apiToken != "runtime-token" || !snapshot.staging || len(snapshot.dnsResolvers) != 1 || snapshot.dnsResolvers[0] != "9.9.9.9:53" {
+		t.Fatalf("unexpected runtime configuration snapshot: %+v", snapshot)
+	}
 }
 
 func TestLoadOrCreateAccountKeyIsPersistentAndRestricted(t *testing.T) {

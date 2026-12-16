@@ -20,6 +20,8 @@
     localeMeta: { code: "tr", name: "Türkçe", dir: "ltr" },
     messages: {},
     fallbackMessages: {},
+    settings: null,
+    system: null,
   };
 
   const elements = {
@@ -38,10 +40,28 @@
     navHosts: document.querySelector("#navHosts"),
     navCertificates: document.querySelector("#navCertificates"),
     navAccessLists: document.querySelector("#navAccessLists"),
+    navSettings: document.querySelector("#navSettings"),
     pageTitle: document.querySelector("#pageTitle"),
     hostsSection: document.querySelector("#hostsSection"),
     certificatesSection: document.querySelector("#certificatesSection"),
     accessListsSection: document.querySelector("#accessListsSection"),
+    settingsSection: document.querySelector("#settingsSection"),
+    settingsForm: document.querySelector("#settingsForm"),
+    settingsAcmeEmail: document.querySelector("#settingsAcmeEmail"),
+    settingsAcmeResolvers: document.querySelector("#settingsAcmeResolvers"),
+    settingsAcmeStaging: document.querySelector("#settingsAcmeStaging"),
+    settingsCloudflareToken: document.querySelector("#settingsCloudflareToken"),
+    settingsTokenStatus: document.querySelector("#settingsTokenStatus"),
+    settingsClearTokenWrapper: document.querySelector("#settingsClearTokenWrapper"),
+    settingsClearCloudflareToken: document.querySelector("#settingsClearCloudflareToken"),
+    settingsFormError: document.querySelector("#settingsFormError"),
+    settingsSaveButton: document.querySelector("#settingsSaveButton"),
+    settingsVersion: document.querySelector("#settingsVersion"),
+    settingsDataDir: document.querySelector("#settingsDataDir"),
+    settingsNginxManaged: document.querySelector("#settingsNginxManaged"),
+    settingsNginxConfig: document.querySelector("#settingsNginxConfig"),
+    settingsGeneratedConfig: document.querySelector("#settingsGeneratedConfig"),
+    settingsUpstreamTLS: document.querySelector("#settingsUpstreamTLS"),
     addAccessListButton: document.querySelector("#addAccessListButton"),
     addFirstAccessListButton: document.querySelector("#addFirstAccessListButton"),
     accessListsLoading: document.querySelector("#accessListsLoading"),
@@ -285,6 +305,10 @@
     renderHosts();
     renderCertificates();
     renderAccessLists();
+    if (state.settings) {
+      renderSettingsTokenUI();
+      renderSettingsSystem();
+    }
     if (state.importPreview) {
       renderImportPreview();
     }
@@ -392,6 +416,8 @@
     state.hosts = [];
     state.certificates = [];
     state.accessLists = [];
+    state.settings = null;
+    state.system = null;
     state.acmeConfigured = false;
     state.activeSection = "hosts";
     state.passwordChangeRequired = false;
@@ -413,19 +439,25 @@
   }
 
   function showSection(section) {
-    state.activeSection = section === "certificates" ? "certificates" : (section === "accessLists" ? "accessLists" : "hosts");
+    const available = ["hosts", "certificates", "accessLists", "settings"];
+    state.activeSection = available.includes(section) ? section : "hosts";
     const showingHosts = state.activeSection === "hosts";
     const showingCertificates = state.activeSection === "certificates";
     const showingAccessLists = state.activeSection === "accessLists";
+    const showingSettings = state.activeSection === "settings";
     elements.hostsSection.hidden = !showingHosts;
     elements.certificatesSection.hidden = !showingCertificates;
     elements.accessListsSection.hidden = !showingAccessLists;
+    elements.settingsSection.hidden = !showingSettings;
     elements.navHosts.classList.toggle("nav__item--active", showingHosts);
     elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
     elements.navAccessLists.classList.toggle("nav__item--active", showingAccessLists);
+    elements.navSettings.classList.toggle("nav__item--active", showingSettings);
     elements.pageTitle.textContent = showingCertificates
       ? t("topbar.pageCertificates")
-      : (showingAccessLists ? t("topbar.pageAccessLists") : t("topbar.pageHosts"));
+      : (showingAccessLists
+        ? t("topbar.pageAccessLists")
+        : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts")));
   }
 
   function showDashboard() {
@@ -436,7 +468,7 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadNginxStatus()]);
+    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus()]);
   }
 
   function setLoginError(message) {
@@ -1102,6 +1134,103 @@
     }
   }
 
+  function setSettingsError(message) {
+    elements.settingsFormError.textContent = message || "";
+    elements.settingsFormError.hidden = !message;
+  }
+
+  function syncSettingsClearToken() {
+    const clearing = elements.settingsClearCloudflareToken.checked;
+    elements.settingsCloudflareToken.disabled = clearing;
+    if (clearing) elements.settingsCloudflareToken.value = "";
+  }
+
+  function renderSettingsTokenUI() {
+    const current = state.settings || {};
+    const source = current.cloudflareTokenSource || "none";
+    elements.settingsTokenStatus.textContent = t(`settings.tokenStatus.${source}`);
+    elements.settingsCloudflareToken.placeholder = t(`settings.tokenPlaceholder.${source}`);
+    elements.settingsClearTokenWrapper.hidden = source !== "stored";
+    if (source !== "stored") elements.settingsClearCloudflareToken.checked = false;
+    syncSettingsClearToken();
+  }
+
+  function renderSettingsSystem() {
+    const system = state.system || {};
+    elements.settingsVersion.textContent = system.version || "—";
+    elements.settingsDataDir.textContent = system.dataDir || "—";
+    elements.settingsNginxManaged.textContent = system.nginxManaged ? t("settings.enabled") : t("settings.disabled");
+    elements.settingsNginxConfig.textContent = system.nginxConfig || "—";
+    elements.settingsGeneratedConfig.textContent = system.nginxGeneratedConfig || "—";
+    elements.settingsUpstreamTLS.textContent = system.verifyUpstreamTLS ? t("settings.enabled") : t("settings.disabled");
+  }
+
+  function renderSettingsForm() {
+    const current = state.settings || {};
+    elements.settingsAcmeEmail.value = current.acmeEmail || "";
+    elements.settingsAcmeResolvers.value = (current.acmeDnsResolvers || []).join("\n");
+    elements.settingsAcmeStaging.checked = Boolean(current.acmeStaging);
+    elements.settingsCloudflareToken.value = "";
+    elements.settingsClearCloudflareToken.checked = false;
+    elements.settingsCloudflareToken.disabled = false;
+    setSettingsError("");
+    renderSettingsTokenUI();
+    renderSettingsSystem();
+  }
+
+  async function loadSettings() {
+    try {
+      const payload = await api("/api/settings");
+      state.settings = payload.settings || null;
+      state.system = payload.system || null;
+      renderSettingsForm();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  async function saveSettings(event) {
+    event.preventDefault();
+    setSettingsError("");
+    const resolvers = elements.settingsAcmeResolvers.value
+      .split(/[\n,]/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const payload = {
+      acmeEmail: elements.settingsAcmeEmail.value.trim(),
+      acmeStaging: elements.settingsAcmeStaging.checked,
+      acmeDnsResolvers: resolvers,
+      cloudflareApiToken: elements.settingsCloudflareToken.value.trim(),
+      clearCloudflareApiToken: elements.settingsClearCloudflareToken.checked,
+    };
+    elements.settingsSaveButton.disabled = true;
+    elements.settingsSaveButton.textContent = t("settings.saving");
+    try {
+      const result = await api("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      state.settings = result.settings || null;
+      state.system = result.system || null;
+      renderSettingsForm();
+      await loadCertificates();
+      showToast(t("settings.saved"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setSettingsError(error.message);
+    } finally {
+      elements.settingsSaveButton.disabled = false;
+      elements.settingsSaveButton.textContent = t("settings.save");
+    }
+  }
+
   async function loadHosts() {
     elements.hostsLoading.hidden = false;
     elements.hostsEmpty.hidden = true;
@@ -1248,7 +1377,7 @@
   function openCertDialog() {
     elements.certForm.reset();
     setCertError("");
-    elements.certEmail.value = state.user?.email || "";
+    elements.certEmail.value = state.settings?.acmeEmail || state.user?.email || "";
     elements.certDialog.showModal();
     window.setTimeout(() => elements.certName.focus(), 0);
   }
@@ -1682,6 +1811,9 @@
   elements.navHosts.addEventListener("click", () => showSection("hosts"));
   elements.navCertificates.addEventListener("click", () => showSection("certificates"));
   elements.navAccessLists.addEventListener("click", () => showSection("accessLists"));
+  elements.navSettings.addEventListener("click", () => showSection("settings"));
+  elements.settingsForm.addEventListener("submit", saveSettings);
+  elements.settingsClearCloudflareToken.addEventListener("change", syncSettingsClearToken);
   elements.addAccessListButton.addEventListener("click", () => openAccessListDialog());
   elements.addFirstAccessListButton.addEventListener("click", () => openAccessListDialog());
   elements.addAccessListClientButton.addEventListener("click", () => addAccessListClientRow());

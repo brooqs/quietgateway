@@ -75,6 +75,7 @@ The database change is durable even if the final Nginx reload fails. The API ret
 - `internal/nginx`: validation, rendering, atomic writes, testing, and reload.
 - `internal/certificate`: ACME DNS-01 issuance through Cloudflare, certificate domain validation, and atomic certificate file storage.
 - `internal/accesslist`: IP rule and username validation, htpasswd hashing, and atomic auth file generation.
+- `internal/settings`: persisted ACME/Cloudflare settings, secret token file storage, and defaults/override resolution.
 - `internal/npmimport`: read-only Nginx Proxy Manager SQLite importer for proxy hosts, custom certificates, and Let's Encrypt files.
 - `internal/password`: password policy, SHA-256 pre-hashing, bcrypt hashing, and verification.
 - `internal/server`: HTTP handlers, sessions, rate limiting, and cross-origin protection.
@@ -104,6 +105,7 @@ Initial tables:
 - `access_lists`
 - `access_list_clients`
 - `access_list_users`
+- `settings`
 - `proxy_hosts`
 - `proxy_host_domains`
 - `proxy_host_headers`
@@ -142,6 +144,13 @@ The source Nginx Proxy Manager database is opened read-only from a temporary upl
 - `GET /api/certificates/{id}`
 - `POST /api/certificates/{id}/renew`
 - `DELETE /api/certificates/{id}`
+
+### Settings
+
+- `GET /api/settings`
+- `PUT /api/settings`
+
+Settings expose ACME defaults, Cloudflare token configuration status (never the token), and read-only system/Nginx paths. The Cloudflare token saved from the panel is kept in `<data-dir>/secrets/cloudflare-api-token` (`0600`), outside SQLite, and overrides the environment variable until removed.
 
 ### Access Lists
 

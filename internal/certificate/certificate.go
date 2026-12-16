@@ -44,6 +44,13 @@ type Issuer interface {
 	Obtain(ctx context.Context, domains []string, email string) (Bundle, error)
 }
 
+// ConfigurableIssuer is an issuer whose provider settings can be updated at runtime.
+type ConfigurableIssuer interface {
+	Issuer
+	Configure(token string, staging bool, dnsResolvers []string)
+	Configured() bool
+}
+
 // ValidateDomains normalizes and validates a certificate domain list.
 func ValidateDomains(input []string) ([]string, error) {
 	domains := proxyhost.NormalizeDomains(strings.Join(input, "\n"))

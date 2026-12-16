@@ -34,6 +34,9 @@ type Store interface {
 	UpdateProxyHost(ctx context.Context, host model.ProxyHost) (model.ProxyHost, error)
 	DeleteProxyHost(ctx context.Context, id int64) error
 
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
+
 	ListAccessLists(ctx context.Context) ([]model.AccessList, error)
 	AccessListByID(ctx context.Context, id int64) (model.AccessList, error)
 	CreateAccessList(ctx context.Context, accessList model.AccessList) (model.AccessList, error)

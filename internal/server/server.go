@@ -27,6 +27,7 @@ import (
 	"github.com/brooqs/npm-go/internal/npmimport"
 	"github.com/brooqs/npm-go/internal/password"
 	"github.com/brooqs/npm-go/internal/proxyhost"
+	"github.com/brooqs/npm-go/internal/settings"
 	"github.com/brooqs/npm-go/internal/store"
 	"github.com/brooqs/npm-go/internal/ui"
 )
@@ -46,6 +47,9 @@ type Options struct {
 	TrustedProxies    []string
 	DataDir           string
 	CertificateIssuer certificate.Issuer
+	Settings          settings.Loaded
+	SettingsDefaults  settings.Defaults
+	Version           string
 }
 
 // Server exposes the embedded API and web UI.
@@ -63,6 +67,10 @@ type Server struct {
 	dataDir             string
 	certificateIssuer   certificate.Issuer
 	certificateMu       sync.Mutex
+	settingsMu          sync.RWMutex
+	settings            settings.Loaded
+	settingsDefaults    settings.Defaults
+	version             string
 }
 
 // New creates an HTTP server.
@@ -83,6 +91,14 @@ func New(options Options) *Server {
 	if proxyErr != nil {
 		logger.Error("parse trusted proxies", "error", proxyErr)
 	}
+	settingsDefaults := options.SettingsDefaults
+	if len(settingsDefaults.ACMEDNSResolvers) == 0 {
+		settingsDefaults.ACMEDNSResolvers = []string{"1.1.1.1:53", "8.8.8.8:53"}
+	}
+	version := options.Version
+	if version == "" {
+		version = "dev"
+	}
 	return &Server{
 		store:               options.Store,
 		nginx:               options.Nginx,
@@ -95,6 +111,9 @@ func New(options Options) *Server {
 		trustedProxies:      trustedProxies,
 		dataDir:             options.DataDir,
 		certificateIssuer:   options.CertificateIssuer,
+		settings:            options.Settings,
+		settingsDefaults:    settingsDefaults,
+		version:             version,
 	}
 }
 
@@ -119,6 +138,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.handleGetCertificate)))
 	mux.HandleFunc("DELETE /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteCertificate))))
 	mux.HandleFunc("POST /api/certificates/{id}/renew", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleRenewCertificate))))
+	mux.HandleFunc("GET /api/settings", s.requireAuth(s.requirePasswordChanged(s.handleGetSettings)))
+	mux.HandleFunc("PUT /api/settings", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleUpdateSettings))))
+
 	mux.HandleFunc("GET /api/access-lists", s.requireAuth(s.requirePasswordChanged(s.handleListAccessLists)))
 	mux.HandleFunc("POST /api/access-lists", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCreateAccessList))))
 	mux.HandleFunc("GET /api/access-lists/{id}", s.requireAuth(s.requirePasswordChanged(s.handleGetAccessList)))
@@ -586,6 +608,16 @@ func (s *Server) handleDeleteProxyHost(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "warning": warning})
 }
 
+func (s *Server) acmeConfigured() bool {
+	if s.certificateIssuer == nil {
+		return false
+	}
+	if configurable, ok := s.certificateIssuer.(interface{ Configured() bool }); ok {
+		return configurable.Configured()
+	}
+	return true
+}
+
 func (s *Server) handleListCertificates(w http.ResponseWriter, r *http.Request) {
 	certificates, err := s.store.ListCertificates(r.Context())
 	if err != nil {
@@ -594,7 +626,7 @@ func (s *Server) handleListCertificates(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":          certificates,
-		"acmeConfigured": s.certificateIssuer != nil,
+		"acmeConfigured": s.acmeConfigured(),
 	})
 }
 
@@ -642,7 +674,7 @@ func (s *Server) handleCreateCertificate(w http.ResponseWriter, r *http.Request)
 		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
 		return
 	}
-	if s.certificateIssuer == nil {
+	if !s.acmeConfigured() {
 		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış. NPM_GO_CLOUDFLARE_API_TOKEN değişkenini ayarlayın.")
 		return
 	}
@@ -708,7 +740,7 @@ func (s *Server) handleRenewCertificate(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	if s.certificateIssuer == nil {
+	if !s.acmeConfigured() {
 		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış.")
 		return
 	}
@@ -740,7 +772,7 @@ func (s *Server) handleRenewCertificate(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) issueCertificateLocked(parent context.Context, cert model.Certificate) (model.Certificate, error) {
-	if s.certificateIssuer == nil {
+	if !s.acmeConfigured() {
 		return model.Certificate{}, certificate.ErrProviderNotConfigured
 	}
 	issueCtx, cancel := context.WithTimeout(context.WithoutCancel(parent), 6*time.Minute)
@@ -788,7 +820,7 @@ func (s *Server) recordCertificateFailure(cert model.Certificate, cause error) {
 
 // RenewCertificates renews certificates expiring within 30 days.
 func (s *Server) RenewCertificates(ctx context.Context) error {
-	if s.certificateIssuer == nil {
+	if !s.acmeConfigured() {
 		return nil
 	}
 	s.certificateMu.Lock()
@@ -843,6 +875,74 @@ func certificateErrorMessage(err error) string {
 		return string(runes[:2000]) + "..."
 	}
 	return message
+}
+
+type systemInfoResponse struct {
+	Version              string `json:"version"`
+	DataDir              string `json:"dataDir"`
+	NginxManaged         bool   `json:"nginxManaged"`
+	NginxBinaryAvailable bool   `json:"nginxBinaryAvailable"`
+	NginxConfig          string `json:"nginxConfig"`
+	NginxGeneratedConfig string `json:"nginxGeneratedConfig"`
+	NginxReady           bool   `json:"nginxReady"`
+	VerifyUpstreamTLS    bool   `json:"verifyUpstreamTLS"`
+}
+
+func (s *Server) systemInfo() systemInfoResponse {
+	info := systemInfoResponse{
+		Version: s.version,
+		DataDir: s.dataDir,
+	}
+	if s.nginx != nil {
+		status := s.nginx.Status()
+		info.NginxManaged = status.Managed
+		info.NginxBinaryAvailable = status.BinaryAvailable
+		info.NginxConfig = status.MainConfig
+		info.NginxGeneratedConfig = status.GeneratedConfig
+		info.NginxReady = status.Ready
+		info.VerifyUpstreamTLS = status.VerifyUpstreamTLS
+	}
+	return info
+}
+
+func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	s.settingsMu.RLock()
+	values := s.settings.Values
+	s.settingsMu.RUnlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"settings": values,
+		"system":   s.systemInfo(),
+	})
+}
+
+func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var request settings.Update
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	s.certificateMu.Lock()
+	defer s.certificateMu.Unlock()
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
+	updated, err := settings.Apply(r.Context(), s.store, s.dataDir, s.settingsDefaults, s.settings, request)
+	if err != nil {
+		if settings.IsValidationError(err) {
+			writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+			return
+		}
+		s.internalError(w, "update settings", err)
+		return
+	}
+	if configurable, ok := s.certificateIssuer.(certificate.ConfigurableIssuer); ok {
+		configurable.Configure(updated.CloudflareToken, updated.ACMEStaging, updated.ACMEDNSResolvers)
+	}
+	s.settings = updated
+	writeJSON(w, http.StatusOK, map[string]any{
+		"settings": updated.Values,
+		"system":   s.systemInfo(),
+	})
 }
 
 type accessListRequest struct {
@@ -1244,7 +1344,15 @@ func writeImportUploadError(w http.ResponseWriter, err error) {
 	writeAPIError(w, http.StatusBadRequest, "invalid_import_request", err.Error())
 }
 
-func certificateAccountEmail(r *http.Request) string {
+func (s *Server) certificateAccountEmail(r *http.Request) string {
+	s.settingsMu.RLock()
+	configuredEmail := s.settings.ACMEEmail
+	s.settingsMu.RUnlock()
+	if configuredEmail != "" {
+		if email, err := certificate.ValidateEmail(configuredEmail); err == nil {
+			return email
+		}
+	}
 	if user, ok := userFromContext(r.Context()); ok {
 		if email, err := certificate.ValidateEmail(user.Email); err == nil {
 			return email
@@ -1266,7 +1374,7 @@ func (s *Server) handlePreviewNPMImport(w http.ResponseWriter, r *http.Request) 
 	report, err := npmimport.Run(ctx, s.store, npmimport.Options{
 		SourcePath:   upload.path,
 		DataDir:      s.dataDir,
-		DefaultEmail: certificateAccountEmail(r),
+		DefaultEmail: s.certificateAccountEmail(r),
 		DryRun:       true,
 	})
 	if err != nil {
@@ -1298,7 +1406,7 @@ func (s *Server) handleCommitNPMImport(w http.ResponseWriter, r *http.Request) {
 	report, err := npmimport.Run(ctx, s.store, npmimport.Options{
 		SourcePath:      upload.path,
 		DataDir:         s.dataDir,
-		DefaultEmail:    certificateAccountEmail(r),
+		DefaultEmail:    s.certificateAccountEmail(r),
 		DryRun:          false,
 		SelectedHostIDs: upload.hostIDs,
 	})
