@@ -32,6 +32,7 @@ A Go + JavaScript + HTML reverse proxy management panel inspired by Nginx Proxy 
 - HTTPS proxy hosts with optional HTTP-to-HTTPS redirection
 - Access Lists with ordered IP allow/deny rules and HTTP Basic Authentication
 - Web Settings panel for ACME/Cloudflare configuration and system information
+- WireGuard VPN server management (Linux): managed interface, peers with one-time client config and QR, live handshake and transfer status
 - Debian packaging with a systemd service unit
 - Vanilla HTML, CSS, and JavaScript frontend with no runtime Node.js dependency
 
@@ -299,6 +300,26 @@ example.com
 ```
 
 A wildcard certificate covers exactly one leftmost label: `*.example.com` covers `app.example.com`, but not `example.com` or `a.b.example.com`. Assign a certificate to a proxy host from the host dialog. When **Redirect HTTP to HTTPS** is enabled, Nginx listens on ports 80 and 443 and redirects HTTP requests to HTTPS; otherwise it proxies both schemes. Nginx management must be enabled for TLS hosts. Certificates expiring within 30 days are renewed automatically by a background scheduler every 12 hours, and Nginx is reloaded after a successful renewal.
+
+## WireGuard VPN (Linux)
+
+The **WireGuard** tab manages a single kernel interface (default
+`quietgateway0`) and its peers:
+
+- Server settings: listen port (validated against the kernel's ephemeral
+  port range), tunnel subnet, MTU, optional DNS, endpoint host, and the
+  networks peers are allowed to reach.
+- Peers get an automatically allocated tunnel address and a one-time client
+  configuration, shown with a QR code and downloadable as `.conf`. The
+  client private key is generated at creation, displayed once, and never
+  stored; rotating a peer issues a fresh key pair.
+- Live last-handshake time and transfer counters are read from the kernel.
+- The server private key lives under `<data-dir>/secrets/` with `0600`
+  permissions and is never returned by the API.
+
+WireGuard management is Linux-only; on other platforms the tab reports the
+module as unavailable. The VPN-first roadmap (firewall modes, SSH knocking,
+VPS setup) continues in the [design document](docs/DESIGN-VPN-FIRST.md).
 
 ## Access Lists
 
