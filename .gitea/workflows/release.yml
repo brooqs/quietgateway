@@ -59,29 +59,30 @@ jobs:
           echo "$?" > /tmp/remedify-exit-code
           exit 0
 
-      # When the gate blocks a release, open a Gitea issue with the scan
-      # output so the finding is visible and trackable.
-      - name: Open Gitea issue when the gate blocks
+      # When the gate fails on infrastructure grounds (auth/network/timeout,
+      # exit 3/4/5), Remedify cannot open an issue itself; create one so the
+      # failure stays visible. Policy violations (exit 1) are already
+      # tracked by Remedify's automatic issue creation.
+      - name: Open Gitea issue when the scan pipeline fails
         if: always()
         env:
           JOB_TOKEN: ${{ secrets.GITEA_TOKEN }}
           ISSUES_API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}/issues
         run: |
           code=$(cat /tmp/remedify-exit-code 2>/dev/null || echo 0)
-          if [ "$code" = "0" ]; then
-            echo "Remedify SAST policy gate passed."
+          if [ "$code" = "0" ] || [ "$code" = "1" ]; then
             exit 0
           fi
-          TITLE="SAST: release scan did not pass (exit $code)"
+          TITLE="SAST: scan pipeline failed (exit $code)"
           OUTPUT=$(head -c 3000 /tmp/remedify-scan-output.txt 2>/dev/null || echo "scan output unavailable")
-          BODY=$(printf 'The Remedify SAST policy gate blocked this release.\n\nExit code: %s\nFindings export: `/tmp/remedify-findings.json` (job workspace)\n\n```text\n%s\n```\n' "$code" "$OUTPUT")
+          BODY=$(printf 'The Remedify scan pipeline could not run, so this release was not gated.\n\nExit code: %s (3 = token/license refused, 4 = server unreachable, 5 = timeout)\n\n```text\n%s\n```\n' "$code" "$OUTPUT")
           PAYLOAD=$(jq -n --arg title "$TITLE" --arg body "$BODY" '{title: $title, body: $body}')
           curl -sS -X POST \
             -H "Authorization: token $JOB_TOKEN" \
             -H "Content-Type: application/json" \
             -d "$PAYLOAD" \
             "$ISSUES_API" >/dev/null
-          echo "Gitea issue created for the blocked release."
+          echo "Gitea issue created for the failed scan pipeline."
 
       - name: Enforce Remedify policy gate
         if: always()
