@@ -31,6 +31,27 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           $(go env GOPATH)/bin/govulncheck ./...
 
+      - name: Install remedifyctl
+        run: |
+          curl -fsSL https://pkg.remedify.io/setup.sh | bash
+          apt-get install -y remedifyctl
+        env:
+          DEBIAN_FRONTEND: noninteractive
+
+      # SAST policy gate: the release stops unless the Remedify server
+      # verdict is "pass". Runs only on the internal runner, which can
+      # reach the Remedify instance; the public GitHub mirror pipeline
+      # cannot, so it stays a pure build pipeline.
+      - name: Remedify SAST policy gate
+        env:
+          REMEDIFY_API_URL: https://remedify.yaman.tr
+          REMEDIFY_API_TOKEN: ${{ secrets.REMEDIFY_TOKEN }}
+        run: |
+          remedifyctl scan submit \
+            --repo-url "${{ gitea.server_url }}/davuthan/quietgateway.git" \
+            --branch main \
+            --policy-gate
+
       - name: Build Debian packages and publish release
         uses: goreleaser/goreleaser-action@v7
         with:
