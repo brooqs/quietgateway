@@ -9,6 +9,8 @@
     activeSection: "hosts",
     editingHostID: null,
     passwordChangeRequired: false,
+    importFile: null,
+    importPreview: null,
     toastTimer: null,
   };
 
@@ -28,8 +30,23 @@
     pageTitle: document.querySelector("#pageTitle"),
     hostsSection: document.querySelector("#hostsSection"),
     certificatesSection: document.querySelector("#certificatesSection"),
+    importNpmButton: document.querySelector("#importNpmButton"),
     addHostButton: document.querySelector("#addHostButton"),
     addFirstHostButton: document.querySelector("#addFirstHostButton"),
+    importDialog: document.querySelector("#importDialog"),
+    importFormError: document.querySelector("#importFormError"),
+    importStepSelect: document.querySelector("#importStepSelect"),
+    importStepReview: document.querySelector("#importStepReview"),
+    importFile: document.querySelector("#importFile"),
+    previewImportButton: document.querySelector("#previewImportButton"),
+    cancelImportButton: document.querySelector("#cancelImportButton"),
+    closeImportDialogButton: document.querySelector("#closeImportDialogButton"),
+    backImportButton: document.querySelector("#backImportButton"),
+    commitImportButton: document.querySelector("#commitImportButton"),
+    importSummary: document.querySelector("#importSummary"),
+    importSelectAll: document.querySelector("#importSelectAll"),
+    importSelectionCount: document.querySelector("#importSelectionCount"),
+    importCandidatesBody: document.querySelector("#importCandidatesBody"),
     hostsLoading: document.querySelector("#hostsLoading"),
     hostsEmpty: document.querySelector("#hostsEmpty"),
     hostsTableWrap: document.querySelector("#hostsTableWrap"),
@@ -96,12 +113,13 @@
   }
 
   async function api(path, options = {}) {
+    const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
     const request = {
       credentials: "same-origin",
       ...options,
       headers: {
         Accept: "application/json",
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(options.body && !isFormData ? { "Content-Type": "application/json" } : {}),
         ...(options.headers || {}),
       },
     };
@@ -148,7 +166,9 @@
     elements.loginPassword.value = "";
     if (elements.hostDialog.open) elements.hostDialog.close();
     if (elements.certDialog.open) elements.certDialog.close();
+    if (elements.importDialog.open) elements.importDialog.close();
     if (elements.passwordDialog.open) elements.passwordDialog.close();
+    resetImportDialog();
     elements.passwordForm.reset();
     elements.certForm.reset();
     setPasswordError("");
@@ -195,6 +215,36 @@
   function setCertError(message) {
     elements.certFormError.textContent = message || "";
     elements.certFormError.hidden = !message;
+  }
+
+  function setImportError(message) {
+    elements.importFormError.textContent = message || "";
+    elements.importFormError.hidden = !message;
+  }
+
+  function resetImportDialog() {
+    state.importFile = null;
+    state.importPreview = null;
+    elements.importFile.value = "";
+    setImportError("");
+    elements.importStepSelect.hidden = false;
+    elements.importStepReview.hidden = true;
+    elements.importCandidatesBody.replaceChildren();
+    elements.importSummary.replaceChildren();
+    elements.previewImportButton.disabled = false;
+    elements.previewImportButton.textContent = "Veritabanını Oku";
+    elements.commitImportButton.disabled = false;
+    elements.commitImportButton.textContent = "Seçilenleri İçe Aktar";
+  }
+
+  function openImportDialog() {
+    resetImportDialog();
+    elements.importDialog.showModal();
+  }
+
+  function closeImportDialog() {
+    if (elements.importDialog.open) elements.importDialog.close();
+    resetImportDialog();
   }
 
   function openPasswordDialog(required = false) {
@@ -307,6 +357,220 @@
       // Clearing the local view is still the safest logout behavior.
     }
     showLogin();
+  }
+
+  function backToImportSelect() {
+    state.importPreview = null;
+    setImportError("");
+    elements.importStepReview.hidden = true;
+    elements.importStepSelect.hidden = false;
+    elements.importCandidatesBody.replaceChildren();
+    elements.importSummary.replaceChildren();
+  }
+
+  function updateImportSelection() {
+    const boxes = Array.from(elements.importCandidatesBody.querySelectorAll(".import-checkbox:not(:disabled)"));
+    const selected = boxes.filter((box) => box.checked).length;
+    elements.importSelectionCount.textContent = `${selected} / ${boxes.length} host seçildi`;
+    elements.commitImportButton.disabled = selected === 0;
+    elements.commitImportButton.textContent = `Seçilenleri İçe Aktar (${selected})`;
+    elements.importSelectAll.disabled = boxes.length === 0;
+    elements.importSelectAll.checked = boxes.length > 0 && selected === boxes.length;
+    elements.importSelectAll.indeterminate = selected > 0 && selected < boxes.length;
+  }
+
+  function renderImportPreview() {
+    const report = state.importPreview || {};
+    const hosts = Array.isArray(report.hosts) ? report.hosts : [];
+    elements.importSummary.replaceChildren();
+    const summaryItems = [
+      `Aktif host: ${report.hostsScanned ?? hosts.length}`,
+      `Seçilebilir: ${hosts.filter((host) => host.importable).length}`,
+      `Hazır sertifika: ${report.certificatesImported ?? 0}`,
+      `Yenileme bekleyen sertifika: ${report.certificatesPending ?? 0}`,
+    ];
+    for (const text of summaryItems) {
+      const item = document.createElement("span");
+      item.className = "import-summary__item";
+      item.textContent = text;
+      elements.importSummary.append(item);
+    }
+    elements.importCandidatesBody.replaceChildren();
+
+    for (const host of hosts) {
+      const row = document.createElement("tr");
+      if (!host.importable) row.classList.add("import-row--disabled");
+
+      const selectCell = document.createElement("td");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "import-checkbox";
+      checkbox.dataset.hostId = String(host.id);
+      checkbox.disabled = !host.importable;
+      checkbox.checked = Boolean(host.importable);
+      checkbox.setAttribute("aria-label", `${host.name} host'unu içe aktar`);
+      checkbox.addEventListener("change", updateImportSelection);
+      selectCell.append(checkbox);
+
+      const hostCell = document.createElement("td");
+      const hostName = document.createElement("span");
+      hostName.className = "cell-title";
+      hostName.textContent = host.name;
+      const hostMeta = document.createElement("span");
+      hostMeta.className = "cell-subtitle";
+      hostMeta.textContent = `#${host.id}${host.enabled ? "" : " · pasif"}`;
+      const domainList = document.createElement("div");
+      domainList.className = "domain-list import-domains";
+      for (const domain of host.domainNames || []) {
+        const chip = document.createElement("span");
+        chip.className = "domain-chip";
+        chip.textContent = domain;
+        domainList.append(chip);
+      }
+      hostCell.append(hostName, hostMeta, domainList);
+
+      const forwardCell = document.createElement("td");
+      const forward = document.createElement("span");
+      forward.className = "cell-title";
+      forward.textContent = `${host.forwardScheme}://${host.forwardHost}:${host.forwardPort}`;
+      const forwardMeta = document.createElement("span");
+      forwardMeta.className = "cell-subtitle";
+      forwardMeta.textContent = host.webSocketEnabled ? "WebSocket etkin" : "";
+      forwardCell.append(forward, forwardMeta);
+
+      const sslCell = document.createElement("td");
+      if (host.certificateAvailable) {
+        const ssl = document.createElement("span");
+        ssl.className = "status status--success";
+        ssl.textContent = host.certificateName || `Sertifika #${host.certificateId}`;
+        sslCell.append(ssl);
+        if (host.forceSSL) {
+          const redirect = document.createElement("span");
+          redirect.className = "cell-subtitle";
+          redirect.textContent = "HTTP → HTTPS yönlendirme";
+          sslCell.append(redirect);
+        }
+      } else if (host.certificateId) {
+        const ssl = document.createElement("span");
+        ssl.className = "status status--warning";
+        ssl.textContent = `Sertifika #${host.certificateId}`;
+        const sslMeta = document.createElement("span");
+        sslMeta.className = "cell-subtitle";
+        sslMeta.textContent = "Hazır değil; host SSL'siz alınacak";
+        sslCell.append(ssl, sslMeta);
+      } else {
+        const none = document.createElement("span");
+        none.className = "muted";
+        none.textContent = "—";
+        sslCell.append(none);
+      }
+
+      const statusCell = document.createElement("td");
+      const status = document.createElement("span");
+      if (!host.importable) {
+        status.className = "status status--danger";
+        status.textContent = "Atlanacak";
+        statusCell.append(status);
+        if (host.reason) {
+          const reason = document.createElement("div");
+          reason.className = "import-warning";
+          reason.textContent = host.reason;
+          statusCell.append(reason);
+        }
+      } else if (host.warnings && host.warnings.length > 0) {
+        status.className = "status status--warning";
+        status.textContent = "Uyarıyla alınacak";
+        statusCell.append(status);
+        const warning = document.createElement("div");
+        warning.className = "import-warning";
+        warning.textContent = host.warnings.join("\n");
+        statusCell.append(warning);
+      } else {
+        status.className = "status status--success";
+        status.textContent = "Hazır";
+        statusCell.append(status);
+      }
+
+      row.append(selectCell, hostCell, forwardCell, sslCell, statusCell);
+      elements.importCandidatesBody.append(row);
+    }
+
+    elements.importStepSelect.hidden = true;
+    elements.importStepReview.hidden = false;
+    updateImportSelection();
+  }
+
+  async function previewNPMImport() {
+    setImportError("");
+    const file = elements.importFile.files[0];
+    if (!file) {
+      setImportError("Bir Nginx Proxy Manager veritabanı dosyası seçin.");
+      return;
+    }
+    state.importFile = file;
+    const formData = new FormData();
+    formData.append("file", file, file.name);
+
+    elements.previewImportButton.disabled = true;
+    elements.previewImportButton.textContent = "Veritabanı okunuyor...";
+    try {
+      const report = await api("/api/import-npm/preview", {
+        method: "POST",
+        body: formData,
+      });
+      state.importPreview = report;
+      renderImportPreview();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setImportError(error.message);
+    } finally {
+      elements.previewImportButton.disabled = false;
+      elements.previewImportButton.textContent = "Veritabanını Oku";
+    }
+  }
+
+  async function commitNPMImport() {
+    setImportError("");
+    const selected = Array.from(elements.importCandidatesBody.querySelectorAll(".import-checkbox:not(:disabled):checked"))
+      .map((checkbox) => Number(checkbox.dataset.hostId))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    if (selected.length === 0) {
+      setImportError("İçe aktarmak için en az bir host seçin.");
+      return;
+    }
+    const file = state.importFile || elements.importFile.files[0];
+    if (!file) {
+      setImportError("Dosya bulunamadı; lütfen veritabanını yeniden seçin.");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("file", file, file.name);
+    formData.append("hostIds", JSON.stringify(selected));
+
+    elements.commitImportButton.disabled = true;
+    elements.commitImportButton.textContent = "İçe aktarılıyor...";
+    try {
+      const result = await api("/api/import-npm/commit", {
+        method: "POST",
+        body: formData,
+      });
+      const report = result.report || {};
+      closeImportDialog();
+      await loadAll();
+      const summary = `İçe aktarma tamamlandı: ${report.hostsImported || 0} host, ${report.certificatesImported || 0} hazır sertifika, ${report.certificatesPending || 0} yenileme bekleyen sertifika.`;
+      showToast(result.warning ? `${summary} ${result.warning}` : summary, result.warning ? "error" : "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setImportError(error.message);
+      elements.commitImportButton.disabled = false;
+      elements.commitImportButton.textContent = `Seçilenleri İçe Aktar (${selected.length})`;
+    }
   }
 
   async function loadHosts() {
@@ -858,6 +1122,20 @@
   elements.cancelPasswordButton.addEventListener("click", closePasswordDialog);
   elements.navHosts.addEventListener("click", () => showSection("hosts"));
   elements.navCertificates.addEventListener("click", () => showSection("certificates"));
+  elements.importNpmButton.addEventListener("click", openImportDialog);
+  elements.previewImportButton.addEventListener("click", previewNPMImport);
+  elements.commitImportButton.addEventListener("click", commitNPMImport);
+  elements.cancelImportButton.addEventListener("click", closeImportDialog);
+  elements.closeImportDialogButton.addEventListener("click", closeImportDialog);
+  elements.backImportButton.addEventListener("click", backToImportSelect);
+  elements.importSelectAll.addEventListener("change", () => {
+    const enabled = elements.importSelectAll.checked;
+    for (const checkbox of elements.importCandidatesBody.querySelectorAll(".import-checkbox:not(:disabled)")) {
+      checkbox.checked = enabled;
+    }
+    updateImportSelection();
+  });
+  elements.importFile.addEventListener("change", () => setImportError(""));
   elements.addHostButton.addEventListener("click", () => openHostDialog());
   elements.addFirstHostButton.addEventListener("click", () => openHostDialog());
   elements.addHeaderButton.addEventListener("click", () => addCustomHeaderRow());
@@ -882,6 +1160,10 @@
 
   elements.certDialog.addEventListener("click", (event) => {
     if (event.target === elements.certDialog) closeCertDialog();
+  });
+
+  elements.importDialog.addEventListener("click", (event) => {
+    if (event.target === elements.importDialog) closeImportDialog();
   });
 
   async function initialize() {

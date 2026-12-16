@@ -28,24 +28,46 @@ const pendingCertificateMessage = "Imported from Nginx Proxy Manager without cer
 
 // Options configures an import from Nginx Proxy Manager.
 type Options struct {
-	SourcePath     string
-	DataDir        string
-	DefaultEmail   string
-	LetsEncryptDir string
-	DryRun         bool
+	SourcePath      string
+	DataDir         string
+	DefaultEmail    string
+	LetsEncryptDir  string
+	DryRun          bool
+	SelectedHostIDs []int64
+}
+
+// HostCandidate describes one active Nginx Proxy Manager proxy host and how
+// it would be imported. It is used by the web preview/selection flow.
+type HostCandidate struct {
+	ID                   int64    `json:"id"`
+	Name                 string   `json:"name"`
+	DomainNames          []string `json:"domainNames"`
+	ForwardScheme        string   `json:"forwardScheme"`
+	ForwardHost          string   `json:"forwardHost"`
+	ForwardPort          int      `json:"forwardPort"`
+	Enabled              bool     `json:"enabled"`
+	WebSocketEnabled     bool     `json:"webSocketEnabled"`
+	CertificateID        int64    `json:"certificateId,omitempty"`
+	CertificateName      string   `json:"certificateName,omitempty"`
+	CertificateAvailable bool     `json:"certificateAvailable"`
+	ForceSSL             bool     `json:"forceSSL"`
+	Importable           bool     `json:"importable"`
+	Reason               string   `json:"reason,omitempty"`
+	Warnings             []string `json:"warnings,omitempty"`
 }
 
 // Report summarizes the import result.
 type Report struct {
-	DryRun               bool
-	HostsScanned         int
-	HostsImported        int
-	HostsSkipped         int
-	CertificatesScanned  int
-	CertificatesImported int
-	CertificatesPending  int
-	CertificatesSkipped  int
-	Warnings             []string
+	DryRun               bool            `json:"dryRun,omitempty"`
+	HostsScanned         int             `json:"hostsScanned"`
+	HostsImported        int             `json:"hostsImported"`
+	HostsSkipped         int             `json:"hostsSkipped"`
+	CertificatesScanned  int             `json:"certificatesScanned"`
+	CertificatesImported int             `json:"certificatesImported"`
+	CertificatesPending  int             `json:"certificatesPending"`
+	CertificatesSkipped  int             `json:"certificatesSkipped"`
+	Warnings             []string        `json:"warnings"`
+	Hosts                []HostCandidate `json:"hosts"`
 }
 
 type certificateMeta struct {
@@ -225,9 +247,45 @@ func Run(ctx context.Context, target store.Store, options Options) (Report, erro
 		certificateStates[sourceCertificate.ID] = state
 	}
 
+	var selectedHosts map[int64]bool
+	if options.SelectedHostIDs != nil {
+		selectedHosts = make(map[int64]bool, len(options.SelectedHostIDs))
+		for _, id := range options.SelectedHostIDs {
+			selectedHosts[id] = true
+		}
+	}
+	certificateNames := make(map[int64]string, len(sourceCertificates))
+	for _, sourceCertificate := range sourceCertificates {
+		name := sourceCertificate.NiceName
+		if name == "" && len(sourceCertificate.DomainNames) > 0 {
+			name = sourceCertificate.DomainNames[0]
+		}
+		certificateNames[sourceCertificate.ID] = name
+	}
+
 	seenSourceDomains := make(map[string]int64)
 	for _, sourceHost := range sourceHosts {
+		if selectedHosts != nil && !selectedHosts[sourceHost.ID] {
+			continue
+		}
 		hostName := sourceHost.DisplayName()
+		candidate := HostCandidate{
+			ID:               sourceHost.ID,
+			Name:             hostName,
+			DomainNames:      append([]string(nil), sourceHost.DomainNames...),
+			ForwardScheme:    sourceHost.ForwardScheme,
+			ForwardHost:      sourceHost.ForwardHost,
+			ForwardPort:      sourceHost.ForwardPort,
+			Enabled:          sourceHost.Enabled,
+			WebSocketEnabled: sourceHost.AllowWebSocket,
+			CertificateID:    sourceHost.CertificateID,
+			CertificateName:  certificateNames[sourceHost.CertificateID],
+		}
+		appendCandidate := func() {
+			candidate.Warnings = append([]string(nil), candidate.Warnings...)
+			report.Hosts = append(report.Hosts, candidate)
+		}
+
 		skipReason := ""
 		for _, domain := range sourceHost.DomainNames {
 			lowerDomain := strings.ToLower(domain)
@@ -242,7 +300,9 @@ func Run(ctx context.Context, target store.Store, options Options) (Report, erro
 		}
 		if skipReason != "" {
 			report.HostsSkipped++
+			candidate.Reason = skipReason
 			report.Warnings = append(report.Warnings, fmt.Sprintf("proxy host #%d (%s): skipped: %s", sourceHost.ID, hostName, skipReason))
+			appendCandidate()
 			continue
 		}
 
@@ -281,34 +341,53 @@ func Run(ctx context.Context, target store.Store, options Options) (Report, erro
 		}
 		if certificateWarning != "" {
 			certificateWarning = fmt.Sprintf("proxy host #%d (%s): imported without SSL because it %s", sourceHost.ID, hostName, certificateWarning)
+			candidate.Warnings = append(candidate.Warnings, certificateWarning)
 		}
 
 		unsupported := sourceHost.UnsupportedFeatures()
 		if len(unsupported) > 0 {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("proxy host #%d (%s): unsupported Nginx Proxy Manager features were not imported: %s", sourceHost.ID, hostName, strings.Join(unsupported, ", ")))
+			unsupportedWarning := fmt.Sprintf("proxy host #%d (%s): unsupported Nginx Proxy Manager features were not imported: %s", sourceHost.ID, hostName, strings.Join(unsupported, ", "))
+			candidate.Warnings = append(candidate.Warnings, unsupportedWarning)
 		}
 
 		if err := proxyhost.Validate(&host); err != nil {
 			if host.AdvancedConfig == "" {
 				report.HostsSkipped++
+				candidate.Reason = err.Error()
 				report.Warnings = append(report.Warnings, fmt.Sprintf("proxy host #%d (%s): skipped: %v", sourceHost.ID, hostName, err))
+				appendCandidate()
 				continue
 			}
 			originalAdvancedConfig := host.AdvancedConfig
 			host.AdvancedConfig = ""
 			if retryErr := proxyhost.Validate(&host); retryErr != nil {
 				report.HostsSkipped++
+				candidate.Reason = retryErr.Error()
 				report.Warnings = append(report.Warnings, fmt.Sprintf("proxy host #%d (%s): skipped: %v", sourceHost.ID, hostName, retryErr))
+				appendCandidate()
 				continue
 			}
-			report.Warnings = append(report.Warnings, fmt.Sprintf("proxy host #%d (%s): advanced_config was skipped because it is not allowed: %v (original length %d)", sourceHost.ID, hostName, err, len(originalAdvancedConfig)))
+			advancedWarning := fmt.Sprintf("proxy host #%d (%s): advanced_config was skipped because it is not allowed: %v (original length %d)", sourceHost.ID, hostName, err, len(originalAdvancedConfig))
+			candidate.Warnings = append(candidate.Warnings, advancedWarning)
 		}
-		if certificateWarning != "" {
-			report.Warnings = append(report.Warnings, certificateWarning)
+		for _, warning := range candidate.Warnings {
+			report.Warnings = append(report.Warnings, warning)
 		}
 
+		candidate.Name = host.Name
+		candidate.DomainNames = append([]string(nil), host.DomainNames...)
+		candidate.ForwardScheme = host.ForwardScheme
+		candidate.ForwardHost = host.ForwardHost
+		candidate.ForwardPort = host.ForwardPort
+		candidate.Enabled = host.Enabled
+		candidate.WebSocketEnabled = host.WebSocketEnabled
+		candidate.ForceSSL = host.ForceSSL
+		candidate.CertificateAvailable = host.CertificateID != nil
+
 		if options.DryRun {
+			candidate.Importable = true
 			report.HostsImported++
+			report.Hosts = append(report.Hosts, candidate)
 			for _, domain := range host.DomainNames {
 				seenSourceDomains[strings.ToLower(domain)] = sourceHost.ID
 			}
@@ -317,10 +396,14 @@ func Run(ctx context.Context, target store.Store, options Options) (Report, erro
 		created, err := target.CreateProxyHost(ctx, host)
 		if err != nil {
 			report.HostsSkipped++
+			candidate.Reason = fmt.Sprintf("create failed: %v", err)
 			report.Warnings = append(report.Warnings, fmt.Sprintf("proxy host #%d (%s): create failed: %v", sourceHost.ID, hostName, err))
+			appendCandidate()
 			continue
 		}
+		candidate.Importable = true
 		report.HostsImported++
+		report.Hosts = append(report.Hosts, candidate)
 		for _, domain := range created.DomainNames {
 			existingDomains[strings.ToLower(domain)] = created.ID
 		}

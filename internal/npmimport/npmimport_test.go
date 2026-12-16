@@ -239,6 +239,31 @@ func TestImportNPMHostsCertificatesAndWarnings(t *testing.T) {
 	if report.CertificatesScanned != 2 || report.CertificatesImported != 1 || report.CertificatesPending != 1 || report.CertificatesSkipped != 0 {
 		t.Fatalf("unexpected certificate report: %+v", report)
 	}
+	if len(dryReport.Hosts) != 6 || len(report.Hosts) != 6 {
+		t.Fatalf("expected one preview candidate per active host, dry=%d actual=%d", len(dryReport.Hosts), len(report.Hosts))
+	}
+	candidates := make(map[int64]HostCandidate)
+	for _, candidate := range dryReport.Hosts {
+		candidates[candidate.ID] = candidate
+	}
+	if !candidates[1].Importable || candidates[1].CertificateAvailable || len(candidates[1].Warnings) == 0 {
+		t.Fatalf("expected importable host with pending certificate warning: %+v", candidates[1])
+	}
+	if !candidates[2].Importable || !candidates[2].CertificateAvailable || len(candidates[2].Warnings) == 0 {
+		t.Fatalf("expected importable host with custom certificate and unsupported-feature warning: %+v", candidates[2])
+	}
+	if !candidates[4].Importable || candidates[4].CertificateAvailable || len(candidates[4].Warnings) == 0 {
+		t.Fatalf("expected unsafe advanced config host to be importable after skipping config: %+v", candidates[4])
+	}
+	if candidates[5].Importable || candidates[5].Reason == "" {
+		t.Fatalf("expected duplicate host to be non-importable: %+v", candidates[5])
+	}
+	if candidates[6].Importable || candidates[6].Reason == "" {
+		t.Fatalf("expected invalid forward host to be non-importable: %+v", candidates[6])
+	}
+	if !candidates[7].Importable || !candidates[7].CertificateAvailable || len(candidates[7].Warnings) == 0 {
+		t.Fatalf("expected wildcard-covered host with unsupported locations warning: %+v", candidates[7])
+	}
 	if len(report.Warnings) == 0 {
 		t.Fatal("expected import warnings")
 	}

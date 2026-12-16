@@ -121,11 +121,13 @@ The pure-Go `modernc.org/sqlite` driver is used, allowing static binaries to be 
 - `PUT /api/proxy-hosts/{id}`
 - `DELETE /api/proxy-hosts/{id}`
 
-### CLI migration
+### Migration
 
-- `npm-go import-npm --source <database.sqlite> --data-dir <dir> [--dry-run] [--letsencrypt-dir <dir>]`
+- CLI: `npm-go import-npm --source <database.sqlite> --data-dir <dir> [--dry-run] [--letsencrypt-dir <dir>]`
+- API preview: `POST /api/import-npm/preview` (multipart `file`, dry-run read)
+- API commit: `POST /api/import-npm/commit` (multipart `file` + JSON `hostIds` array)
 
-The source Nginx Proxy Manager database is opened read-only. Deleted records are ignored, existing target domains/certificates are skipped, unsupported advanced directives or NPM features produce warnings, and DNS provider credentials are never imported.
+The source Nginx Proxy Manager database is opened read-only from a temporary upload with a 64 MiB file limit. Deleted records are ignored, existing target domains/certificates are skipped, unsupported advanced directives or NPM features produce warnings, and DNS provider credentials are never imported. The web flow previews all active hosts as candidates and imports only the selected host IDs under the certificate and mutation locks, then reloads Nginx.
 
 ### Certificates
 

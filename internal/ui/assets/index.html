@@ -86,7 +86,10 @@
               <h2>Proxy Host'ları</h2>
               <p class="muted">Trafiği proxy üzerinden yönlendirecek domain ve upstream tanımları.</p>
             </div>
-            <button id="addHostButton" class="button button--primary" type="button">+ Yeni Proxy Host</button>
+            <div class="section-actions">
+              <button id="importNpmButton" class="button button--secondary" type="button">NPM'den İçe Aktar</button>
+              <button id="addHostButton" class="button button--primary" type="button">+ Yeni Proxy Host</button>
+            </div>
           </div>
 
           <div id="hostsLoading" class="panel panel--center">
@@ -252,6 +255,64 @@
           <button id="saveHostButton" class="button button--primary" type="submit">Kaydet</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="importDialog" class="dialog dialog--wide">
+      <div class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow">Nginx Proxy Manager geçişi</p>
+            <h2>Veritabanından İçe Aktar</h2>
+          </div>
+          <button id="closeImportDialogButton" class="icon-button" type="button" aria-label="Kapat">×</button>
+        </div>
+
+        <p id="importFormError" class="form-error" role="alert" hidden></p>
+
+        <div id="importStepSelect" class="stack-form">
+          <div class="notice">
+            Nginx Proxy Manager <code>database.sqlite</code> dosyasını seçin. Dosya salt okunur işlenir; DNS sağlayıcı bilgileri ve kullanıcı parolaları aktarılmaz.
+          </div>
+          <label>
+            <span>SQLite veritabanı dosyası</span>
+            <input id="importFile" type="file" accept=".sqlite,.sqlite3,.db,application/vnd.sqlite3,application/x-sqlite3" required>
+            <small>Genellikle NPM Docker volume'undaki <code>/data/database.sqlite</code> dosyasıdır.</small>
+          </label>
+          <div class="dialog__actions">
+            <button id="cancelImportButton" class="button button--ghost" type="button">Vazgeç</button>
+            <button id="previewImportButton" class="button button--primary" type="button">Veritabanını Oku</button>
+          </div>
+        </div>
+
+        <div id="importStepReview" hidden>
+          <div id="importSummary" class="import-summary"></div>
+          <div class="import-toolbar">
+            <label class="checkbox-inline">
+              <input id="importSelectAll" type="checkbox" checked>
+              <span>Tüm içe aktarılabilir host'ları seç</span>
+            </label>
+            <span id="importSelectionCount" class="muted"></span>
+          </div>
+          <div id="importCandidatesWrap" class="panel table-wrap import-candidates">
+            <table>
+              <thead>
+                <tr>
+                  <th>Seç</th>
+                  <th>Host / Domain</th>
+                  <th>Forward hedefi</th>
+                  <th>SSL</th>
+                  <th>Durum</th>
+                </tr>
+              </thead>
+              <tbody id="importCandidatesBody"></tbody>
+            </table>
+          </div>
+          <div class="dialog__actions import-actions">
+            <button id="backImportButton" class="button button--ghost" type="button">Farklı dosya seç</button>
+            <button id="commitImportButton" class="button button--primary" type="button">Seçilenleri İçe Aktar</button>
+          </div>
+        </div>
+      </div>
     </dialog>
 
     <dialog id="certDialog" class="dialog">

@@ -48,7 +48,7 @@
 ## Phase 4 — Operations
 
 - Audit log
-- Nginx Proxy Manager SQLite import for proxy hosts and certificates (initial version completed)
+- Nginx Proxy Manager SQLite import for proxy hosts and certificates with CLI, web upload preview, and selective host import (completed)
 - Configuration backup and restore
 - Nginx log viewer
 - System resource metrics

@@ -23,6 +23,7 @@ import (
 	"github.com/brooqs/npm-go/internal/certificate"
 	"github.com/brooqs/npm-go/internal/model"
 	"github.com/brooqs/npm-go/internal/nginx"
+	"github.com/brooqs/npm-go/internal/npmimport"
 	"github.com/brooqs/npm-go/internal/password"
 	"github.com/brooqs/npm-go/internal/proxyhost"
 	"github.com/brooqs/npm-go/internal/store"
@@ -117,6 +118,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.handleGetCertificate)))
 	mux.HandleFunc("DELETE /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteCertificate))))
 	mux.HandleFunc("POST /api/certificates/{id}/renew", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleRenewCertificate))))
+	mux.HandleFunc("POST /api/import-npm/preview", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handlePreviewNPMImport))))
+	mux.HandleFunc("POST /api/import-npm/commit", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCommitNPMImport))))
 
 	mux.HandleFunc("GET /api/nginx/status", s.requireAuth(s.requirePasswordChanged(s.handleNginxStatus)))
 	mux.HandleFunc("POST /api/nginx/reload", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleNginxReload))))
@@ -844,6 +847,209 @@ func (s *Server) writeHostCertificateError(w http.ResponseWriter, err error) {
 		return
 	}
 	s.internalError(w, "validate proxy host certificate", err)
+}
+
+const maxImportUploadSize = 64 << 20
+
+type importUpload struct {
+	path    string
+	hostIDs []int64
+	cleanup func()
+}
+
+type importUploadError struct {
+	status  int
+	code    string
+	message string
+	err     error
+}
+
+func (e *importUploadError) Error() string {
+	if e.err != nil {
+		return e.message + ": " + e.err.Error()
+	}
+	return e.message
+}
+
+func receiveImportUpload(w http.ResponseWriter, r *http.Request, requireHosts bool) (importUpload, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxImportUploadSize+(2<<20))
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Dosya yükleme isteği multipart/form-data olmalıdır.", err: err}
+	}
+	file, err := os.CreateTemp("", "npm-go-import-*.sqlite")
+	if err != nil {
+		return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "Geçici dosya oluşturulamadı.", err: err}
+	}
+	filePath := file.Name()
+	success := false
+	defer func() {
+		if !success {
+			_ = file.Close()
+			_ = os.Remove(filePath)
+		}
+	}()
+
+	haveFile := false
+	var hostIDs []int64
+	for {
+		part, nextErr := reader.NextPart()
+		if errors.Is(nextErr, io.EOF) {
+			break
+		}
+		if nextErr != nil {
+			return importUpload{}, importReadError(nextErr)
+		}
+		switch part.FormName() {
+		case "file":
+			if haveFile {
+				_ = part.Close()
+				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Yalnızca bir veritabanı dosyası yüklenebilir."}
+			}
+			written, copyErr := io.Copy(file, io.LimitReader(part, maxImportUploadSize+1))
+			_ = part.Close()
+			if copyErr != nil {
+				return importUpload{}, importReadError(copyErr)
+			}
+			if written == 0 {
+				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Yüklenen veritabanı dosyası boş."}
+			}
+			if written > maxImportUploadSize {
+				return importUpload{}, &importUploadError{status: http.StatusRequestEntityTooLarge, code: "request_too_large", message: "Veritabanı dosyası izin verilen boyutu aşıyor."}
+			}
+			if err := file.Sync(); err != nil {
+				return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "Geçici dosya kaydedilemedi.", err: err}
+			}
+			if err := file.Close(); err != nil {
+				return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "Geçici dosya kapatılamadı.", err: err}
+			}
+			haveFile = true
+		case "hostIds":
+			data, readErr := io.ReadAll(io.LimitReader(part, (1<<20)+1))
+			_ = part.Close()
+			if readErr != nil {
+				return importUpload{}, importReadError(readErr)
+			}
+			if len(data) > 1<<20 {
+				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Seçilen host listesi izin verilen boyutu aşıyor."}
+			}
+			var parsed []int64
+			if err := json.Unmarshal(data, &parsed); err != nil {
+				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Seçilen host listesi geçersiz.", err: err}
+			}
+			seen := make(map[int64]bool, len(parsed))
+			for _, id := range parsed {
+				if id <= 0 {
+					return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Seçilen host numarası geçersiz."}
+				}
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+				hostIDs = append(hostIDs, id)
+			}
+		default:
+			_ = part.Close()
+		}
+	}
+	if !haveFile {
+		return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Yüklenecek Nginx Proxy Manager veritabanı dosyası bulunamadı."}
+	}
+	if requireHosts && len(hostIDs) == 0 {
+		return importUpload{}, &importUploadError{status: http.StatusUnprocessableEntity, code: "validation_error", message: "İçe aktarılacak en az bir proxy host seçmelisiniz."}
+	}
+	success = true
+	return importUpload{
+		path:    filePath,
+		hostIDs: hostIDs,
+		cleanup: func() { _ = os.Remove(filePath) },
+	}, nil
+}
+
+func importReadError(err error) error {
+	var maxBytesError *http.MaxBytesError
+	if errors.As(err, &maxBytesError) {
+		return &importUploadError{status: http.StatusRequestEntityTooLarge, code: "request_too_large", message: "Yükleme isteği izin verilen boyutu aşıyor."}
+	}
+	return &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Yükleme isteği okunamadı.", err: err}
+}
+
+func writeImportUploadError(w http.ResponseWriter, err error) {
+	var uploadErr *importUploadError
+	if errors.As(err, &uploadErr) {
+		writeAPIError(w, uploadErr.status, uploadErr.code, uploadErr.message)
+		return
+	}
+	writeAPIError(w, http.StatusBadRequest, "invalid_import_request", err.Error())
+}
+
+func certificateAccountEmail(r *http.Request) string {
+	if user, ok := userFromContext(r.Context()); ok {
+		if email, err := certificate.ValidateEmail(user.Email); err == nil {
+			return email
+		}
+	}
+	return "admin@example.com"
+}
+
+func (s *Server) handlePreviewNPMImport(w http.ResponseWriter, r *http.Request) {
+	upload, err := receiveImportUpload(w, r, false)
+	if err != nil {
+		writeImportUploadError(w, err)
+		return
+	}
+	defer upload.cleanup()
+
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	report, err := npmimport.Run(ctx, s.store, npmimport.Options{
+		SourcePath:   upload.path,
+		DataDir:      s.dataDir,
+		DefaultEmail: certificateAccountEmail(r),
+		DryRun:       true,
+	})
+	if err != nil {
+		writeAPIError(w, http.StatusUnprocessableEntity, "import_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (s *Server) handleCommitNPMImport(w http.ResponseWriter, r *http.Request) {
+	if s.dataDir == "" {
+		writeAPIError(w, http.StatusInternalServerError, "import_storage_failed", "Sertifika veri dizini yapılandırılmamış.")
+		return
+	}
+	upload, err := receiveImportUpload(w, r, true)
+	if err != nil {
+		writeImportUploadError(w, err)
+		return
+	}
+	defer upload.cleanup()
+
+	s.certificateMu.Lock()
+	defer s.certificateMu.Unlock()
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
+	defer cancel()
+	report, err := npmimport.Run(ctx, s.store, npmimport.Options{
+		SourcePath:      upload.path,
+		DataDir:         s.dataDir,
+		DefaultEmail:    certificateAccountEmail(r),
+		DryRun:          false,
+		SelectedHostIDs: upload.hostIDs,
+	})
+	if err != nil {
+		writeAPIError(w, http.StatusUnprocessableEntity, "import_error", err.Error())
+		return
+	}
+	warning := ""
+	if s.nginx != nil && s.nginx.Enabled() {
+		warning = s.applyNginx(r.Context())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"report": report, "warning": warning})
 }
 
 func (s *Server) handleNginxStatus(w http.ResponseWriter, r *http.Request) {

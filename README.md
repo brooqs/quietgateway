@@ -121,6 +121,19 @@ sudo journalctl -u npm-go -f
 
 ## Migrating from Nginx Proxy Manager
 
+### Web UI import with host selection
+
+Administrators can import directly from the panel:
+
+1. Open **Proxy Host'ları → NPM'den İçe Aktar**.
+2. Upload the Nginx Proxy Manager `database.sqlite` file and click **Veritabanını Oku**.
+3. The preview lists every active NPM proxy host with its domains, forward target, SSL state, and any compatibility warnings. Hosts that conflict with existing npm-go domains or have invalid fields are disabled with a reason.
+4. Uncheck any hosts you do not want to import, then click **Seçilenleri İçe Aktar**.
+
+Previewing only reads the uploaded database and does not modify npm-go. The file is re-uploaded during the final step (maximum 64 MiB), and only selected hosts are persisted. Imported certificates and the updated Nginx configuration are applied automatically. NPM Let's Encrypt certificate files still require the CLI `--letsencrypt-dir` option described below; the web flow imports custom PEM certificates from the database and creates renewal placeholders for the others.
+
+### CLI import
+
 The `import-npm` command reads an Nginx Proxy Manager SQLite database in read-only mode and imports active proxy hosts and certificates into an existing or new npm-go data directory. Stop the npm-go service before importing and back up the target data directory first.
 
 ```bash
