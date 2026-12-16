@@ -7,7 +7,9 @@ project_name: npm-go
 force_token: gitea
 
 gitea_urls:
-  api: https://code.yaman.tr/api/v1
+  # Gitea Actions sets GITEA_API_URL to the runner-reachable instance URL so
+  # artifact uploads do not depend on reverse-proxy body-size limits.
+  api: "{{ if .Env.GITEA_API_URL }}{{ .Env.GITEA_API_URL }}{{ else }}https://code.yaman.tr/api/v1{{ end }}"
   download: https://code.yaman.tr
 
 before:

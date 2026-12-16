@@ -34,4 +34,5 @@ jobs:
           args: release --clean
         env:
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          GITEA_API_URL: ${{ gitea.server_url }}/api/v1
           GORELEASER_FORCE_TOKEN: gitea
