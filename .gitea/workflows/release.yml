@@ -6,19 +6,17 @@ on:
       - "v*"
 
 jobs:
-  deb:
+  # Validation job: zero write permissions. If the Remedify policy gate
+  # fails, this job fails and the release job never runs.
+  gate:
     runs-on: ubuntu-latest
-    # Release publishing needs contents:write; scoping it to the job keeps
-    # the top-level workflow permissions empty.
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          # The release is published through the API token passed to
-          # goreleaser; no git credential needs to persist on disk.
           persist-credentials: false
 
       - name: Set up Go
@@ -105,6 +103,28 @@ jobs:
             echo "Remedify SAST policy gate failed (exit code $code); blocking the release."
             exit 1
           fi
+
+  # Publishing job: needs contents:write and only runs when the gate job
+  # passed.
+  deb:
+    needs: gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          # The release is published through the API token passed to
+          # goreleaser; no git credential needs to persist on disk.
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
 
       - name: Build Debian packages and publish release
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7

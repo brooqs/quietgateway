@@ -170,7 +170,11 @@ func Run(ctx context.Context, target store.Store, options Options) (Report, erro
 		return report, err
 	}
 
-	certificateStates := make(map[int64]certificateState, len(sourceCertificates))
+	// No capacity hint on purpose: the row count comes from the uploaded
+	// (size-capped) source database, and a growth-hinted map here was
+	// flagged as an attacker-influenced allocation; Go's incremental
+	// growth is cheap enough for import-sized workloads.
+	var certificateStates map[int64]certificateState
 	for _, sourceCertificate := range sourceCertificates {
 		var letsEncryptBundle *certificate.Bundle
 		var letsEncryptDomains []string
