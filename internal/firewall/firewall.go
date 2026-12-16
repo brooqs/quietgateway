@@ -78,12 +78,25 @@ type Input struct {
 }
 
 // Validate checks the renderer input.
+//
+// The WireGuard listen port and interface are required only in vpn mode;
+// bootstrap/local/public protect the host before WireGuard exists, and
+// the WireGuard allow rule is simply omitted when the port is unset.
 func Validate(in Input) error {
 	if !ValidMode(string(in.Mode)) {
 		return fmt.Errorf("unknown firewall mode %q", in.Mode)
 	}
-	if err := wireguard.ValidateListenPort(in.WGListenPort); err != nil {
-		return fmt.Errorf("wireguard listen port: %w", err)
+	if in.Mode == ModeVPN {
+		if err := wireguard.ValidateListenPort(in.WGListenPort); err != nil {
+			return fmt.Errorf("wireguard listen port: %w", err)
+		}
+		if in.InterfaceName == "" {
+			return fmt.Errorf("wireguard interface name is required in vpn mode")
+		}
+	} else if in.WGListenPort != 0 {
+		if err := wireguard.ValidateListenPort(in.WGListenPort); err != nil {
+			return fmt.Errorf("wireguard listen port: %w", err)
+		}
 	}
 	if in.SSHPort < 1 || in.SSHPort > 65535 {
 		return fmt.Errorf("ssh port must be between 1 and 65535")
@@ -108,9 +121,6 @@ func Validate(in Input) error {
 		if in.SSHAllowTTL <= 0 {
 			return fmt.Errorf("ssh allow ttl must be positive")
 		}
-	}
-	if in.InterfaceName == "" {
-		return fmt.Errorf("wireguard interface name is required")
 	}
 	return nil
 }
@@ -210,7 +220,11 @@ func RenderRuleset(in Input) (string, error) {
 	b.WriteString("        ct state established,related accept\n")
 	// IPv6 neighbor discovery and control messages must never be dropped.
 	b.WriteString("        ip6 nexthdr icmpv6 icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept\n")
-	fmt.Fprintf(&b, "        udp dport %d accept\n", in.WGListenPort)
+	// The WireGuard allow rule appears only when the VPN server is
+	// configured; bootstrap protects the host before that point.
+	if in.WGListenPort > 0 {
+		fmt.Fprintf(&b, "        udp dport %d accept\n", in.WGListenPort)
+	}
 
 	switch in.Mode {
 	case ModeVPN:

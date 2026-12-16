@@ -100,9 +100,6 @@ func (m *Manager) input(ctx context.Context, state model.FirewallState, knock Kn
 	if err != nil {
 		return Input{}, fmt.Errorf("read wireguard config: %w", err)
 	}
-	if wg.ListenPort == 0 {
-		return Input{}, fmt.Errorf("wireguard listen port is not configured yet; set up the WireGuard server first")
-	}
 	sshPort := state.SSHPort
 	if sshPort == 0 {
 		sshPort = DefaultSSHPort

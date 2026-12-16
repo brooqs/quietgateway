@@ -42,6 +42,27 @@ func TestRenderRulesetLocal(t *testing.T) {
 	}
 }
 
+func TestRenderRulesetBootstrapWithoutWireGuard(t *testing.T) {
+	in := baseInput()
+	in.WGListenPort = 0
+	in.InterfaceName = ""
+	rendered, err := RenderRuleset(in)
+	if err != nil {
+		t.Fatalf("bootstrap without wireguard must render: %v", err)
+	}
+	if strings.Contains(rendered, "udp dport") {
+		t.Fatal("no wireguard rule expected before wireguard is configured")
+	}
+	for _, expected := range []string{"tcp dport 22 accept", "tcp dport 80 accept", "tcp dport 443 accept", "policy drop;"} {
+		if !strings.Contains(rendered, expected) {
+			t.Fatalf("bootstrap ruleset missing %q", expected)
+		}
+	}
+	if err := Validate(in); err != nil {
+		t.Fatalf("bootstrap without wireguard must validate: %v", err)
+	}
+}
+
 func TestRenderRulesetVPNUsesKnockAndDropsHTTP(t *testing.T) {
 	in := baseInput()
 	in.Mode = ModeVPN
