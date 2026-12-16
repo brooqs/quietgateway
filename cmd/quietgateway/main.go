@@ -95,6 +95,12 @@ func run() error {
 			fmt.Printf("Initial administrator password: %s\n", initialPassword)
 			fmt.Println("Change this password before exposing the service.")
 		}
+	} else if _, lookupErr := database.UserByEmail(ctx, cfg.AdminEmail); lookupErr != nil {
+		// Bootstrap skipped because the configured e-mail does not match an
+		// existing administrator, yet other administrators own this
+		// instance. Nothing was created or modified; surface the mismatch
+		// instead of silently creating a second account.
+		logger.Warn("bootstrap skipped: configured admin e-mail does not exist but administrators are present; no account was created or modified", "email", cfg.AdminEmail)
 	}
 
 	nginxManager := nginx.New(cfg.NginxBinary, cfg.NginxConfig, cfg.NginxInclude, cfg.ManageNginx, nginx.Options{
