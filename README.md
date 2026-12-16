@@ -27,6 +27,7 @@ Documentation:
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
+- [VPN-first private gateway design](docs/DESIGN-VPN-FIRST.md)
 
 ## Requirements
 
