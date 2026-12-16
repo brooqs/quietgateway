@@ -463,7 +463,18 @@ func tableExists(ctx context.Context, database *sql.DB, name string) (bool, erro
 	return count > 0, nil
 }
 
+// sourceTables is the allowlist for readSourceRows: table names are
+// interpolated into SQL by design (identifiers cannot be bound as
+// parameters), so only these literals may ever reach the query.
+var sourceTables = map[string]bool{
+	"certificate": true,
+	"proxy_host":  true,
+}
+
 func readSourceRows(ctx context.Context, database *sql.DB, table string) ([]map[string]any, error) {
+	if !sourceTables[table] {
+		return nil, fmt.Errorf("internal error: table %q is not an allowlisted source table", table)
+	}
 	rows, err := database.QueryContext(ctx, `SELECT * FROM `+table+` ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("read source %s table: %w", table, err)

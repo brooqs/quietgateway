@@ -2,8 +2,6 @@
 package accesslist
 
 import (
-	"crypto/sha1"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -15,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/brooqs/quietgateway/internal/model"
+	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -98,7 +97,7 @@ func Validate(list *model.AccessList) error {
 			return &ValidationError{Field: "users", Message: fmt.Sprintf("username %q is duplicated", user.Username)}
 		}
 		seenUsers[user.Username] = true
-		if !strings.HasPrefix(user.PasswordHash, "{SHA}") || len(user.PasswordHash) <= len("{SHA}") {
+		if !isValidStoredPasswordHash(user.PasswordHash) {
 			return &ValidationError{Field: "users", Message: fmt.Sprintf("user %q has an invalid password hash", user.Username)}
 		}
 		if strings.ContainsAny(user.PasswordHash, "\r\n:") {
@@ -110,7 +109,14 @@ func Validate(list *model.AccessList) error {
 	return nil
 }
 
-// HashPassword validates a basic-auth password and returns an htpasswd SHA hash.
+// HashPassword validates a basic-auth password and returns a bcrypt hash
+// in htpasswd crypt format.
+//
+// bcrypt (recognized by libcrypt on glibc and musl) replaces the legacy
+// unsalted SHA-1 {SHA} scheme for newly stored passwords. Existing {SHA}
+// hashes keep working until the user's password is changed; the file
+// therefore may legitimately mix both formats. Basic-auth credentials
+// must nevertheless only ride HTTPS-only proxy hosts.
 func HashPassword(value string) (string, error) {
 	characters := utf8.RuneCountInString(value)
 	if characters < MinPasswordLength {
@@ -122,8 +128,28 @@ func HashPassword(value string) (string, error) {
 	if strings.ContainsAny(value, "\r\n\x00") {
 		return "", &ValidationError{Field: "users", Message: "password contains invalid characters"}
 	}
-	digest := sha1.Sum([]byte(value))
-	return "{SHA}" + base64.StdEncoding.EncodeToString(digest[:]), nil
+	hash, err := bcrypt.GenerateFromPassword([]byte(value), bcrypt.DefaultCost)
+	if err != nil {
+		return "", fmt.Errorf("hash basic-auth password: %w", err)
+	}
+	return string(hash), nil
+}
+
+// isValidStoredPasswordHash accepts bcrypt hashes and the legacy htpasswd
+// {SHA} form so previously stored users keep authenticating.
+func isValidStoredPasswordHash(hash string) bool {
+	if hash == "" {
+		return false
+	}
+	if strings.ContainsAny(hash, "\r\n:") {
+		return false
+	}
+	if strings.HasPrefix(hash, "{SHA}") && len(hash) > len("{SHA}") {
+		return true
+	}
+	return strings.HasPrefix(hash, "$2a$") ||
+		strings.HasPrefix(hash, "$2b$") ||
+		strings.HasPrefix(hash, "$2y$")
 }
 
 // AuthFilePath returns the deterministic htpasswd path for an access list.

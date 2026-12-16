@@ -326,7 +326,7 @@ VPS setup) continues in the [design document](docs/DESIGN-VPN-FIRST.md).
 Access Lists protect proxy hosts with reusable IP rules, HTTP Basic Authentication users, or both. Manage them from the **Access Lists** section and assign one to a proxy host from the host dialog.
 
 - **IP rules** support IPv4/IPv6 addresses, CIDR ranges, and `all`, with `allow` or `deny` order. Nginx evaluates rules in order and quietgateway appends an implicit `deny all;` at the end when IP rules exist.
-- **Users** are HTTP Basic Authentication credentials. Passwords must be 8–128 characters and are stored as `{SHA}` htpasswd hashes in the generated auth file under `<data-dir>/access-lists/<id>/htpasswd` with restrictive permissions.
+- **Users** are HTTP Basic Authentication credentials. Passwords must be 8–128 characters and are stored as bcrypt hashes (htpasswd crypt format, `$2y$`) in the generated auth file under `<data-dir>/access-lists/<id>/htpasswd` with restrictive permissions. Legacy `{SHA}` hashes keep authenticating until the user's password is changed; nginx verifies bcrypt via libcrypt on Linux (glibc/musl).
 - **Satisfy Any** allows a request when either the IP rule or Basic Authentication succeeds. When disabled, every configured check must pass.
 - **Pass Auth** forwards the accepted `Authorization` header to the upstream service. It is off by default; quietgateway strips the header before proxying when Basic Authentication is enabled so credentials are not leaked to backends.
 - The auth file and Nginx configuration are updated atomically, and access list changes reload Nginx. An access list still assigned to a proxy host cannot be deleted.

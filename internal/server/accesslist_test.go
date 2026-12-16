@@ -41,7 +41,7 @@ func TestAccessListAPIAndProxyHostAssignment(t *testing.T) {
 	if created.ID == 0 || created.Name != "Office" || !created.SatisfyAny || len(created.Clients) != 2 || len(created.Users) != 1 || created.Users[0].Username != "ops" {
 		t.Fatalf("unexpected created access list: %+v", created)
 	}
-	if strings.Contains(string(body), "strong-basic-auth-password") || strings.Contains(string(body), "{SHA}") || strings.Contains(string(body), "passwordHash") {
+	if strings.Contains(string(body), "strong-basic-auth-password") || strings.Contains(string(body), "passwordHash") {
 		t.Fatalf("access list response leaked password information: %s", body)
 	}
 	authPath := filepath.Join(dataDir, "access-lists", strconv.FormatInt(created.ID, 10), "htpasswd")
@@ -49,7 +49,7 @@ func TestAccessListAPIAndProxyHostAssignment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read access list auth file: %v", err)
 	}
-	if !strings.HasPrefix(string(authContent), "ops:{SHA}") {
+	if !strings.HasPrefix(string(authContent), "ops:$2") {
 		t.Fatalf("unexpected auth file content: %q", authContent)
 	}
 	originalHash := strings.TrimSpace(strings.TrimPrefix(string(authContent), "ops:"))

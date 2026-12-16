@@ -70,8 +70,8 @@ func TestHashPasswordAndAuthFileLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
 	}
-	if !strings.HasPrefix(hash, "{SHA}") || len(hash) <= len("{SHA}") {
-		t.Fatalf("unexpected password hash: %q", hash)
+	if !strings.HasPrefix(hash, "$2") {
+		t.Fatalf("expected bcrypt hash, got %q", hash)
 	}
 	dataDir := t.TempDir()
 	path, err := WriteAuthFile(dataDir, 5, []model.AccessListUser{{Username: "ops", PasswordHash: hash}})
