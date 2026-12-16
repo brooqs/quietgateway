@@ -22,6 +22,9 @@
     fallbackMessages: {},
     settings: null,
     system: null,
+    wireGuardConfig: null,
+    wireGuardPeers: [],
+    wireGuardSupported: false,
   };
 
   const elements = {
@@ -41,11 +44,37 @@
     navCertificates: document.querySelector("#navCertificates"),
     navAccessLists: document.querySelector("#navAccessLists"),
     navSettings: document.querySelector("#navSettings"),
+    navWireGuard: document.querySelector("#navWireGuard"),
     pageTitle: document.querySelector("#pageTitle"),
     hostsSection: document.querySelector("#hostsSection"),
     certificatesSection: document.querySelector("#certificatesSection"),
     accessListsSection: document.querySelector("#accessListsSection"),
     settingsSection: document.querySelector("#settingsSection"),
+    wireguardSection: document.querySelector("#wireguardSection"),
+    wgUnavailable: document.querySelector("#wgUnavailable"),
+    wgContent: document.querySelector("#wgContent"),
+    wgServerForm: document.querySelector("#wgServerForm"),
+    wgEnabled: document.querySelector("#wgEnabled"),
+    wgInterfaceName: document.querySelector("#wgInterfaceName"),
+    wgListenPort: document.querySelector("#wgListenPort"),
+    wgSubnet: document.querySelector("#wgSubnet"),
+    wgMTU: document.querySelector("#wgMTU"),
+    wgDNS: document.querySelector("#wgDNS"),
+    wgEndpoint: document.querySelector("#wgEndpoint"),
+    wgAllowedNetworks: document.querySelector("#wgAllowedNetworks"),
+    wgFormError: document.querySelector("#wgFormError"),
+    wgSaveButton: document.querySelector("#wgSaveButton"),
+    wgServerAddress: document.querySelector("#wgServerAddress"),
+    wgServerPublicKey: document.querySelector("#wgServerPublicKey"),
+    wgAddPeerButton: document.querySelector("#wgAddPeerButton"),
+    wgPeersEmpty: document.querySelector("#wgPeersEmpty"),
+    wgPeersBody: document.querySelector("#wgPeersBody"),
+    wgPeerConfigDialog: document.querySelector("#wgPeerConfigDialog"),
+    wgPeerConfigTitle: document.querySelector("#wgPeerConfigTitle"),
+    wgPeerConfigQr: document.querySelector("#wgPeerConfigQr"),
+    wgPeerConfigText: document.querySelector("#wgPeerConfigText"),
+    wgPeerConfigDownload: document.querySelector("#wgPeerConfigDownload"),
+    wgPeerConfigClose: document.querySelector("#wgPeerConfigClose"),
     settingsForm: document.querySelector("#settingsForm"),
     settingsAcmeEmail: document.querySelector("#settingsAcmeEmail"),
     settingsAcmeResolvers: document.querySelector("#settingsAcmeResolvers"),
@@ -419,6 +448,9 @@
     state.settings = null;
     state.system = null;
     state.acmeConfigured = false;
+    state.wireGuardConfig = null;
+    state.wireGuardPeers = [];
+    state.wireGuardSupported = false;
     state.activeSection = "hosts";
     state.passwordChangeRequired = false;
     elements.dashboardView.hidden = true;
@@ -439,25 +471,30 @@
   }
 
   function showSection(section) {
-    const available = ["hosts", "certificates", "accessLists", "settings"];
+    const available = ["hosts", "certificates", "accessLists", "wireguard", "settings"];
     state.activeSection = available.includes(section) ? section : "hosts";
     const showingHosts = state.activeSection === "hosts";
     const showingCertificates = state.activeSection === "certificates";
     const showingAccessLists = state.activeSection === "accessLists";
+    const showingWireGuard = state.activeSection === "wireguard";
     const showingSettings = state.activeSection === "settings";
     elements.hostsSection.hidden = !showingHosts;
     elements.certificatesSection.hidden = !showingCertificates;
     elements.accessListsSection.hidden = !showingAccessLists;
+    elements.wireguardSection.hidden = !showingWireGuard;
     elements.settingsSection.hidden = !showingSettings;
     elements.navHosts.classList.toggle("nav__item--active", showingHosts);
     elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
     elements.navAccessLists.classList.toggle("nav__item--active", showingAccessLists);
+    elements.navWireGuard.classList.toggle("nav__item--active", showingWireGuard);
     elements.navSettings.classList.toggle("nav__item--active", showingSettings);
     elements.pageTitle.textContent = showingCertificates
       ? t("topbar.pageCertificates")
       : (showingAccessLists
         ? t("topbar.pageAccessLists")
-        : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts")));
+        : (showingWireGuard
+          ? t("topbar.pageWireGuard")
+          : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts"))));
   }
 
   function showDashboard() {
@@ -468,7 +505,7 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus()]);
+    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard()]);
   }
 
   function setLoginError(message) {
@@ -1801,6 +1838,255 @@
     }
   }
 
+  async function loadWireGuard() {
+    try {
+      const payload = await api("/api/wireguard/config");
+      state.wireGuardConfig = payload.config || null;
+      state.wireGuardSupported = Boolean(payload.platformSupported);
+      elements.wgUnavailable.hidden = state.wireGuardSupported;
+      elements.wgContent.hidden = !state.wireGuardSupported;
+      if (!state.wireGuardSupported) return;
+      fillWireGuardForm();
+      const peersPayload = await api("/api/wireguard/peers");
+      state.wireGuardPeers = Array.isArray(peersPayload.peers) ? peersPayload.peers : [];
+      renderWireGuardPeers();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      if (error.status === 503) {
+        elements.wgUnavailable.hidden = false;
+        elements.wgContent.hidden = true;
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  function fillWireGuardForm() {
+    const cfg = state.wireGuardConfig || {};
+    elements.wgEnabled.checked = Boolean(cfg.enabled);
+    elements.wgInterfaceName.value = cfg.interfaceName || "";
+    elements.wgListenPort.value = cfg.listenPort || "";
+    elements.wgSubnet.value = cfg.subnetCidr || "";
+    elements.wgMTU.value = cfg.mtu || "";
+    elements.wgDNS.value = cfg.dns || "";
+    elements.wgEndpoint.value = cfg.endpointHost || "";
+    elements.wgAllowedNetworks.value = Array.isArray(cfg.allowedNetworks) ? cfg.allowedNetworks.join("\n") : "";
+    elements.wgServerAddress.textContent = cfg.serverAddress || "—";
+    elements.wgServerPublicKey.textContent = cfg.publicKey || "—";
+    setWireGuardFormError("");
+  }
+
+  function setWireGuardFormError(message) {
+    elements.wgFormError.textContent = message || "";
+    elements.wgFormError.hidden = !message;
+  }
+
+  async function saveWireGuardConfig(event) {
+    event.preventDefault();
+    setWireGuardFormError("");
+    const networks = elements.wgAllowedNetworks.value
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const body = {
+      enabled: elements.wgEnabled.checked,
+      interfaceName: elements.wgInterfaceName.value.trim(),
+      listenPort: Number.parseInt(elements.wgListenPort.value, 10) || 0,
+      subnetCidr: elements.wgSubnet.value.trim(),
+      mtu: Number.parseInt(elements.wgMTU.value, 10) || 0,
+      dns: elements.wgDNS.value.trim(),
+      endpointHost: elements.wgEndpoint.value.trim(),
+      allowedNetworks: networks,
+    };
+    elements.wgSaveButton.disabled = true;
+    try {
+      const payload = await api("/api/wireguard/config", { method: "PUT", body: JSON.stringify(body) });
+      state.wireGuardConfig = payload.config || null;
+      fillWireGuardForm();
+      showToast(t("wg.savedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setWireGuardFormError(error.message);
+    } finally {
+      elements.wgSaveButton.disabled = false;
+    }
+  }
+
+  function renderWireGuardPeers() {
+    const peers = state.wireGuardPeers || [];
+    elements.wgPeersBody.replaceChildren();
+    elements.wgPeersEmpty.hidden = peers.length > 0;
+    for (const peer of peers) {
+      const row = document.createElement("tr");
+
+      const nameCell = document.createElement("td");
+      nameCell.textContent = peer.name;
+      if (peer.note) {
+        const note = document.createElement("div");
+        note.className = "muted";
+        note.textContent = peer.note;
+        nameCell.appendChild(note);
+      }
+      row.appendChild(nameCell);
+
+      const addressCell = document.createElement("td");
+      addressCell.textContent = peer.address;
+      row.appendChild(addressCell);
+
+      const statusCell = document.createElement("td");
+      const statusBadge = document.createElement("span");
+      statusBadge.className = peer.enabled ? "status status--ok" : "status";
+      statusBadge.textContent = peer.enabled ? t("wg.statusEnabled") : t("wg.statusDisabled");
+      statusCell.appendChild(statusBadge);
+      row.appendChild(statusCell);
+
+      const handshakeCell = document.createElement("td");
+      handshakeCell.textContent = peer.lastHandshake ? formatWireGuardTime(peer.lastHandshake) : "—";
+      row.appendChild(handshakeCell);
+
+      const transferCell = document.createElement("td");
+      transferCell.textContent = `${formatWireGuardBytes(peer.rxBytes || 0)} ↓ / ${formatWireGuardBytes(peer.txBytes || 0)} ↑`;
+      row.appendChild(transferCell);
+
+      const actionsCell = document.createElement("td");
+      actionsCell.className = "table-actions";
+      const rotateButton = document.createElement("button");
+      rotateButton.type = "button";
+      rotateButton.className = "button button--secondary button--small";
+      rotateButton.textContent = t("wg.rotate");
+      rotateButton.addEventListener("click", () => rotateWireGuardPeer(peer));
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "button button--ghost button--small";
+      deleteButton.textContent = t("wg.delete");
+      deleteButton.addEventListener("click", () => deleteWireGuardPeer(peer));
+      actionsCell.appendChild(rotateButton);
+      actionsCell.appendChild(deleteButton);
+      row.appendChild(actionsCell);
+
+      elements.wgPeersBody.appendChild(row);
+    }
+  }
+
+  async function createWireGuardPeer() {
+    const name = window.prompt(t("wg.peerNamePrompt"), "");
+    if (name === null) return;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      showToast(t("wg.peerNameRequired"), "error");
+      return;
+    }
+    elements.wgAddPeerButton.disabled = true;
+    try {
+      const payload = await api("/api/wireguard/peers", { method: "POST", body: JSON.stringify({ name: trimmed }) });
+      state.wireGuardPeers.push(payload.peer || { name: trimmed });
+      renderWireGuardPeers();
+      showWireGuardPeerConfig(payload.peer || { name: trimmed }, payload.clientConfig || "", payload.clientConfigQr || "");
+      showToast(t("wg.peerCreatedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    } finally {
+      elements.wgAddPeerButton.disabled = false;
+    }
+  }
+
+  async function rotateWireGuardPeer(peer) {
+    if (!window.confirm(t("wg.rotateConfirm", { name: peer.name }))) return;
+    try {
+      const payload = await api(`/api/wireguard/peers/${peer.id}/rotate`, { method: "POST", body: "" });
+      const index = state.wireGuardPeers.findIndex((item) => item.id === peer.id);
+      if (index >= 0 && payload.peer) state.wireGuardPeers[index] = payload.peer;
+      renderWireGuardPeers();
+      showWireGuardPeerConfig(payload.peer || peer, payload.clientConfig || "", payload.clientConfigQr || "");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  async function deleteWireGuardPeer(peer) {
+    if (!window.confirm(t("wg.deleteConfirm", { name: peer.name }))) return;
+    try {
+      await api(`/api/wireguard/peers/${peer.id}`, { method: "DELETE", body: "" });
+      state.wireGuardPeers = state.wireGuardPeers.filter((item) => item.id !== peer.id);
+      renderWireGuardPeers();
+      showToast(t("wg.peerDeletedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  let activeWireGuardConfig = { text: "", name: "" };
+
+  function showWireGuardPeerConfig(peer, clientConfig, qrDataUrl) {
+    activeWireGuardConfig = { text: clientConfig, name: peer?.name || "peer" };
+    elements.wgPeerConfigTitle.textContent = peer?.name || t("wg.peerConfigTitle");
+    elements.wgPeerConfigText.value = clientConfig;
+    if (qrDataUrl) {
+      elements.wgPeerConfigQr.src = qrDataUrl;
+      elements.wgPeerConfigQr.hidden = false;
+    } else {
+      elements.wgPeerConfigQr.hidden = true;
+      elements.wgPeerConfigQr.removeAttribute("src");
+    }
+    elements.wgPeerConfigDialog.showModal();
+  }
+
+  function downloadWireGuardConfig() {
+    if (!activeWireGuardConfig.text) return;
+    const blob = new Blob([activeWireGuardConfig.text], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `quietgateway-${activeWireGuardConfig.name.replace(/[^a-zA-Z0-9_-]+/g, "-")}.conf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function closeWireGuardPeerConfig() {
+    if (elements.wgPeerConfigDialog.open) elements.wgPeerConfigDialog.close();
+    activeWireGuardConfig = { text: "", name: "" };
+    elements.wgPeerConfigText.value = "";
+    elements.wgPeerConfigQr.hidden = true;
+    elements.wgPeerConfigQr.removeAttribute("src");
+  }
+
+  function formatWireGuardBytes(value) {
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let amount = Number(value) || 0;
+    let unitIndex = 0;
+    while (amount >= 1024 && unitIndex < units.length - 1) {
+      amount /= 1024;
+      unitIndex += 1;
+    }
+    return `${amount.toFixed(amount >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+  }
+
+  function formatWireGuardTime(value) {
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return value;
+    return parsed.toLocaleString(state.locale === "tr" ? "tr-TR" : "en-US");
+  }
+
   elements.loginLanguageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.languageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.loginForm.addEventListener("submit", handleLogin);
@@ -1811,6 +2097,7 @@
   elements.navHosts.addEventListener("click", () => showSection("hosts"));
   elements.navCertificates.addEventListener("click", () => showSection("certificates"));
   elements.navAccessLists.addEventListener("click", () => showSection("accessLists"));
+  elements.navWireGuard.addEventListener("click", () => showSection("wireguard"));
   elements.navSettings.addEventListener("click", () => showSection("settings"));
   elements.settingsForm.addEventListener("submit", saveSettings);
   elements.settingsClearCloudflareToken.addEventListener("change", syncSettingsClearToken);
@@ -1848,6 +2135,10 @@
   elements.closeCertDialogButton.addEventListener("click", closeCertDialog);
   elements.cancelCertButton.addEventListener("click", closeCertDialog);
   elements.reloadNginxButton.addEventListener("click", reloadNginx);
+  elements.wgServerForm.addEventListener("submit", saveWireGuardConfig);
+  elements.wgAddPeerButton.addEventListener("click", createWireGuardPeer);
+  elements.wgPeerConfigDownload.addEventListener("click", downloadWireGuardConfig);
+  elements.wgPeerConfigClose.addEventListener("click", closeWireGuardPeerConfig);
 
   elements.passwordDialog.addEventListener("cancel", (event) => {
     if (state.passwordChangeRequired) event.preventDefault();

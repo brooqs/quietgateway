@@ -58,6 +58,9 @@
           <button id="navAccessLists" class="nav__item" type="button" data-section="accessLists">
             <span aria-hidden="true">☷</span><span data-i18n="nav.accessLists">Access List'ler</span>
           </button>
+          <button id="navWireGuard" class="nav__item" type="button" data-section="wireguard">
+            <span aria-hidden="true">⛓</span><span data-i18n="nav.wireguard">WireGuard</span>
+          </button>
           <button id="navSettings" class="nav__item" type="button" data-section="settings">
             <span aria-hidden="true">⚙</span><span data-i18n="nav.settings">Ayarlar</span>
           </button>
@@ -283,6 +286,113 @@
                   <dd id="settingsUpstreamTLS">—</dd>
                 </div>
               </dl>
+            </div>
+          </div>
+        </section>
+
+        <section id="wireguardSection" class="content" aria-labelledby="pageTitle" hidden>
+          <div class="section-heading">
+            <div>
+              <h2 data-i18n="wg.heading">WireGuard</h2>
+              <p class="muted" data-i18n="wg.description">VPN-first erişim: dışarıya yalnızca WireGuard UDP portu açık kalır.</p>
+            </div>
+          </div>
+
+          <div id="wgUnavailable" class="panel empty-state" hidden>
+            <span class="empty-state__icon" aria-hidden="true">⛓</span>
+            <h3 data-i18n="wg.unsupportedTitle">Bu platformda desteklenmiyor</h3>
+            <p data-i18n="wg.unsupportedText">WireGuard yönetimi şu an yalnızca Linux üzerinde çalışır.</p>
+          </div>
+
+          <div id="wgContent" class="settings-grid" hidden>
+            <div class="panel settings-card">
+              <h3 data-i18n="wg.serverTitle">Sunucu</h3>
+              <p class="muted" data-i18n="wg.serverDescription">Tünel ağı, dinleme portu ve endpoint ayarları.</p>
+              <form id="wgServerForm" class="stack-form">
+                <label class="switch">
+                  <input id="wgEnabled" name="wgEnabled" type="checkbox">
+                  <span data-i18n="wg.enabled">WireGuard arayüzünü etkinleştir</span>
+                </label>
+
+                <label>
+                  <span data-i18n="wg.interfaceName">Arayüz adı</span>
+                  <input id="wgInterfaceName" name="interfaceName" type="text" maxlength="15" placeholder="quietgateway0">
+                </label>
+
+                <label>
+                  <span data-i18n="wg.listenPort">Dinleme portu (UDP)</span>
+                  <input id="wgListenPort" name="listenPort" type="number" min="1" max="65535" placeholder="21820">
+                  <small data-i18n="wg.listenPortHelp">Ephemeral port aralığıyla çakışmaması için önerilen bant: 20000–29999.</small>
+                </label>
+
+                <label>
+                  <span data-i18n="wg.subnet">Tünel ağı (CIDR)</span>
+                  <input id="wgSubnet" name="subnetCidr" type="text" placeholder="10.253.0.0/24">
+                </label>
+
+                <label>
+                  <span data-i18n="wg.mtu">MTU</span>
+                  <input id="wgMTU" name="mtu" type="number" min="1280" max="1500" placeholder="1420">
+                </label>
+
+                <label>
+                  <span data-i18n="wg.dns">DNS (opsiyonel)</span>
+                  <input id="wgDNS" name="dns" type="text" placeholder="10.253.0.1">
+                </label>
+
+                <label>
+                  <span data-i18n="wg.endpoint">Endpoint host</span>
+                  <input id="wgEndpoint" name="endpointHost" type="text" placeholder="vpn.example.com">
+                  <small data-i18n="wg.endpointHelp">Peer config'lerinde Endpoint olarak kullanılır; boş bırakılırsa peer eklenemez.</small>
+                </label>
+
+                <label>
+                  <span data-i18n="wg.allowedNetworks">Peer erişim ağları</span>
+                  <textarea id="wgAllowedNetworks" name="allowedNetworks" rows="3" placeholder="192.168.1.0/24&#10;10.0.0.0/8"></textarea>
+                  <small data-i18n="wg.allowedNetworksHelp">Her satıra bir CIDR. Peer'ların AllowedIPs'ine eklenir; boşsa yalnızca tünel ağına erişirler.</small>
+                </label>
+
+                <p id="wgFormError" class="form-error" role="alert" hidden></p>
+                <div class="dialog__actions dialog__actions--start">
+                  <button id="wgSaveButton" class="button button--primary" type="submit" data-i18n="wg.save">Kaydet</button>
+                </div>
+              </form>
+              <dl class="settings-list">
+                <div>
+                  <dt data-i18n="wg.serverAddress">Sunucu adresi</dt>
+                  <dd id="wgServerAddress">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="wg.serverPublicKey">Sunucu public key</dt>
+                  <dd id="wgServerPublicKey">—</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="panel settings-card">
+              <div class="section-heading">
+                <div>
+                  <h3 data-i18n="wg.peersTitle">Peer'lar</h3>
+                  <p class="muted" data-i18n="wg.peersDescription">Her peer için özel anahtar yalnızca bir kez gösterilir.</p>
+                </div>
+                <button id="wgAddPeerButton" class="button button--primary" type="button" data-i18n="wg.addPeer">+ Yeni Peer</button>
+              </div>
+              <div id="wgPeersEmpty" class="muted" hidden data-i18n="wg.noPeers">Henüz peer yok.</div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-i18n="wg.colName">Ad</th>
+                      <th data-i18n="wg.colAddress">Tünel IP</th>
+                      <th data-i18n="wg.colStatus">Durum</th>
+                      <th data-i18n="wg.colHandshake">Son handshake</th>
+                      <th data-i18n="wg.colTransfer">Trafik</th>
+                      <th data-i18n="wg.colActions">İşlemler</th>
+                    </tr>
+                  </thead>
+                  <tbody id="wgPeersBody"></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </section>
@@ -581,6 +691,28 @@
           <button id="savePasswordButton" class="button button--primary" type="submit" data-i18n="password.save">Parolayı değiştir</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="wgPeerConfigDialog" class="dialog dialog--wide">
+      <div class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow" data-i18n="wg.peerConfigEyebrow">Tek kullanımlık yapılandırma</p>
+            <h2 id="wgPeerConfigTitle" data-i18n="wg.peerConfigTitle">Peer yapılandırması</h2>
+          </div>
+        </div>
+        <div class="notice notice--warning" data-i18n="wg.peerConfigWarning">
+          Bu özel anahtar yalnızca bir kez gösterilir ve sunucuda saklanmaz. Şimdi indirin veya QR'ı okutun.
+        </div>
+        <div class="wg-config-grid">
+          <img id="wgPeerConfigQr" alt="QR" width="220" height="220" hidden>
+          <textarea id="wgPeerConfigText" readonly rows="14" spellcheck="false"></textarea>
+        </div>
+        <div class="dialog__actions dialog__actions--start">
+          <button id="wgPeerConfigDownload" class="button button--secondary" type="button" data-i18n="wg.download">.conf indir</button>
+          <button id="wgPeerConfigClose" class="button button--primary" type="button" data-i18n="wg.savedConfirm">Kaydettim, kapat</button>
+        </div>
+      </div>
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

@@ -1,13 +1,30 @@
 package server
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/store"
 	"github.com/brooqs/quietgateway/internal/wireguard"
+	"github.com/skip2/go-qrcode"
 )
+
+// clientConfigQR renders a scannable QR code (PNG data URL) for a one-time
+// client configuration. An empty result means QR generation failed; the
+// text config remains fully usable.
+func clientConfigQR(configText string) string {
+	if strings.TrimSpace(configText) == "" {
+		return ""
+	}
+	png, err := qrcode.Encode(configText, qrcode.Medium, 512)
+	if err != nil {
+		return ""
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+}
 
 type wireGuardConfigRequest struct {
 	Enabled         *bool    `json:"enabled"`
@@ -111,10 +128,14 @@ func (s *Server) handleWireGuardCreatePeer(w http.ResponseWriter, r *http.Reques
 		s.writeWireGuardError(w, "create wireguard peer", err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	response := map[string]any{
 		"peer":         peer,
 		"clientConfig": clientConfig,
-	})
+	}
+	if qr := clientConfigQR(clientConfig); qr != "" {
+		response["clientConfigQr"] = qr
+	}
+	writeJSON(w, http.StatusCreated, response)
 }
 
 func (s *Server) handleWireGuardUpdatePeer(w http.ResponseWriter, r *http.Request) {
@@ -170,10 +191,14 @@ func (s *Server) handleWireGuardRotatePeer(w http.ResponseWriter, r *http.Reques
 		s.writeWireGuardError(w, "rotate wireguard peer", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	response := map[string]any{
 		"peer":         peer,
 		"clientConfig": clientConfig,
-	})
+	}
+	if qr := clientConfigQR(clientConfig); qr != "" {
+		response["clientConfigQr"] = qr
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handleWireGuardStatus(w http.ResponseWriter, r *http.Request) {

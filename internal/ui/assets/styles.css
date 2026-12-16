@@ -380,6 +380,34 @@ tbody tr:hover { background: #fafbff; }
   .settings-grid { grid-template-columns: 1fr; }
 }
 
+/* WireGuard peer one-time configuration dialog */
+.wg-config-grid {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 18px;
+  align-items: start;
+  margin: 14px 0;
+}
+
+.wg-config-grid img {
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 8px;
+}
+
+.wg-config-grid textarea {
+  width: 100%;
+  font-family: var(--mono-font, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+@media (max-width: 640px) {
+  .wg-config-grid { grid-template-columns: 1fr; }
+  .wg-config-grid img { justify-self: center; }
+}
+
 @media (max-width: 520px) {
   .login-card { padding: 26px 21px; }
   .form-grid { grid-template-columns: 1fr; }
