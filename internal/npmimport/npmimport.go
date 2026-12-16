@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/brooqs/quietgateway/internal/certificate"
@@ -174,7 +175,7 @@ func Run(ctx context.Context, target store.Store, options Options) (Report, erro
 	// (size-capped) source database, and a growth-hinted map here was
 	// flagged as an attacker-influenced allocation; Go's incremental
 	// growth is cheap enough for import-sized workloads.
-	var certificateStates map[int64]certificateState
+	certificateStates := make(map[int64]certificateState)
 	for _, sourceCertificate := range sourceCertificates {
 		var letsEncryptBundle *certificate.Bundle
 		var letsEncryptDomains []string
@@ -475,11 +476,17 @@ var sourceTables = map[string]bool{
 	"proxy_host":  true,
 }
 
+// maxSourceRows bounds how many rows any single source table may
+// contribute; uploads are size-capped already, and this guards the
+// in-memory row materialization against tiny rows in large databases.
+const maxSourceRows = 100000
+
 func readSourceRows(ctx context.Context, database *sql.DB, table string) ([]map[string]any, error) {
 	if !sourceTables[table] {
 		return nil, fmt.Errorf("internal error: table %q is not an allowlisted source table", table)
 	}
-	rows, err := database.QueryContext(ctx, `SELECT * FROM `+table+` ORDER BY id`)
+	// LIMIT uses a constant literal; the table name is allowlisted above.
+	rows, err := database.QueryContext(ctx, `SELECT * FROM `+table+` ORDER BY id LIMIT `+strconv.Itoa(maxSourceRows+1))
 	if err != nil {
 		return nil, fmt.Errorf("read source %s table: %w", table, err)
 	}
@@ -510,6 +517,9 @@ func readSourceRows(ctx context.Context, database *sql.DB, table string) ([]map[
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate source %s rows: %w", table, err)
+	}
+	if len(result) > maxSourceRows {
+		return nil, fmt.Errorf("source table %s exceeds %d rows; import is rejected", table, maxSourceRows)
 	}
 	return result, nil
 }
