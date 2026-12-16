@@ -1,5 +1,8 @@
 # QuietGateway
 
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![SAST: Remedify](https://img.shields.io/badge/SAST-Remedify-2ea44f)](https://remedify.io)
+
 A Go + JavaScript + HTML reverse proxy management panel inspired by Nginx Proxy Manager, built with an embedded UI and delivered as a single binary. The roadmap extends the product into a VPN-first private gateway: WireGuard peer management, a firewall with bootstrap/secure modes, and a one-command VPS setup (see the [design document](docs/DESIGN-VPN-FIRST.md)).
 
 > QuietGateway is an independent implementation. It is not endorsed or supported by Nginx, Inc. or the Nginx Proxy Manager project.
@@ -371,6 +374,12 @@ The current test suite covers:
 - Nginx rendering, IPv6 targets, HTTPS upstream verification and CA-bundle requirements, TLS proxy hosts, exact include checks, isolated staging preflight, and failed-validation/reload rollback
 - ACME certificate validation, wildcard coverage matching, certificate storage, Cloudflare issuance lifecycle, host assignment, renewal failure handling, and certificate API flows
 - Authenticated API flows, mandatory password changes, session rotation, atomic rate limiting, trusted-proxy parsing, cross-origin rejection, and embedded UI delivery
+
+## Security
+
+- The source code is statically analyzed with [Remedify](https://remedify.io), an on-premise SAST platform (taint analysis, CWE coverage, AI-assisted remediation). Scans run in the project's own infrastructure; the code never leaves it.
+- Dependency-level vulnerabilities are checked with `govulncheck` in the release pipeline.
+- Report suspected security vulnerabilities privately to <davuthan@yaman.tr> instead of opening a public issue. You will receive a response before the next release train.
 
 ## License
 

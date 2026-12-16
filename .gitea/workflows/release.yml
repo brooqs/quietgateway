@@ -26,6 +26,11 @@ jobs:
       - name: Run tests
         run: go test ./...
 
+      - name: Run govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          $(go env GOPATH)/bin/govulncheck ./...
+
       - name: Build Debian packages and publish release
         uses: goreleaser/goreleaser-action@v7
         with:
