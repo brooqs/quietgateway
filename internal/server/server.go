@@ -713,7 +713,7 @@ func (s *Server) handleCreateCertificate(w http.ResponseWriter, r *http.Request)
 	}
 	issued, err := s.issueCertificateLocked(r.Context(), created)
 	if err != nil {
-		writeCertificateIssueError(w, err)
+		s.writeCertificateIssueError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"certificate": issued})
@@ -773,7 +773,7 @@ func (s *Server) handleRenewCertificate(w http.ResponseWriter, r *http.Request) 
 	}
 	renewed, err := s.issueCertificateLocked(r.Context(), existing)
 	if err != nil {
-		writeCertificateIssueError(w, err)
+		s.writeCertificateIssueError(w, err)
 		return
 	}
 	warning := ""
@@ -871,12 +871,17 @@ func (s *Server) RenewCertificates(ctx context.Context) error {
 	return errors.Join(renewErrors...)
 }
 
-func writeCertificateIssueError(w http.ResponseWriter, err error) {
+func (s *Server) writeCertificateIssueError(w http.ResponseWriter, err error) {
 	if errors.Is(err, certificate.ErrProviderNotConfigured) {
 		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış.")
 		return
 	}
-	writeAPIError(w, http.StatusBadGateway, "certificate_issue_failed", certificateErrorMessage(err))
+	// The full provider error (paths, account addresses, URLs) stays in the
+	// server log; the HTTP response carries only a fixed message. The
+	// certificate record keeps the redacted detail via
+	// recordCertificateFailure so the panel still shows what went wrong.
+	s.logger.Warn("certificate issuance failed", "error", err)
+	writeAPIError(w, http.StatusBadGateway, "certificate_issue_failed", "Sertifika işlemi başarısız; ayrıntılar için sunucu günlüklerini ve sertifikanın son hata kaydını kontrol edin.")
 }
 
 // certificateErrorMessage turns an issuance failure into a client-facing
