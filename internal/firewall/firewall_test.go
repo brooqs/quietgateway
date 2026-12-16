@@ -97,11 +97,15 @@ func TestValidateInputRejectsBadValues(t *testing.T) {
 		"unknown mode":     func(i *Input) { i.Mode = "stealth" },
 		"bad wg port":      func(i *Input) { i.WGListenPort = 45000 },
 		"bad ssh port":     func(i *Input) { i.SSHPort = 0 },
-		"no interface":     func(i *Input) { i.InterfaceName = "" },
 		"ephemeral knock":  func(i *Input) { i.Mode = ModeVPN; i.Knock = KnockPorts{45000, 21002, 21003} },
 		"duplicate knock":  func(i *Input) { i.Mode = ModeVPN; i.Knock = KnockPorts{21001, 21001, 21003} },
 		"knock out band":   func(i *Input) { i.Mode = ModeVPN; i.Knock = KnockPorts{22, 21002, 21003} },
 		"zero stage timer": func(i *Input) { i.Mode = ModeVPN; i.Knock = KnockPorts{21001, 21002, 21003}; i.KnockStageTimeout = 0 },
+		"vpn needs interface": func(i *Input) {
+			i.Mode = ModeVPN
+			i.Knock = KnockPorts{21001, 21002, 21003}
+			i.InterfaceName = ""
+		},
 	}
 	base := baseInput()
 	for name, mutate := range cases {
