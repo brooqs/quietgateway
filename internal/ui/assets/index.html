@@ -61,6 +61,9 @@
           <button id="navWireGuard" class="nav__item" type="button" data-section="wireguard">
             <span aria-hidden="true">⛓</span><span data-i18n="nav.wireguard">WireGuard</span>
           </button>
+          <button id="navFirewall" class="nav__item" type="button" data-section="firewall">
+            <span aria-hidden="true">⛨</span><span data-i18n="nav.firewall">Firewall</span>
+          </button>
           <button id="navSettings" class="nav__item" type="button" data-section="settings">
             <span aria-hidden="true">⚙</span><span data-i18n="nav.settings">Ayarlar</span>
           </button>
@@ -392,6 +395,66 @@
                   </thead>
                   <tbody id="wgPeersBody"></tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="firewallSection" class="content" aria-labelledby="pageTitle" hidden>
+          <div class="section-heading">
+            <div>
+              <h2 data-i18n="fw.heading">Firewall</h2>
+              <p class="muted" data-i18n="fw.description">VPN-first koruma: dışarıya yalnızca WireGuard UDP portu; SSH port knocking ile açılır.</p>
+            </div>
+          </div>
+
+          <div id="fwUnavailable" class="panel empty-state" hidden>
+            <span class="empty-state__icon" aria-hidden="true">⛨</span>
+            <h3 data-i18n="fw.unsupportedTitle">Bu platformda desteklenmiyor</h3>
+            <p data-i18n="fw.unsupportedText">nftables yönetimi yalnızca Linux üzerinde çalışır.</p>
+          </div>
+
+          <div id="fwContent" class="settings-grid" hidden>
+            <div class="panel settings-card">
+              <h3 data-i18n="fw.modeTitle">Erişim modu</h3>
+              <p class="muted" data-i18n="fw.modeDescription">Modu değiştirmek için bir düğme seçin. VPN modu 5 dakika içinde panel onayı bekler.</p>
+              <div class="status" id="fwCurrentMode">—</div>
+              <div class="fw-mode-actions">
+                <button id="fwModeLocal" class="button button--secondary" type="button" data-i18n="fw.modeLocal">Local (bootstrap)</button>
+                <button id="fwModeVpn" class="button button--primary" type="button" data-i18n="fw.modeVpn">VPN (private gateway)</button>
+                <button id="fwModePublic" class="button button--secondary" type="button" data-i18n="fw.modePublic">Public (klasik proxy)</button>
+              </div>
+
+              <div id="fwPendingNotice" class="notice notice--warning" hidden>
+                <p data-i18n="fw.pendingTitle">VPN modu onay bekliyor</p>
+                <p class="muted">
+                  <span data-i18n="fw.pendingText">Onaylanmazsa kalan sürede firewall otomatik olarak local moda döner.</span>
+                  <strong id="fwPendingDeadline"></strong>
+                </p>
+                <button id="fwConfirmSecure" class="button button--primary" type="button" data-i18n="fw.confirm">Onaylıyorum, kilitle</button>
+              </div>
+
+              <p id="fwFormError" class="form-error" role="alert" hidden></p>
+            </div>
+
+            <div class="panel settings-card">
+              <h3 data-i18n="fw.knockTitle">Port knocking</h3>
+              <p class="muted" data-i18n="fw.knockDescription">SSH yalnızca doğru sırayla UDP paketleri gönderen kaynak adreslere açılır (1 saat).</p>
+              <dl class="settings-list">
+                <div>
+                  <dt data-i18n="fw.knockConfigured">Knock portu tanımlı</dt>
+                  <dd id="fwKnockConfigured">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="fw.knockPortsHint">Port sırası</dt>
+                  <dd>
+                    <span class="muted" data-i18n="fw.knockPortsHintText">Sunucuda root olarak:</span>
+                    <code>quietgateway firewall -action knock-ports</code>
+                  </dd>
+                </div>
+              </dl>
+              <div class="dialog__actions dialog__actions--start">
+                <button id="fwCloseSSH" class="button button--secondary" type="button" data-i18n="fw.closeSSH">SSH izinlerini kapat</button>
               </div>
             </div>
           </div>

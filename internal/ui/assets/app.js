@@ -25,6 +25,7 @@
     wireGuardConfig: null,
     wireGuardPeers: [],
     wireGuardSupported: false,
+    firewallStatus: null,
   };
 
   const elements = {
@@ -51,6 +52,19 @@
     accessListsSection: document.querySelector("#accessListsSection"),
     settingsSection: document.querySelector("#settingsSection"),
     wireguardSection: document.querySelector("#wireguardSection"),
+    firewallSection: document.querySelector("#firewallSection"),
+    fwUnavailable: document.querySelector("#fwUnavailable"),
+    fwContent: document.querySelector("#fwContent"),
+    fwCurrentMode: document.querySelector("#fwCurrentMode"),
+    fwModeLocal: document.querySelector("#fwModeLocal"),
+    fwModeVpn: document.querySelector("#fwModeVpn"),
+    fwModePublic: document.querySelector("#fwModePublic"),
+    fwPendingNotice: document.querySelector("#fwPendingNotice"),
+    fwPendingDeadline: document.querySelector("#fwPendingDeadline"),
+    fwConfirmSecure: document.querySelector("#fwConfirmSecure"),
+    fwFormError: document.querySelector("#fwFormError"),
+    fwKnockConfigured: document.querySelector("#fwKnockConfigured"),
+    fwCloseSSH: document.querySelector("#fwCloseSSH"),
     wgUnavailable: document.querySelector("#wgUnavailable"),
     wgContent: document.querySelector("#wgContent"),
     wgServerForm: document.querySelector("#wgServerForm"),
@@ -471,22 +485,25 @@
   }
 
   function showSection(section) {
-    const available = ["hosts", "certificates", "accessLists", "wireguard", "settings"];
+    const available = ["hosts", "certificates", "accessLists", "wireguard", "firewall", "settings"];
     state.activeSection = available.includes(section) ? section : "hosts";
     const showingHosts = state.activeSection === "hosts";
     const showingCertificates = state.activeSection === "certificates";
     const showingAccessLists = state.activeSection === "accessLists";
     const showingWireGuard = state.activeSection === "wireguard";
+    const showingFirewall = state.activeSection === "firewall";
     const showingSettings = state.activeSection === "settings";
     elements.hostsSection.hidden = !showingHosts;
     elements.certificatesSection.hidden = !showingCertificates;
     elements.accessListsSection.hidden = !showingAccessLists;
     elements.wireguardSection.hidden = !showingWireGuard;
+    elements.firewallSection.hidden = !showingFirewall;
     elements.settingsSection.hidden = !showingSettings;
     elements.navHosts.classList.toggle("nav__item--active", showingHosts);
     elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
     elements.navAccessLists.classList.toggle("nav__item--active", showingAccessLists);
     elements.navWireGuard.classList.toggle("nav__item--active", showingWireGuard);
+    elements.navFirewall.classList.toggle("nav__item--active", showingFirewall);
     elements.navSettings.classList.toggle("nav__item--active", showingSettings);
     elements.pageTitle.textContent = showingCertificates
       ? t("topbar.pageCertificates")
@@ -494,7 +511,9 @@
         ? t("topbar.pageAccessLists")
         : (showingWireGuard
           ? t("topbar.pageWireGuard")
-          : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts"))));
+          : (showingFirewall
+            ? t("topbar.pageFirewall")
+            : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts")))));
   }
 
   function showDashboard() {
@@ -505,7 +524,7 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard()]);
+    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall()]);
   }
 
   function setLoginError(message) {
@@ -2087,6 +2106,119 @@
     return parsed.toLocaleString(state.locale === "tr" ? "tr-TR" : "en-US");
   }
 
+  async function loadFirewall() {
+    try {
+      const payload = await api("/api/firewall/status");
+      state.firewallStatus = payload.status || null;
+      renderFirewall();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      if (error.status === 503) {
+        elements.fwUnavailable.hidden = false;
+        elements.fwContent.hidden = true;
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  function renderFirewall() {
+    const status = state.firewallStatus;
+    if (!status) return;
+    elements.fwUnavailable.hidden = Boolean(status.platformSupported);
+    elements.fwContent.hidden = !status.platformSupported;
+    if (!status.platformSupported) return;
+
+    const modeLabel = {
+      local: t("fw.modeLocal"),
+      vpn: t("fw.modeVpn"),
+      public: t("fw.modePublic"),
+    }[status.mode] || status.mode;
+    elements.fwCurrentMode.textContent = modeLabel;
+    elements.fwKnockConfigured.textContent = status.knockConfigured
+      ? t("fw.knockYes")
+      : t("fw.knockNo");
+
+    const pending = Boolean(status.securePending) && status.pendingDeadline;
+    elements.fwPendingNotice.hidden = !pending;
+    elements.fwConfirmSecure.disabled = !pending;
+    elements.fwModeVpn.disabled = status.mode === "vpn" && status.securePending;
+    if (pending) {
+      const deadline = new Date(status.pendingDeadline);
+      elements.fwPendingDeadline.textContent = deadline.toLocaleString(
+        state.locale === "tr" ? "tr-TR" : "en-US",
+      );
+    }
+    setFirewallFormError("");
+  }
+
+  function setFirewallFormError(message) {
+    elements.fwFormError.textContent = message || "";
+    elements.fwFormError.hidden = !message;
+  }
+
+  async function setFirewallMode(mode, confirmQuestion) {
+    if (confirmQuestion && !window.confirm(confirmQuestion)) return;
+    setFirewallFormError("");
+    const buttons = [elements.fwModeLocal, elements.fwModeVpn, elements.fwModePublic];
+    for (const button of buttons) button.disabled = true;
+    try {
+      const payload = await api("/api/firewall/mode", { method: "POST", body: JSON.stringify({ mode }) });
+      state.firewallStatus = payload.status || null;
+      renderFirewall();
+      const notice = payload.notice;
+      showToast(notice || t("fw.savedToast"), notice ? "info" : "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setFirewallFormError(error.message);
+    } finally {
+      for (const button of buttons) button.disabled = false;
+      await loadFirewall();
+    }
+  }
+
+  async function confirmSecureMode() {
+    setFirewallFormError("");
+    elements.fwConfirmSecure.disabled = true;
+    try {
+      const payload = await api("/api/firewall/secure/confirm", { method: "POST", body: "" });
+      state.firewallStatus = payload.status || null;
+      renderFirewall();
+      showToast(t("fw.confirmedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setFirewallFormError(error.message);
+    } finally {
+      elements.fwConfirmSecure.disabled = false;
+    }
+  }
+
+  async function closeFirewallSSH() {
+    if (!window.confirm(t("fw.closeSSHConfirm"))) return;
+    elements.fwCloseSSH.disabled = true;
+    try {
+      await api("/api/firewall/close-ssh", { method: "POST", body: "" });
+      showToast(t("fw.closeSSHToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    } finally {
+      elements.fwCloseSSH.disabled = false;
+    }
+  }
+
   elements.loginLanguageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.languageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.loginForm.addEventListener("submit", handleLogin);
@@ -2098,6 +2230,7 @@
   elements.navCertificates.addEventListener("click", () => showSection("certificates"));
   elements.navAccessLists.addEventListener("click", () => showSection("accessLists"));
   elements.navWireGuard.addEventListener("click", () => showSection("wireguard"));
+  elements.navFirewall.addEventListener("click", () => showSection("firewall"));
   elements.navSettings.addEventListener("click", () => showSection("settings"));
   elements.settingsForm.addEventListener("submit", saveSettings);
   elements.settingsClearCloudflareToken.addEventListener("change", syncSettingsClearToken);
@@ -2139,6 +2272,17 @@
   elements.wgAddPeerButton.addEventListener("click", createWireGuardPeer);
   elements.wgPeerConfigDownload.addEventListener("click", downloadWireGuardConfig);
   elements.wgPeerConfigClose.addEventListener("click", closeWireGuardPeerConfig);
+  elements.fwModeLocal.addEventListener("click", () => {
+    setFirewallMode("local", t("fw.modeLocalConfirm"));
+  });
+  elements.fwModeVpn.addEventListener("click", () => {
+    setFirewallMode("vpn", t("fw.modeVpnConfirm"));
+  });
+  elements.fwModePublic.addEventListener("click", () => {
+    setFirewallMode("public", t("fw.modePublicConfirm"));
+  });
+  elements.fwConfirmSecure.addEventListener("click", confirmSecureMode);
+  elements.fwCloseSSH.addEventListener("click", closeFirewallSSH);
 
   elements.passwordDialog.addEventListener("cancel", (event) => {
     if (state.passwordChangeRequired) event.preventDefault();
