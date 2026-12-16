@@ -41,16 +41,56 @@ jobs:
       # SAST policy gate: the release stops unless the Remedify server
       # verdict is "pass". Runs only on the internal runner, which can
       # reach the Remedify instance; the public GitHub mirror pipeline
-      # cannot, so it stays a pure build pipeline.
-      - name: Remedify SAST policy gate
+      # cannot, so it stays a pure build pipeline. --ai enables the
+      # server-side AI false-positive review.
+      - name: Remedify SAST scan
         env:
           REMEDIFY_API_URL: https://remedify.yaman.tr
           REMEDIFY_API_TOKEN: ${{ secrets.REMEDIFY_TOKEN }}
         run: |
+          set +e
           remedifyctl scan submit \
             --repo-url "${{ gitea.server_url }}/davuthan/quietgateway.git" \
             --branch main \
-            --policy-gate
+            --ai \
+            --export-findings /tmp/remedify-findings.json \
+            --export-format json \
+            --policy-gate 2>&1 | tee /tmp/remedify-scan-output.txt
+          echo "$?" > /tmp/remedify-exit-code
+          exit 0
+
+      # When the gate blocks a release, open a Gitea issue with the scan
+      # output so the finding is visible and trackable.
+      - name: Open Gitea issue when the gate blocks
+        if: always()
+        env:
+          JOB_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          ISSUES_API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}/issues
+        run: |
+          code=$(cat /tmp/remedify-exit-code 2>/dev/null || echo 0)
+          if [ "$code" = "0" ]; then
+            echo "Remedify SAST policy gate passed."
+            exit 0
+          fi
+          TITLE="SAST: release scan did not pass (exit $code)"
+          OUTPUT=$(head -c 3000 /tmp/remedify-scan-output.txt 2>/dev/null || echo "scan output unavailable")
+          BODY=$(printf 'The Remedify SAST policy gate blocked this release.\n\nExit code: %s\nFindings export: `/tmp/remedify-findings.json` (job workspace)\n\n```text\n%s\n```\n' "$code" "$OUTPUT")
+          PAYLOAD=$(jq -n --arg title "$TITLE" --arg body "$BODY" '{title: $title, body: $body}')
+          curl -sS -X POST \
+            -H "Authorization: token $JOB_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "$ISSUES_API" >/dev/null
+          echo "Gitea issue created for the blocked release."
+
+      - name: Enforce Remedify policy gate
+        if: always()
+        run: |
+          code=$(cat /tmp/remedify-exit-code 2>/dev/null || echo 0)
+          if [ "$code" != "0" ]; then
+            echo "Remedify SAST policy gate failed (exit code $code); blocking the release."
+            exit 1
+          fi
 
       - name: Build Debian packages and publish release
         uses: goreleaser/goreleaser-action@v7
