@@ -30,6 +30,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/settings"
 	"github.com/brooqs/quietgateway/internal/store"
 	"github.com/brooqs/quietgateway/internal/ui"
+	"github.com/brooqs/quietgateway/internal/wireguard"
 )
 
 const (
@@ -50,6 +51,7 @@ type Options struct {
 	Settings          settings.Loaded
 	SettingsDefaults  settings.Defaults
 	Version           string
+	WireGuard         *wireguard.Service
 }
 
 // Server exposes the embedded API and web UI.
@@ -71,6 +73,7 @@ type Server struct {
 	settings            settings.Loaded
 	settingsDefaults    settings.Defaults
 	version             string
+	wireGuard           *wireguard.Service
 }
 
 // New creates an HTTP server.
@@ -114,6 +117,7 @@ func New(options Options) *Server {
 		settings:            options.Settings,
 		settingsDefaults:    settingsDefaults,
 		version:             version,
+		wireGuard:           options.WireGuard,
 	}
 }
 
@@ -151,6 +155,15 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/nginx/status", s.requireAuth(s.requirePasswordChanged(s.handleNginxStatus)))
 	mux.HandleFunc("POST /api/nginx/reload", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleNginxReload))))
+
+	mux.HandleFunc("GET /api/wireguard/config", s.requireAuth(s.requirePasswordChanged(s.handleWireGuardGetConfig)))
+	mux.HandleFunc("PUT /api/wireguard/config", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWireGuardPutConfig))))
+	mux.HandleFunc("GET /api/wireguard/peers", s.requireAuth(s.requirePasswordChanged(s.handleWireGuardListPeers)))
+	mux.HandleFunc("POST /api/wireguard/peers", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWireGuardCreatePeer))))
+	mux.HandleFunc("PUT /api/wireguard/peers/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWireGuardUpdatePeer))))
+	mux.HandleFunc("DELETE /api/wireguard/peers/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWireGuardDeletePeer))))
+	mux.HandleFunc("POST /api/wireguard/peers/{id}/rotate", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWireGuardRotatePeer))))
+	mux.HandleFunc("GET /api/wireguard/status", s.requireAuth(s.requirePasswordChanged(s.handleWireGuardStatus)))
 
 	embeddedUI := ui.Handler()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

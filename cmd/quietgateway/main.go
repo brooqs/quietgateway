@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/settings"
 	"github.com/brooqs/quietgateway/internal/store"
 	"github.com/brooqs/quietgateway/internal/store/sqlite"
+	"github.com/brooqs/quietgateway/internal/wireguard"
 )
 
 var version = "dev"
@@ -116,6 +118,19 @@ func run() error {
 		loadedSettings.ACMEStaging,
 		loadedSettings.ACMEDNSResolvers,
 	)
+
+	// WireGuard is Linux-only at runtime; other platforms keep the section
+	// disabled and the API answers with a clear "unavailable" error.
+	var wireGuardService *wireguard.Service
+	if runtime.GOOS == "linux" {
+		backend, backendErr := wireguard.PlatformBackend()
+		if backendErr != nil {
+			logger.Warn("wireguard backend unavailable", "error", backendErr)
+		} else {
+			wireGuardService = wireguard.NewService(database, backend, cfg.DataDir, logger)
+		}
+	}
+
 	appServer := server.New(server.Options{
 		Store:             database,
 		Nginx:             nginxManager,
@@ -128,6 +143,7 @@ func run() error {
 		Settings:          loadedSettings,
 		SettingsDefaults:  settingsDefaults,
 		Version:           version,
+		WireGuard:         wireGuardService,
 	})
 	startCertificateRenewal(ctx, appServer, logger)
 

@@ -51,6 +51,7 @@ type FakeBackend struct {
 	lastPeers    []model.WireGuardPeer
 	status       []PeerStatus
 	availableErr error
+	applyErr     error
 }
 
 // NewFakeBackend returns a backend that records Apply/Down calls and
@@ -64,6 +65,13 @@ func (f *FakeBackend) SetAvailable(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.availableErr = err
+}
+
+// SetApplyError makes Apply fail with the given error until cleared.
+func (f *FakeBackend) SetApplyError(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.applyErr = err
 }
 
 // SetStatus replaces the canned peer status.
@@ -87,6 +95,9 @@ func (f *FakeBackend) Apply(ctx context.Context, cfg model.WireGuardConfig, priv
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.applyErr != nil {
+		return f.applyErr
+	}
 	f.applied++
 	cfgCopy := cfg
 	f.lastCfg = &cfgCopy
