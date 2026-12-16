@@ -391,6 +391,39 @@ func TestCloseSSHAndPanic(t *testing.T) {
 	}
 }
 
+func TestSetAllowancesAppliesAndPersists(t *testing.T) {
+	manager, exec, st, _ := newTestManager(t)
+	ctx := context.Background()
+
+	status, err := manager.SetAllowances(ctx, []string{"172.16.128.0/24"}, []string{"ens18", "tailscale0"}, "ppp0")
+	if err != nil {
+		t.Fatalf("set allowances: %v", err)
+	}
+	if len(status.AllowedNetworks) != 1 || status.NATInterface != "ppp0" {
+		t.Fatalf("allowances not reflected in status: %+v", status)
+	}
+	persisted, err := st.GetFirewallState(ctx)
+	if err != nil {
+		t.Fatalf("get state: %v", err)
+	}
+	if len(persisted.AllowedInterfaces) != 2 || persisted.NATInterface != "ppp0" {
+		t.Fatalf("allowances not persisted: %+v", persisted)
+	}
+	applied, _, _ := exec.snapshot()
+	if applied != 1 {
+		t.Fatalf("expected ruleset apply, got %d", applied)
+	}
+	// Bad allowances are rejected before touching the executor.
+	appliedBefore := applied
+	if _, err := manager.SetAllowances(ctx, []string{"garbage"}, nil, ""); err == nil {
+		t.Fatal("expected validation error")
+	}
+	applied, _, _ = exec.snapshot()
+	if applied != appliedBefore {
+		t.Fatal("invalid allowances must not touch the executor")
+	}
+}
+
 func TestKnockPortsFileLifecycle(t *testing.T) {
 	manager, exec, _, _ := newTestManager(t)
 	dir := manager.dataDir

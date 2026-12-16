@@ -291,8 +291,35 @@ UI:
 2. **M2 — WireGuard core:** backend interface, server config, peer CRUD,
    one-time client config/QR, handshake status, Linux runtime, tests.
 3. **M3 — Firewall and modes:** nftables table, bootstrap/secure modes,
-   rollback timer, port knocking, recovery CLI.
+   rollback timer, port knocking, recovery CLI. (Core shipped; LAN
+   allowances and NAT groundwork included.)
 4. **M4 — VPS setup:** `setup --mode vps`, packaging, quickstart/recovery
    documentation, i18n keys.
 5. **M5 — Later (explicit non-goals for now):** full-tunnel/NAT with explicit
    consent flow, site-to-site, provider API integration for security groups.
+
+## 14. Gateway-host and WAN-uplink backlog
+
+Field findings from the first real deployment (a multi-role LAN gateway
+running Pi-hole DNS, Tailscale, nginx, and a PPPoE uplink on `ppp0`) shaped
+these follow-ups:
+
+- **Allowed sources/interfaces (shipped):** trusted CIDRs and interfaces
+  (`ens18` LAN, `tailscale0` mesh) are accepted wholesale in input and
+  forward chains; the WAN uplink stays untrusted.
+- **NAT masquerade (shipped):** optional postrouting masquerade for the
+  allowed sources through the WAN interface (`nat_interface` in state).
+- **PPPoE WAN uplink management (planned):** configure the provider session
+  from the panel — username/password stored under `secrets/`, peers config
+  generation for `pppd` + `rp-pppoe.so`, MTU 1492, connect/disconnect and
+  status (assigned address, uptime), ISP DNS handling (ignore or forward to
+  the local resolver), and default-route ownership. The ISP password never
+  appears in the API or SQLite.
+- **NAT coexistence:** hosts may already masquerade through legacy
+  iptables; the nft masquerade is additive and must be documented as such
+  during migration from manual gateway setups.
+- **Gateway rollout rule:** on multi-role hosts, the firewall must be
+  applied only after the trusted interfaces and DNS ports (53 udp/tcp for
+  Pi-hole) are covered; otherwise the strict input policy breaks LAN
+  services.
+

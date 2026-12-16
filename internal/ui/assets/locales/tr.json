@@ -369,6 +369,16 @@
     "fw.modeLocalConfirm": "Local moda geçilecek: SSH ve 80/443 açık olacak. Devam edilsin mi?",
     "fw.modeVpnConfirm": "VPN moduna geçilecek: 80/443 kapatılacak, SSH yalnızca knocking ile açılacak. WireGuard'ınız çalışıyorsa 5 dakika içinde onaylayın. Devam edilsin mi?",
     "fw.modePublicConfirm": "Public moda geçilecek: 80/443 dışarıya açılacak. Devam edilsin mi?",
-    "errors.firewall_unavailable": "Firewall yönetimi bu platformda veya bu kurulumda kullanılamıyor."
+    "errors.firewall_unavailable": "Firewall yönetimi bu platformda veya bu kurulumda kullanılamıyor.",
+    "fw.allowTitle": "Güvenilen ağlar ve NAT",
+    "fw.allowDescription": "Gateway modu: güvenilen arayüzler/ağlar serbest kalır, WAN (ör. ppp0) güvenilmez sayılır.",
+    "fw.allowNetworks": "Güvenilen ağlar (CIDR)",
+    "fw.allowNetworksHelp": "Her satıra bir CIDR. Bu kaynaklardan gelen trafik kabul edilir ve NAT'a girer.",
+    "fw.allowInterfaces": "Güvenilen arayüzler",
+    "fw.allowInterfacesHelp": "Virgülle ayrılmış. Bu arayüzlerden gelen trafik tamamen kabul edilir (input + forward).",
+    "fw.natInterface": "NAT arayüzü (WAN)",
+    "fw.natInterfaceHelp": "Ayarlanırsa güvenilen ağlar bu arayüze masquerade edilir (LAN internet çıkışı).",
+    "fw.allowSave": "Kaydet",
+    "fw.allowSavedToast": "Güvenilen ağlar güncellendi ve uygulandı."
   }
 }

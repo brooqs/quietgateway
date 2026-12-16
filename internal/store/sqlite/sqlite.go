@@ -220,6 +220,9 @@ CREATE TABLE IF NOT EXISTS firewall_state (
     secure_pending INTEGER NOT NULL DEFAULT 0,
     pending_deadline TEXT NOT NULL DEFAULT '',
     ssh_port INTEGER NOT NULL DEFAULT 22,
+    allow_networks_json TEXT NOT NULL DEFAULT '[]',
+    allow_interfaces_json TEXT NOT NULL DEFAULT '[]',
+    nat_interface TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -249,6 +252,15 @@ CREATE TABLE IF NOT EXISTS firewall_state (
 	if err := db.ensureColumn(ctx, "proxy_hosts", "access_list_id", "INTEGER REFERENCES access_lists(id) ON DELETE RESTRICT"); err != nil {
 		return fmt.Errorf("migrate proxy hosts access list: %w", err)
 	}
+	if err := db.ensureColumn(ctx, "firewall_state", "allow_networks_json", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
+		return fmt.Errorf("migrate firewall allow networks: %w", err)
+	}
+	if err := db.ensureColumn(ctx, "firewall_state", "allow_interfaces_json", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
+		return fmt.Errorf("migrate firewall allow interfaces: %w", err)
+	}
+	if err := db.ensureColumn(ctx, "firewall_state", "nat_interface", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("migrate firewall nat interface: %w", err)
+	}
 	return nil
 }
 
@@ -269,6 +281,12 @@ func (db *DB) ensureColumn(ctx context.Context, table, column, definition string
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN force_ssl INTEGER NOT NULL DEFAULT 0`
 	case table == "proxy_hosts" && column == "access_list_id" && definition == "INTEGER REFERENCES access_lists(id) ON DELETE RESTRICT":
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN access_list_id INTEGER REFERENCES access_lists(id) ON DELETE RESTRICT`
+	case table == "firewall_state" && column == "allow_networks_json" && definition == "TEXT NOT NULL DEFAULT '[]'":
+		statement = `ALTER TABLE firewall_state ADD COLUMN allow_networks_json TEXT NOT NULL DEFAULT '[]'`
+	case table == "firewall_state" && column == "allow_interfaces_json" && definition == "TEXT NOT NULL DEFAULT '[]'":
+		statement = `ALTER TABLE firewall_state ADD COLUMN allow_interfaces_json TEXT NOT NULL DEFAULT '[]'`
+	case table == "firewall_state" && column == "nat_interface" && definition == "TEXT NOT NULL DEFAULT ''":
+		statement = `ALTER TABLE firewall_state ADD COLUMN nat_interface TEXT NOT NULL DEFAULT ''`
 	default:
 		return errors.New("unsupported schema migration")
 	}

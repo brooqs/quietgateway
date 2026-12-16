@@ -43,6 +43,9 @@ type Status struct {
 	SSHPort           int
 	KnockConfigured   bool
 	PlatformSupported bool
+	AllowedNetworks   []string
+	AllowedInterfaces []string
+	NATInterface      string
 }
 
 // Manager coordinates firewall state, the nftables executor, and the
@@ -90,6 +93,9 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		SSHPort:           state.SSHPort,
 		KnockConfigured:   m.knockPortsExist(),
 		PlatformSupported: m.exec != nil && m.exec.Available(ctx) == nil,
+		AllowedNetworks:   state.AllowedNetworks,
+		AllowedInterfaces: state.AllowedInterfaces,
+		NATInterface:      state.NATInterface,
 	}, nil
 }
 
@@ -112,8 +118,42 @@ func (m *Manager) input(ctx context.Context, state model.FirewallState, knock Kn
 		KnockStageTimeout: KnockStageTimeout,
 		SSHAllowTTL:       SSHAllowTTL,
 		Knock:             knock,
+		AllowedSources:    state.AllowedNetworks,
+		AllowedInterfaces: state.AllowedInterfaces,
+		NATInterface:      state.NATInterface,
 	}
 	return input, nil
+}
+
+// SetAllowances persists the trusted sources/interfaces (and the optional
+// NAT uplink) and re-renders the current mode's ruleset.
+func (m *Manager) SetAllowances(ctx context.Context, sources, interfaces []string, natInterface string) (Status, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	state, err := m.store.GetFirewallState(ctx)
+	if err != nil {
+		return Status{}, err
+	}
+	state.AllowedNetworks = sources
+	state.AllowedInterfaces = interfaces
+	state.NATInterface = strings.TrimSpace(natInterface)
+
+	input, err := m.buildInput(ctx, &state)
+	if err != nil {
+		return Status{}, err
+	}
+	ruleset, err := RenderRuleset(input)
+	if err != nil {
+		return Status{}, err
+	}
+	if err := m.exec.Apply(ctx, ruleset); err != nil {
+		return Status{}, fmt.Errorf("apply firewall ruleset: %w", err)
+	}
+	if err := m.store.SaveFirewallState(ctx, state); err != nil {
+		return Status{}, fmt.Errorf("persist firewall state: %w", err)
+	}
+	return m.statusLocked(ctx, state)
 }
 
 // SetMode transitions the host firewall. Transitions to vpn start the
@@ -418,6 +458,9 @@ func (m *Manager) statusLocked(ctx context.Context, state model.FirewallState) (
 		SSHPort:           state.SSHPort,
 		KnockConfigured:   m.knockPortsExist(),
 		PlatformSupported: m.exec.Available(ctx) == nil,
+		AllowedNetworks:   state.AllowedNetworks,
+		AllowedInterfaces: state.AllowedInterfaces,
+		NATInterface:      state.NATInterface,
 	}, nil
 }
 

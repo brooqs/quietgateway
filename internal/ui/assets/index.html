@@ -457,6 +457,31 @@
                 <button id="fwCloseSSH" class="button button--secondary" type="button" data-i18n="fw.closeSSH">SSH izinlerini kapat</button>
               </div>
             </div>
+            <div class="panel settings-card">
+              <h3 data-i18n="fw.allowTitle">Güvenilen ağlar ve NAT</h3>
+              <p class="muted" data-i18n="fw.allowDescription">Gateway modu: güvenilen arayüzler/ağlar serbest kalır, WAN (ör. ppp0) güvenilmez sayılır.</p>
+              <form id="fwAllowForm" class="stack-form">
+                <label>
+                  <span data-i18n="fw.allowNetworks">Güvenilen ağlar (CIDR)</span>
+                  <textarea id="fwAllowNetworks" name="allowedNetworks" rows="3" placeholder="172.16.128.0/24"></textarea>
+                  <small data-i18n="fw.allowNetworksHelp">Her satıra bir CIDR. Bu kaynaklardan gelen trafik kabul edilir ve NAT'a girer.</small>
+                </label>
+                <label>
+                  <span data-i18n="fw.allowInterfaces">Güvenilen arayüzler</span>
+                  <input id="fwAllowInterfaces" name="allowedInterfaces" type="text" placeholder="ens18, tailscale0">
+                  <small data-i18n="fw.allowInterfacesHelp">Virgülle ayrılmış. Bu arayüzlerden gelen trafik tamamen kabul edilir (input + forward).</small>
+                </label>
+                <label>
+                  <span data-i18n="fw.natInterface">NAT arayüzü (WAN)</span>
+                  <input id="fwNATInterface" name="natInterface" type="text" placeholder="ppp0">
+                  <small data-i18n="fw.natInterfaceHelp">Ayarlanırsa güvenilen ağlar bu arayüze masquerade edilir (LAN internet çıkışı).</small>
+                </label>
+                <p id="fwAllowError" class="form-error" role="alert" hidden></p>
+                <div class="dialog__actions dialog__actions--start">
+                  <button id="fwAllowSave" class="button button--primary" type="submit" data-i18n="fw.allowSave">Kaydet</button>
+                </div>
+              </form>
+            </div>
           </div>
         </section>
       </main>

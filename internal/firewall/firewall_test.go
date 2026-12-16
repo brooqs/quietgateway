@@ -63,6 +63,51 @@ func TestRenderRulesetBootstrapWithoutWireGuard(t *testing.T) {
 	}
 }
 
+func TestRenderRulesetNATGateway(t *testing.T) {
+	in := baseInput()
+	in.AllowedSources = []string{"172.16.128.0/24", "fd00::/8"}
+	in.AllowedInterfaces = []string{"ens18", "tailscale0"}
+	in.NATInterface = "ppp0"
+	rendered, err := RenderRuleset(in)
+	if err != nil {
+		t.Fatalf("render nat gateway: %v", err)
+	}
+	for _, expected := range []string{
+		"iifname \"ens18\" accept",
+		"iifname \"tailscale0\" accept",
+		"chain postrouting {",
+		"type nat hook postrouting priority srcnat; policy accept;",
+		"ip saddr 172.16.128.0/24 oifname \"ppp0\" masquerade",
+		"ip6 saddr fd00::/8 oifname \"ppp0\" masquerade",
+	} {
+		if !strings.Contains(rendered, expected) {
+			t.Fatalf("nat ruleset missing %q:\n%s", expected, rendered)
+		}
+	}
+	if strings.Contains(rendered, "[redacted") || strings.Contains(rendered, "172.16.128.0/24/32") {
+		t.Fatal("unexpected normalization artifacts")
+	}
+}
+
+func TestValidateNATRequiresSources(t *testing.T) {
+	in := baseInput()
+	in.NATInterface = "ppp0"
+	if err := Validate(in); err == nil {
+		t.Fatal("nat without allowed sources must fail")
+	}
+	in.AllowedSources = []string{"not-a-cidr"}
+	if err := Validate(in); err == nil {
+		t.Fatal("invalid allowed source must fail")
+	}
+	in.AllowedSources = []string{"172.16.128.0/24"}
+	if err := Validate(in); err != nil {
+		t.Fatalf("valid nat input rejected: %v", err)
+	}
+	if err := Validate(Input{Mode: ModeVPN, InterfaceName: "quietgateway0", WGListenPort: 21820, SSHPort: 22, Knock: KnockPorts{21001, 21002, 21003}, AllowedInterfaces: []string{"lo"}}); err == nil {
+		t.Fatal("lo must not be an allowed interface")
+	}
+}
+
 func TestRenderRulesetVPNUsesKnockAndDropsHTTP(t *testing.T) {
 	in := baseInput()
 	in.Mode = ModeVPN

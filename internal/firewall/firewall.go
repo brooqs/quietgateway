@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -75,6 +76,16 @@ type Input struct {
 	Knock             KnockPorts
 	KnockStageTimeout time.Duration
 	SSHAllowTTL       time.Duration
+	// AllowedSources are trusted CIDRs/IPs (typically the LAN) whose
+	// traffic is accepted regardless of the port rules. AllowedInterfaces
+	// are trusted interfaces (for example tailscale0 or a LAN bridge)
+	// accepted wholesale. Empty lists keep the strict drop posture.
+	AllowedSources    []string
+	AllowedInterfaces []string
+	// NATInterface, when set (typically the WAN uplink such as ppp0),
+	// enables a masquerade postrouting chain for traffic originating from
+	// the allowed sources — the gateway/NAT mode for lab servers.
+	NATInterface string
 }
 
 // Validate checks the renderer input.
@@ -122,7 +133,60 @@ func Validate(in Input) error {
 			return fmt.Errorf("ssh allow ttl must be positive")
 		}
 	}
+	for _, source := range in.AllowedSources {
+		if err := validateAllowSource(source); err != nil {
+			return fmt.Errorf("allowed source %q: %w", source, err)
+		}
+	}
+	for _, iface := range in.AllowedInterfaces {
+		if iface == "" || iface == "lo" || len(iface) > 15 || strings.ContainsAny(iface, "/ \t\"") {
+			return fmt.Errorf("allowed interface %q is invalid", iface)
+		}
+	}
+	if in.NATInterface != "" {
+		if in.NATInterface == "lo" || len(in.NATInterface) > 15 || strings.ContainsAny(in.NATInterface, "/ \t\"") {
+			return fmt.Errorf("nat interface %q is invalid", in.NATInterface)
+		}
+		if len(in.AllowedSources) == 0 {
+			return fmt.Errorf("nat interface requires at least one allowed source network")
+		}
+	}
 	return nil
+}
+
+// validateAllowSource accepts IPv4/IPv6 CIDRs and bare addresses.
+func validateAllowSource(source string) error {
+	if strings.Contains(source, "/") {
+		_, err := netip.ParsePrefix(source)
+		return err
+	}
+	_, err := netip.ParseAddr(source)
+	return err
+}
+
+// normalizeAllowSource canonicalizes a CIDR or bare address into its
+// ruleset form and reports the address family (ip or ip6). Bare IPv4
+// addresses become /32, IPv6 become /128.
+func normalizeAllowSource(source string) (family, canonical string, err error) {
+	source = strings.TrimSpace(source)
+	if strings.Contains(source, "/") {
+		prefix, parseErr := netip.ParsePrefix(source)
+		if parseErr != nil {
+			return "", "", parseErr
+		}
+		if prefix.Addr().Is4() {
+			return "ip", prefix.Masked().String(), nil
+		}
+		return "ip6", prefix.Masked().String(), nil
+	}
+	addr, parseErr := netip.ParseAddr(source)
+	if parseErr != nil {
+		return "", "", parseErr
+	}
+	if addr.Is4() {
+		return "ip", addr.String() + "/32", nil
+	}
+	return "ip6", addr.String() + "/128", nil
 }
 
 // GenerateKnockPorts picks three distinct random ports inside the
@@ -220,6 +284,11 @@ func RenderRuleset(in Input) (string, error) {
 	b.WriteString("        ct state established,related accept\n")
 	// IPv6 neighbor discovery and control messages must never be dropped.
 	b.WriteString("        ip6 nexthdr icmpv6 icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept\n")
+	// Trusted interfaces (LAN bridge, tailscale0, ...) are accepted
+	// wholesale: they are inside the trust boundary.
+	for _, iface := range in.AllowedInterfaces {
+		fmt.Fprintf(&b, "        iifname %q accept\n", iface)
+	}
 	// The WireGuard allow rule appears only when the VPN server is
 	// configured; bootstrap protects the host before that point.
 	if in.WGListenPort > 0 {
@@ -240,7 +309,31 @@ func RenderRuleset(in Input) (string, error) {
 	b.WriteString("    }\n")
 	b.WriteString("    chain forward {\n")
 	b.WriteString("        type filter hook forward priority filter; policy drop;\n")
+	b.WriteString("        ct state established,related accept\n")
+	// Forwarded IPv6 errors keep path MTU discovery working for LAN hosts.
+	b.WriteString("        meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept\n")
+	// Gateway semantics: trusted interfaces may originate new forwarded
+	// connections (LAN -> internet); new connections arriving from
+	// untrusted interfaces (the WAN uplink, e.g. ppp0) stay dropped.
+	for _, iface := range in.AllowedInterfaces {
+		fmt.Fprintf(&b, "        iifname %q accept\n", iface)
+	}
 	b.WriteString("    }\n")
+
+	// NAT masquerade for the WAN uplink: only rendered when a NAT
+	// interface is configured, and only for the trusted source networks.
+	if in.NATInterface != "" && len(in.AllowedSources) > 0 {
+		b.WriteString("    chain postrouting {\n")
+		b.WriteString("        type nat hook postrouting priority srcnat; policy accept;\n")
+		for _, source := range in.AllowedSources {
+			family, canonical, err := normalizeAllowSource(source)
+			if err != nil {
+				return "", fmt.Errorf("allowed source %q: %w", source, err)
+			}
+			fmt.Fprintf(&b, "        %s saddr %s oifname %q masquerade\n", family, canonical, in.NATInterface)
+		}
+		b.WriteString("    }\n")
+	}
 	b.WriteString("}\n")
 	return b.String(), nil
 }

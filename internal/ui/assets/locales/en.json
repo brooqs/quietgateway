@@ -369,6 +369,16 @@
     "fw.modeLocalConfirm": "Switching to local mode: SSH and 80/443 will be open. Continue?",
     "fw.modeVpnConfirm": "Switching to VPN mode: 80/443 will be closed and SSH opens only via knocking. If your WireGuard works, confirm within 5 minutes. Continue?",
     "fw.modePublicConfirm": "Switching to public mode: 80/443 will face the outside. Continue?",
-    "errors.firewall_unavailable": "Firewall management is not available on this platform or instance."
+    "errors.firewall_unavailable": "Firewall management is not available on this platform or instance.",
+    "fw.allowTitle": "Trusted networks and NAT",
+    "fw.allowDescription": "Gateway mode: trusted interfaces/networks stay open; the WAN (e.g. ppp0) is treated as untrusted.",
+    "fw.allowNetworks": "Trusted networks (CIDR)",
+    "fw.allowNetworksHelp": "One CIDR per line. Traffic from these sources is accepted and NATed on the WAN interface.",
+    "fw.allowInterfaces": "Trusted interfaces",
+    "fw.allowInterfacesHelp": "Comma separated. Traffic arriving on these interfaces is fully accepted (input + forward).",
+    "fw.natInterface": "NAT interface (WAN)",
+    "fw.natInterfaceHelp": "When set, trusted networks are masqueraded through this interface (LAN internet access).",
+    "fw.allowSave": "Save",
+    "fw.allowSavedToast": "Trusted networks updated and applied."
   }
 }

@@ -78,6 +78,58 @@ func TestWireGuardConfigDefaultsAndUpsert(t *testing.T) {
 	}
 }
 
+func TestFirewallStateRoundtrip(t *testing.T) {
+	db := openWireGuardTestStore(t)
+	ctx := context.Background()
+
+	state, err := db.GetFirewallState(ctx)
+	if err != nil {
+		t.Fatalf("get defaults: %v", err)
+	}
+	if state.Mode != "local" || state.SSHPort != 22 {
+		t.Fatalf("unexpected defaults: %+v", state)
+	}
+
+	deadline := time.Now().UTC().Add(5 * time.Minute)
+	state.Mode = "vpn"
+	state.SecurePending = true
+	state.PendingDeadline = &deadline
+	state.AllowedNetworks = []string{"172.16.128.0/24", "fd00::/8"}
+	state.AllowedInterfaces = []string{"ens18", "tailscale0"}
+	state.NATInterface = "ppp0"
+	if err := db.SaveFirewallState(ctx, state); err != nil {
+		t.Fatalf("save state: %v", err)
+	}
+
+	saved, err := db.GetFirewallState(ctx)
+	if err != nil {
+		t.Fatalf("get saved: %v", err)
+	}
+	if saved.Mode != "vpn" || !saved.SecurePending || saved.PendingDeadline == nil {
+		t.Fatalf("saved state mismatch: %+v", saved)
+	}
+	if len(saved.AllowedNetworks) != 2 || saved.AllowedNetworks[0] != "172.16.128.0/24" {
+		t.Fatalf("allowed networks mismatch: %v", saved.AllowedNetworks)
+	}
+	if len(saved.AllowedInterfaces) != 2 || saved.NATInterface != "ppp0" {
+		t.Fatalf("allowances mismatch: %+v", saved)
+	}
+
+	saved.SecurePending = false
+	saved.PendingDeadline = nil
+	saved.AllowedNetworks = nil
+	if err := db.SaveFirewallState(ctx, saved); err != nil {
+		t.Fatalf("clear state: %v", err)
+	}
+	cleared, err := db.GetFirewallState(ctx)
+	if err != nil {
+		t.Fatalf("get cleared: %v", err)
+	}
+	if cleared.SecurePending || cleared.PendingDeadline != nil || len(cleared.AllowedNetworks) != 0 {
+		t.Fatalf("clear mismatch: %+v", cleared)
+	}
+}
+
 func TestWireGuardPeerLifecycle(t *testing.T) {
 	db := openWireGuardTestStore(t)
 	ctx := context.Background()

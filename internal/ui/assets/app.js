@@ -65,6 +65,12 @@
     fwFormError: document.querySelector("#fwFormError"),
     fwKnockConfigured: document.querySelector("#fwKnockConfigured"),
     fwCloseSSH: document.querySelector("#fwCloseSSH"),
+    fwAllowForm: document.querySelector("#fwAllowForm"),
+    fwAllowNetworks: document.querySelector("#fwAllowNetworks"),
+    fwAllowInterfaces: document.querySelector("#fwAllowInterfaces"),
+    fwNATInterface: document.querySelector("#fwNATInterface"),
+    fwAllowError: document.querySelector("#fwAllowError"),
+    fwAllowSave: document.querySelector("#fwAllowSave"),
     wgUnavailable: document.querySelector("#wgUnavailable"),
     wgContent: document.querySelector("#wgContent"),
     wgServerForm: document.querySelector("#wgServerForm"),
@@ -2142,6 +2148,16 @@
       ? t("fw.knockYes")
       : t("fw.knockNo");
 
+    elements.fwAllowNetworks.value = Array.isArray(status.allowedNetworks)
+      ? status.allowedNetworks.join("\n")
+      : "";
+    elements.fwAllowInterfaces.value = Array.isArray(status.allowedInterfaces)
+      ? status.allowedInterfaces.join(", ")
+      : "";
+    elements.fwNATInterface.value = status.natInterface || "";
+    setFirewallFormError("");
+    setFirewallAllowError("");
+
     const pending = Boolean(status.securePending) && status.pendingDeadline;
     elements.fwPendingNotice.hidden = !pending;
     elements.fwConfirmSecure.disabled = !pending;
@@ -2152,7 +2168,46 @@
         state.locale === "tr" ? "tr-TR" : "en-US",
       );
     }
-    setFirewallFormError("");
+  }
+
+  function setFirewallAllowError(message) {
+    elements.fwAllowError.textContent = message || "";
+    elements.fwAllowError.hidden = !message;
+  }
+
+  async function saveFirewallAllowances(event) {
+    event.preventDefault();
+    setFirewallAllowError("");
+    const networks = elements.fwAllowNetworks.value
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    const interfaces = elements.fwAllowInterfaces.value
+      .split(",")
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0);
+    elements.fwAllowSave.disabled = true;
+    try {
+      const payload = await api("/api/firewall/allowances", {
+        method: "POST",
+        body: JSON.stringify({
+          allowedNetworks: networks,
+          allowedInterfaces: interfaces,
+          natInterface: elements.fwNATInterface.value.trim(),
+        }),
+      });
+      state.firewallStatus = payload.status || null;
+      renderFirewall();
+      showToast(t("fw.allowSavedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setFirewallAllowError(error.message);
+    } finally {
+      elements.fwAllowSave.disabled = false;
+    }
   }
 
   function setFirewallFormError(message) {
@@ -2283,6 +2338,7 @@
   });
   elements.fwConfirmSecure.addEventListener("click", confirmSecureMode);
   elements.fwCloseSSH.addEventListener("click", closeFirewallSSH);
+  elements.fwAllowForm.addEventListener("submit", saveFirewallAllowances);
 
   elements.passwordDialog.addEventListener("cancel", (event) => {
     if (state.passwordChangeRequired) event.preventDefault();

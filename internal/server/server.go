@@ -174,6 +174,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/firewall/mode", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallSetMode))))
 	mux.HandleFunc("POST /api/firewall/secure/confirm", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallConfirmSecure))))
 	mux.HandleFunc("POST /api/firewall/close-ssh", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallCloseSSH))))
+	mux.HandleFunc("POST /api/firewall/allowances", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallSetAllowances))))
 
 	embeddedUI := ui.Handler()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

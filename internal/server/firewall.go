@@ -12,6 +12,12 @@ type firewallModeRequest struct {
 	Mode string `json:"mode"`
 }
 
+type firewallAllowancesRequest struct {
+	AllowedNetworks   []string `json:"allowedNetworks"`
+	AllowedInterfaces []string `json:"allowedInterfaces"`
+	NATInterface      string   `json:"natInterface"`
+}
+
 func (s *Server) handleFirewallGetStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.firewallAvailable(w) {
 		return
@@ -70,6 +76,38 @@ func (s *Server) handleFirewallCloseSSH(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"closed": true})
+}
+
+func (s *Server) handleFirewallSetAllowances(w http.ResponseWriter, r *http.Request) {
+	if !s.firewallAvailable(w) {
+		return
+	}
+	var request firewallAllowancesRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	sources := normalizeStringSlice(request.AllowedNetworks)
+	interfaces := normalizeStringSlice(request.AllowedInterfaces)
+	natInterface := strings.TrimSpace(request.NATInterface)
+
+	status, err := s.firewall.SetAllowances(r.Context(), sources, interfaces, natInterface)
+	if err != nil {
+		s.writeFirewallError(w, "set firewall allowances", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": status})
+}
+
+func normalizeStringSlice(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		trimmed := strings.TrimSpace(value)
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func (s *Server) firewallAvailable(w http.ResponseWriter) bool {
