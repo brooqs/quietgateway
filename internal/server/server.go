@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -878,17 +879,36 @@ func writeCertificateIssueError(w http.ResponseWriter, err error) {
 	writeAPIError(w, http.StatusBadGateway, "certificate_issue_failed", certificateErrorMessage(err))
 }
 
+// certificateErrorMessage turns an issuance failure into a client-facing
+// message. Raw provider errors can carry internal paths, ACME account
+// emails, and provider URLs, so those are redacted before the text is
+// returned or stored on the certificate record; the full error belongs in
+// the server log, not the API response.
 func certificateErrorMessage(err error) string {
 	message := strings.TrimSpace(err.Error())
 	if message == "" {
 		return "certificate issuance failed"
 	}
+	message = emailPattern.ReplaceAllString(message, "[redacted-email]")
+	message = absolutePathPattern.ReplaceAllString(message, "[redacted-path]")
+	message = urlQueryPattern.ReplaceAllString(message, "?[redacted]")
 	runes := []rune(message)
 	if len(runes) > 2000 {
 		return string(runes[:2000]) + "..."
 	}
 	return message
 }
+
+var (
+	// absolutePathPattern matches absolute filesystem paths of two or more
+	// segments (for example /var/lib/quietgateway/secrets/wireguard.key).
+	absolutePathPattern = regexp.MustCompile(`(?:/[A-Za-z0-9._-]+){2,}`)
+	// emailPattern matches ACME account e-mail addresses.
+	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	// urlQueryPattern redacts query strings that may embed provider
+	// parameters while keeping the host for diagnostics.
+	urlQueryPattern = regexp.MustCompile(`\?[^\s"']+`)
+)
 
 type systemInfoResponse struct {
 	Version              string `json:"version"`
