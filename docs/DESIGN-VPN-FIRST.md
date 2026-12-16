@@ -6,8 +6,9 @@ Status: draft, approved direction, not yet implemented.
 
 The product is renamed from `npm-go` to **QuietGateway**.
 
-- Brand and domain: `quietgateway.com` (available at the time of writing; also
-  `.io`, `.dev`, `.app`, `.net`).
+- Brand and domain: `quietgateway.com` (registered and owned; DNS runs on
+  Cloudflare). `.io`, `.dev`, `.app`, `.net` remain unregistered at the time
+  of writing.
 - Binary: `quietgateway`.
 - systemd service: `quietgateway.service`.
 - Data directory: `/var/lib/quietgateway`.
