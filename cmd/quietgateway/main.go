@@ -18,6 +18,7 @@ import (
 
 	"github.com/brooqs/quietgateway/internal/certificate"
 	"github.com/brooqs/quietgateway/internal/config"
+	"github.com/brooqs/quietgateway/internal/firewall"
 	"github.com/brooqs/quietgateway/internal/nginx"
 	"github.com/brooqs/quietgateway/internal/npmimport"
 	"github.com/brooqs/quietgateway/internal/password"
@@ -46,6 +47,9 @@ func run() error {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "import-npm" {
 		return runImportNPM(os.Args[2:])
+	}
+	if len(os.Args) > 1 && os.Args[1] == "firewall" {
+		return runFirewall(os.Args[2:])
 	}
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
@@ -131,6 +135,22 @@ func run() error {
 		}
 	}
 
+	// The nftables firewall manager is also Linux-only. The reconciler
+	// enforces pending rollback deadlines even after restarts.
+	var firewallManager *firewall.Manager
+	if runtime.GOOS == "linux" {
+		executor, executorErr := firewall.NewNFTExecutor()
+		if executorErr != nil {
+			logger.Warn("nftables firewall unavailable", "error", executorErr)
+		} else {
+			firewallManager = firewall.NewManager(database, executor, cfg.DataDir, logger)
+			firewallManager.Start(ctx)
+			if err := firewallManager.RecoverOnBoot(ctx); err != nil {
+				logger.Warn("firewall boot recovery", "error", err)
+			}
+		}
+	}
+
 	appServer := server.New(server.Options{
 		Store:             database,
 		Nginx:             nginxManager,
@@ -144,6 +164,7 @@ func run() error {
 		SettingsDefaults:  settingsDefaults,
 		Version:           version,
 		WireGuard:         wireGuardService,
+		Firewall:          firewallManager,
 	})
 	startCertificateRenewal(ctx, appServer, logger)
 

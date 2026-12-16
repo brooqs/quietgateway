@@ -116,3 +116,13 @@ type WireGuardPeer struct {
 	CreatedAt     time.Time  `json:"createdAt"`
 	UpdatedAt     time.Time  `json:"updatedAt"`
 }
+
+// FirewallState is the singleton host firewall state.
+type FirewallState struct {
+	Mode            string     `json:"mode"`
+	SecurePending   bool       `json:"securePending"`
+	PendingDeadline *time.Time `json:"pendingDeadline,omitempty"`
+	SSHPort         int        `json:"sshPort"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+}

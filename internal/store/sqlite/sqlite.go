@@ -213,6 +213,16 @@ CREATE TABLE IF NOT EXISTS wireguard_peers (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS firewall_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    mode TEXT NOT NULL DEFAULT 'local',
+    secure_pending INTEGER NOT NULL DEFAULT 0,
+    pending_deadline TEXT NOT NULL DEFAULT '',
+    ssh_port INTEGER NOT NULL DEFAULT 22,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 `
 
 	if _, err := db.db.ExecContext(ctx, schema); err != nil {

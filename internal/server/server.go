@@ -23,6 +23,7 @@ import (
 
 	"github.com/brooqs/quietgateway/internal/accesslist"
 	"github.com/brooqs/quietgateway/internal/certificate"
+	"github.com/brooqs/quietgateway/internal/firewall"
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/nginx"
 	"github.com/brooqs/quietgateway/internal/npmimport"
@@ -53,6 +54,7 @@ type Options struct {
 	SettingsDefaults  settings.Defaults
 	Version           string
 	WireGuard         *wireguard.Service
+	Firewall          *firewall.Manager
 }
 
 // Server exposes the embedded API and web UI.
@@ -75,6 +77,7 @@ type Server struct {
 	settingsDefaults    settings.Defaults
 	version             string
 	wireGuard           *wireguard.Service
+	firewall            *firewall.Manager
 }
 
 // New creates an HTTP server.
@@ -119,6 +122,7 @@ func New(options Options) *Server {
 		settingsDefaults:    settingsDefaults,
 		version:             version,
 		wireGuard:           options.WireGuard,
+		firewall:            options.Firewall,
 	}
 }
 
@@ -165,6 +169,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/wireguard/peers/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWireGuardDeletePeer))))
 	mux.HandleFunc("POST /api/wireguard/peers/{id}/rotate", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWireGuardRotatePeer))))
 	mux.HandleFunc("GET /api/wireguard/status", s.requireAuth(s.requirePasswordChanged(s.handleWireGuardStatus)))
+
+	mux.HandleFunc("GET /api/firewall/status", s.requireAuth(s.requirePasswordChanged(s.handleFirewallGetStatus)))
+	mux.HandleFunc("POST /api/firewall/mode", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallSetMode))))
+	mux.HandleFunc("POST /api/firewall/secure/confirm", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallConfirmSecure))))
+	mux.HandleFunc("POST /api/firewall/close-ssh", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallCloseSSH))))
 
 	embeddedUI := ui.Handler()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

@@ -57,5 +57,8 @@ type Store interface {
 	CreateWireGuardPeer(ctx context.Context, peer model.WireGuardPeer) (model.WireGuardPeer, error)
 	UpdateWireGuardPeer(ctx context.Context, peer model.WireGuardPeer) error
 	DeleteWireGuardPeer(ctx context.Context, id int64) error
+
+	GetFirewallState(ctx context.Context) (model.FirewallState, error)
+	SaveFirewallState(ctx context.Context, state model.FirewallState) error
 	Close() error
 }
