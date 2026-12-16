@@ -183,6 +183,36 @@ CREATE TABLE IF NOT EXISTS proxy_host_headers (
     position INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_proxy_host_headers_host_id ON proxy_host_headers(proxy_host_id);
+
+CREATE TABLE IF NOT EXISTS wireguard_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    interface_name TEXT NOT NULL DEFAULT 'quietgateway0',
+    listen_port INTEGER NOT NULL DEFAULT 0,
+    subnet_cidr TEXT NOT NULL DEFAULT '',
+    mtu INTEGER NOT NULL DEFAULT 1420,
+    dns TEXT NOT NULL DEFAULT '',
+    endpoint_host TEXT NOT NULL DEFAULT '',
+    allowed_networks_json TEXT NOT NULL DEFAULT '[]',
+    public_key TEXT NOT NULL DEFAULT '',
+    private_key_path TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS wireguard_peers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL UNIQUE,
+    public_key TEXT NOT NULL UNIQUE,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_handshake TEXT NOT NULL DEFAULT '',
+    rx_bytes INTEGER NOT NULL DEFAULT 0,
+    tx_bytes INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 `
 
 	if _, err := db.db.ExecContext(ctx, schema); err != nil {

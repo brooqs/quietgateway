@@ -83,3 +83,36 @@ type Certificate struct {
 	CreatedAt       time.Time  `json:"createdAt"`
 	UpdatedAt       time.Time  `json:"updatedAt"`
 }
+
+// WireGuardConfig is the singleton VPN server configuration.
+type WireGuardConfig struct {
+	Enabled         bool      `json:"enabled"`
+	InterfaceName   string    `json:"interfaceName"`
+	ListenPort      int       `json:"listenPort"`
+	SubnetCIDR      string    `json:"subnetCidr"`
+	ServerAddress   string    `json:"serverAddress"`
+	MTU             int       `json:"mtu"`
+	DNS             string    `json:"dns"`
+	EndpointHost    string    `json:"endpointHost"`
+	AllowedNetworks []string  `json:"allowedNetworks"`
+	PublicKey       string    `json:"publicKey"`
+	PrivateKeyPath  string    `json:"-"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+}
+
+// WireGuardPeer is one managed VPN client device profile. Only the peer
+// public key is persisted; client private keys are shown once at creation.
+type WireGuardPeer struct {
+	ID            int64      `json:"id"`
+	Name          string     `json:"name"`
+	Note          string     `json:"note"`
+	Address       string     `json:"address"`
+	PublicKey     string     `json:"publicKey"`
+	Enabled       bool       `json:"enabled"`
+	LastHandshake *time.Time `json:"lastHandshake,omitempty"`
+	RxBytes       int64      `json:"rxBytes"`
+	TxBytes       int64      `json:"txBytes"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
+}

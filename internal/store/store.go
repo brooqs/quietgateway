@@ -49,5 +49,13 @@ type Store interface {
 	UpdateCertificate(ctx context.Context, certificate model.Certificate) (model.Certificate, error)
 	DeleteCertificate(ctx context.Context, id int64) error
 	ListDueCertificates(ctx context.Context, before time.Time) ([]model.Certificate, error)
+
+	GetWireGuardConfig(ctx context.Context) (model.WireGuardConfig, error)
+	SaveWireGuardConfig(ctx context.Context, cfg model.WireGuardConfig) error
+	ListWireGuardPeers(ctx context.Context) ([]model.WireGuardPeer, error)
+	WireGuardPeerByID(ctx context.Context, id int64) (model.WireGuardPeer, error)
+	CreateWireGuardPeer(ctx context.Context, peer model.WireGuardPeer) (model.WireGuardPeer, error)
+	UpdateWireGuardPeer(ctx context.Context, peer model.WireGuardPeer) error
+	DeleteWireGuardPeer(ctx context.Context, id int64) error
 	Close() error
 }
