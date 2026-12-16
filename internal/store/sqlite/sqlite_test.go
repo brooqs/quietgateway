@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/model"
-	"github.com/brooqs/npm-go/internal/store"
+	"github.com/brooqs/quietgateway/internal/model"
+	"github.com/brooqs/quietgateway/internal/store"
 )
 
 func TestProxyHostLifecycle(t *testing.T) {
@@ -50,7 +50,7 @@ func TestProxyHostLifecycle(t *testing.T) {
 		Enabled:          true,
 		AdvancedConfig:   "proxy_read_timeout 600s;",
 		CustomHeaders: []model.ProxyHeader{
-			{Name: "X-Application", Value: "npm-go"},
+			{Name: "X-Application", Value: "quietgateway"},
 		},
 	})
 	if err != nil {
@@ -296,8 +296,8 @@ func TestCertificateLifecycleAndProxyHostAssignment(t *testing.T) {
 	notBefore := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	notAfter := time.Now().UTC().Add(60 * 24 * time.Hour).Truncate(time.Second)
 	created.Status = "issued"
-	created.CertificatePath = "/var/lib/npm-go/certificates/1/fullchain.pem"
-	created.PrivateKeyPath = "/var/lib/npm-go/certificates/1/privkey.pem"
+	created.CertificatePath = "/var/lib/quietgateway/certificates/1/fullchain.pem"
+	created.PrivateKeyPath = "/var/lib/quietgateway/certificates/1/privkey.pem"
 	created.NotBefore = &notBefore
 	created.NotAfter = &notAfter
 	updated, err := db.UpdateCertificate(ctx, created)
@@ -384,7 +384,7 @@ func TestOpenHandlesSpecialCharactersAndRestrictsPermissions(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	databasePath := filepath.Join(directory, "npm-go.db")
+	databasePath := filepath.Join(directory, "quietgateway.db")
 	info, err := os.Stat(databasePath)
 	if err != nil {
 		t.Fatalf("stat database: %v", err)

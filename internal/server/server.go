@@ -20,16 +20,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/accesslist"
-	"github.com/brooqs/npm-go/internal/certificate"
-	"github.com/brooqs/npm-go/internal/model"
-	"github.com/brooqs/npm-go/internal/nginx"
-	"github.com/brooqs/npm-go/internal/npmimport"
-	"github.com/brooqs/npm-go/internal/password"
-	"github.com/brooqs/npm-go/internal/proxyhost"
-	"github.com/brooqs/npm-go/internal/settings"
-	"github.com/brooqs/npm-go/internal/store"
-	"github.com/brooqs/npm-go/internal/ui"
+	"github.com/brooqs/quietgateway/internal/accesslist"
+	"github.com/brooqs/quietgateway/internal/certificate"
+	"github.com/brooqs/quietgateway/internal/model"
+	"github.com/brooqs/quietgateway/internal/nginx"
+	"github.com/brooqs/quietgateway/internal/npmimport"
+	"github.com/brooqs/quietgateway/internal/password"
+	"github.com/brooqs/quietgateway/internal/proxyhost"
+	"github.com/brooqs/quietgateway/internal/settings"
+	"github.com/brooqs/quietgateway/internal/store"
+	"github.com/brooqs/quietgateway/internal/ui"
 )
 
 const (
@@ -83,7 +83,7 @@ func New(options Options) *Server {
 	if sessionTTL <= 0 {
 		sessionTTL = 24 * time.Hour
 	}
-	dummyHash, err := password.Hash("npm-go-invalid-password-placeholder")
+	dummyHash, err := password.Hash("quietgateway-invalid-password-placeholder")
 	if err != nil {
 		logger.Error("generate dummy password hash", "error", err)
 	}
@@ -167,7 +167,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "ok",
-		"service": "npm-go",
+		"service": "quietgateway",
 		"time":    time.Now().UTC(),
 	})
 }
@@ -675,7 +675,7 @@ func (s *Server) handleCreateCertificate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !s.acmeConfigured() {
-		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış. NPM_GO_CLOUDFLARE_API_TOKEN değişkenini ayarlayın.")
+		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış. QUIETGATEWAY_CLOUDFLARE_API_TOKEN değişkenini ayarlayın.")
 		return
 	}
 	if s.dataDir == "" {
@@ -1238,7 +1238,7 @@ func receiveImportUpload(w http.ResponseWriter, r *http.Request, requireHosts bo
 	if err != nil {
 		return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Dosya yükleme isteği multipart/form-data olmalıdır.", err: err}
 	}
-	file, err := os.CreateTemp("", "npm-go-import-*.sqlite")
+	file, err := os.CreateTemp("", "quietgateway-import-*.sqlite")
 	if err != nil {
 		return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "Geçici dosya oluşturulamadı.", err: err}
 	}

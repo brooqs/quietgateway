@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/nginx"
-	"github.com/brooqs/npm-go/internal/server"
-	"github.com/brooqs/npm-go/internal/store/sqlite"
+	"github.com/brooqs/quietgateway/internal/nginx"
+	"github.com/brooqs/quietgateway/internal/server"
+	"github.com/brooqs/quietgateway/internal/store/sqlite"
 )
 
 func TestAuthenticatedProxyHostAPI(t *testing.T) {
@@ -121,7 +121,7 @@ func TestAuthenticatedProxyHostAPI(t *testing.T) {
 		"websocketEnabled":true,
 		"enabled":true,
 		"advancedConfig":"proxy_read_timeout 600s;",
-		"customHeaders":[{"name":"X-Application","value":"npm-go"}]
+		"customHeaders":[{"name":"X-Application","value":"quietgateway"}]
 	}`)
 	create, err := client.Post(httpServer.URL+"/api/proxy-hosts", "application/json", hostBody)
 	if err != nil {
@@ -226,7 +226,7 @@ func TestInvalidNginxCandidateIsNotPersisted(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	manager := nginx.New(
-		"/nonexistent/npm-go-nginx-binary",
+		"/nonexistent/quietgateway-nginx-binary",
 		filepath.Join(t.TempDir(), "nginx.conf"),
 		t.TempDir(),
 		true,
@@ -346,7 +346,7 @@ func TestServesEmbeddedUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read UI: %v", err)
 	}
-	if response.StatusCode != http.StatusOK || !bytes.Contains(body, []byte("npm-go")) {
+	if response.StatusCode != http.StatusOK || !bytes.Contains(body, []byte("QuietGateway")) {
 		t.Fatalf("embedded UI was not served correctly: status=%d", response.StatusCode)
 	}
 }

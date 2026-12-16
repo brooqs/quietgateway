@@ -3,7 +3,7 @@ package proxyhost
 import (
 	"testing"
 
-	"github.com/brooqs/npm-go/internal/model"
+	"github.com/brooqs/quietgateway/internal/model"
 )
 
 func TestValidateNormalizesAndAcceptsProxyHost(t *testing.T) {

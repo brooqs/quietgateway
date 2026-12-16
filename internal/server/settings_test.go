@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/certificate"
-	"github.com/brooqs/npm-go/internal/nginx"
-	"github.com/brooqs/npm-go/internal/server"
-	"github.com/brooqs/npm-go/internal/settings"
-	"github.com/brooqs/npm-go/internal/store/sqlite"
+	"github.com/brooqs/quietgateway/internal/certificate"
+	"github.com/brooqs/quietgateway/internal/nginx"
+	"github.com/brooqs/quietgateway/internal/server"
+	"github.com/brooqs/quietgateway/internal/settings"
+	"github.com/brooqs/quietgateway/internal/store/sqlite"
 )
 
 type fakeConfigurableIssuer struct {

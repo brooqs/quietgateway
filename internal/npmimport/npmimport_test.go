@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/certificate"
-	"github.com/brooqs/npm-go/internal/model"
-	"github.com/brooqs/npm-go/internal/store/sqlite"
+	"github.com/brooqs/quietgateway/internal/certificate"
+	"github.com/brooqs/quietgateway/internal/model"
+	"github.com/brooqs/quietgateway/internal/store/sqlite"
 )
 
 func generateTestCertificate(t *testing.T, domains []string) ([]byte, []byte) {

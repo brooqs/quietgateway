@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brooqs/npm-go/internal/model"
+	"github.com/brooqs/quietgateway/internal/model"
 )
 
 func TestValidateNormalizesClientsAndUsers(t *testing.T) {

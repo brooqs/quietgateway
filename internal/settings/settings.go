@@ -13,8 +13,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/brooqs/npm-go/internal/certificate"
-	"github.com/brooqs/npm-go/internal/store"
+	"github.com/brooqs/quietgateway/internal/certificate"
+	"github.com/brooqs/quietgateway/internal/store"
 )
 
 const (
@@ -328,7 +328,7 @@ func WriteSecretToken(dataDir, token string) error {
 		return fmt.Errorf("restrict secrets directory permissions: %w", err)
 	}
 	path := filepath.Join(directory, secretFileName)
-	temporary, err := os.CreateTemp(directory, ".npm-go-secret-*.tmp")
+	temporary, err := os.CreateTemp(directory, ".quietgateway-secret-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temporary secret file: %w", err)
 	}

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/brooqs/npm-go/internal/store"
-	"github.com/brooqs/npm-go/internal/store/sqlite"
+	"github.com/brooqs/quietgateway/internal/store"
+	"github.com/brooqs/quietgateway/internal/store/sqlite"
 )
 
 func openSettingsTestStore(t *testing.T) (store.Store, string) {

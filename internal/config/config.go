@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Config contains all runtime configuration for npm-go.
+// Config contains all runtime configuration for quietgateway.
 type Config struct {
 	ListenAddr         string
 	DataDir            string
@@ -44,48 +44,48 @@ func Load(args []string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	manageNginx, err := envBool("NPM_GO_MANAGE_NGINX", true)
+	manageNginx, err := envBool("QUIETGATEWAY_MANAGE_NGINX", true)
 	if err != nil {
 		return Config{}, err
 	}
-	secureCookie, err := envBool("NPM_GO_SECURE_COOKIE", false)
+	secureCookie, err := envBool("QUIETGATEWAY_SECURE_COOKIE", false)
 	if err != nil {
 		return Config{}, err
 	}
-	caBundleFromEnvironment := os.Getenv("NPM_GO_NGINX_CA_BUNDLE") != ""
-	verifyUpstreamTLS, err := envBool("NPM_GO_NGINX_VERIFY_UPSTREAM_TLS", true)
+	caBundleFromEnvironment := os.Getenv("QUIETGATEWAY_NGINX_CA_BUNDLE") != ""
+	verifyUpstreamTLS, err := envBool("QUIETGATEWAY_NGINX_VERIFY_UPSTREAM_TLS", true)
 	if err != nil {
 		return Config{}, err
 	}
-	sessionTTL, err := envDuration("NPM_GO_SESSION_TTL", 24*time.Hour)
+	sessionTTL, err := envDuration("QUIETGATEWAY_SESSION_TTL", 24*time.Hour)
 	if err != nil {
 		return Config{}, err
 	}
-	acmeStaging, err := envBool("NPM_GO_ACME_STAGING", false)
+	acmeStaging, err := envBool("QUIETGATEWAY_ACME_STAGING", false)
 	if err != nil {
 		return Config{}, err
 	}
 
 	cfg := Config{
-		ListenAddr:         envString("NPM_GO_LISTEN", "127.0.0.1:8090"),
-		DataDir:            envString("NPM_GO_DATA_DIR", defaultDataDir),
-		AdminEmail:         envString("NPM_GO_ADMIN_EMAIL", "admin@example.com"),
-		AdminPassword:      os.Getenv("NPM_GO_ADMIN_PASSWORD"),
-		NginxBinary:        envString("NPM_GO_NGINX_BINARY", defaultNginxBinary()),
-		NginxConfig:        envString("NPM_GO_NGINX_CONFIG", defaultNginxConfig()),
-		NginxInclude:       envString("NPM_GO_NGINX_INCLUDE_DIR", defaultNginxIncludeDir()),
-		NginxCABundle:      envString("NPM_GO_NGINX_CA_BUNDLE", defaultCABundle()),
+		ListenAddr:         envString("QUIETGATEWAY_LISTEN", "127.0.0.1:8090"),
+		DataDir:            envString("QUIETGATEWAY_DATA_DIR", defaultDataDir),
+		AdminEmail:         envString("QUIETGATEWAY_ADMIN_EMAIL", "admin@example.com"),
+		AdminPassword:      os.Getenv("QUIETGATEWAY_ADMIN_PASSWORD"),
+		NginxBinary:        envString("QUIETGATEWAY_NGINX_BINARY", defaultNginxBinary()),
+		NginxConfig:        envString("QUIETGATEWAY_NGINX_CONFIG", defaultNginxConfig()),
+		NginxInclude:       envString("QUIETGATEWAY_NGINX_INCLUDE_DIR", defaultNginxIncludeDir()),
+		NginxCABundle:      envString("QUIETGATEWAY_NGINX_CA_BUNDLE", defaultCABundle()),
 		ManageNginx:        manageNginx,
 		VerifyUpstreamTLS:  verifyUpstreamTLS,
 		SessionTTL:         sessionTTL,
 		SecureCookie:       secureCookie,
-		TrustedProxies:     splitCSV(os.Getenv("NPM_GO_TRUSTED_PROXIES")),
-		CloudflareAPIToken: stringsTrimSpace(os.Getenv("NPM_GO_CLOUDFLARE_API_TOKEN")),
+		TrustedProxies:     splitCSV(os.Getenv("QUIETGATEWAY_TRUSTED_PROXIES")),
+		CloudflareAPIToken: stringsTrimSpace(os.Getenv("QUIETGATEWAY_CLOUDFLARE_API_TOKEN")),
 		ACMEStaging:        acmeStaging,
-		ACMEDNSResolvers:   splitCSV(envString("NPM_GO_ACME_DNS_RESOLVERS", "1.1.1.1:53,8.8.8.8:53")),
+		ACMEDNSResolvers:   splitCSV(envString("QUIETGATEWAY_ACME_DNS_RESOLVERS", "1.1.1.1:53,8.8.8.8:53")),
 	}
 
-	fs := flag.NewFlagSet("npm-go", flag.ContinueOnError)
+	fs := flag.NewFlagSet("quietgateway", flag.ContinueOnError)
 	fs.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "HTTP listen address")
 	fs.StringVar(&cfg.DataDir, "data-dir", cfg.DataDir, "persistent data directory")
 	fs.StringVar(&cfg.AdminEmail, "admin-email", cfg.AdminEmail, "initial administrator email")
@@ -146,7 +146,7 @@ func Load(args []string) (Config, error) {
 		return Config{}, errors.New("nginx binary, config and include directory are required when nginx management is enabled")
 	}
 	if cfg.ManageNginx && cfg.VerifyUpstreamTLS && stringsTrimSpace(cfg.NginxCABundle) == "" {
-		return Config{}, errors.New("nginx CA bundle is required when upstream TLS verification is enabled; configure NPM_GO_NGINX_CA_BUNDLE or --nginx-ca-bundle, or explicitly disable verification")
+		return Config{}, errors.New("nginx CA bundle is required when upstream TLS verification is enabled; configure QUIETGATEWAY_NGINX_CA_BUNDLE or --nginx-ca-bundle, or explicitly disable verification")
 	}
 	if cfg.ManageNginx && caBundleExplicit && cfg.NginxCABundle != "" {
 		info, err := os.Stat(cfg.NginxCABundle)
@@ -160,7 +160,7 @@ func Load(args []string) (Config, error) {
 	return cfg, nil
 }
 
-// DefaultDataDir returns the operating system's default npm-go data directory.
+// DefaultDataDir returns the operating system's default quietgateway data directory.
 func DefaultDataDir() (string, error) {
 	return defaultDataDir()
 }
@@ -170,7 +170,7 @@ func defaultDataDir() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("determine user config directory: %w", err)
 	}
-	return filepath.Join(base, "npm-go"), nil
+	return filepath.Join(base, "quietgateway"), nil
 }
 
 func defaultNginxBinary() string {

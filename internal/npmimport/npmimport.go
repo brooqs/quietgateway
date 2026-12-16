@@ -1,5 +1,5 @@
 // Package npmimport imports active proxy hosts and certificate metadata from
-// an Nginx Proxy Manager SQLite database into npm-go.
+// an Nginx Proxy Manager SQLite database into quietgateway.
 package npmimport
 
 import (
@@ -17,14 +17,14 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/brooqs/npm-go/internal/certificate"
-	"github.com/brooqs/npm-go/internal/model"
-	"github.com/brooqs/npm-go/internal/proxyhost"
-	"github.com/brooqs/npm-go/internal/store"
+	"github.com/brooqs/quietgateway/internal/certificate"
+	"github.com/brooqs/quietgateway/internal/model"
+	"github.com/brooqs/quietgateway/internal/proxyhost"
+	"github.com/brooqs/quietgateway/internal/store"
 	_ "modernc.org/sqlite"
 )
 
-const pendingCertificateMessage = "Imported from Nginx Proxy Manager without certificate files; renew this certificate to issue it with npm-go"
+const pendingCertificateMessage = "Imported from Nginx Proxy Manager without certificate files; renew this certificate to issue it with quietgateway"
 
 // Options configures an import from Nginx Proxy Manager.
 type Options struct {
@@ -231,7 +231,7 @@ func Run(ctx context.Context, target store.Store, options Options) (Report, erro
 			continue
 		}
 		// A metadata-only certificate is kept as a failed record so the UI can
-		// show it and let the administrator issue it with npm-go later.
+		// show it and let the administrator issue it with quietgateway later.
 		state := certificateState{available: false, domains: modelCertificate.Domains}
 		if !options.DryRun {
 			created, err := target.CreateCertificate(ctx, modelCertificate)

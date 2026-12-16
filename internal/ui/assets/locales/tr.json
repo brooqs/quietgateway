@@ -5,7 +5,7 @@
     "dir": "ltr"
   },
   "messages": {
-    "app.title": "npm-go",
+    "app.title": "QuietGateway",
     "app.tagline": "Proxy Manager",
     "language.label": "Dil",
     "nav.menuLabel": "Ana menü",
@@ -66,7 +66,7 @@
     "certs.heading": "Sertifikalar",
     "certs.description": "Let's Encrypt wildcard ve standart sertifikalarını Cloudflare DNS-01 doğrulaması ile yönetin.",
     "certs.add": "+ Yeni Sertifika",
-    "certs.acmeMissingHtml": "Cloudflare API token yapılandırılmamış. Sertifika almak için servis ortamında <code>NPM_GO_CLOUDFLARE_API_TOKEN</code> değerini ayarlayın.",
+    "certs.acmeMissingHtml": "Cloudflare API token yapılandırılmamış. Sertifika almak için servis ortamında <code>QUIETGATEWAY_CLOUDFLARE_API_TOKEN</code> değerini ayarlayın.",
     "certs.loading": "Sertifikalar yükleniyor...",
     "certs.emptyTitle": "Henüz sertifika yok",
     "certs.emptyTextHtml": "Wildcard sertifika için <code>*.example.com</code> ve <code>example.com</code> domainlerini ekleyin.",
@@ -279,7 +279,7 @@
     "errors.request_too_large": "İstek izin verilen boyutu aşıyor.",
     "errors.rate_limited": "Çok fazla başarısız giriş denemesi yapıldı. Lütfen daha sonra tekrar deneyin.",
     "errors.internal_error": "İşlem tamamlanamadı.",
-    "errors.acme_not_configured": "Cloudflare ACME DNS doğrulaması yapılandırılmamış. NPM_GO_CLOUDFLARE_API_TOKEN değişkenini ayarlayın.",
+    "errors.acme_not_configured": "Cloudflare ACME DNS doğrulaması yapılandırılmamış. QUIETGATEWAY_CLOUDFLARE_API_TOKEN değişkenini ayarlayın.",
     "errors.nginx_disabled": "Nginx yönetimi kapalı.",
     "errors.certificate_in_use": "Sertifika bir proxy host tarafından kullanılıyor; önce host atamasını kaldırın.",
     "errors.certificate_storage_unavailable": "Sertifika veri dizini yapılandırılmamış.",

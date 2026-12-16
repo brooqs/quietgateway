@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/brooqs/npm-go/internal/model"
+	"github.com/brooqs/quietgateway/internal/model"
 )
 
 var (

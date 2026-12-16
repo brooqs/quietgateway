@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/brooqs/npm-go/internal/model"
+	"github.com/brooqs/quietgateway/internal/model"
 )
 
 const (
@@ -194,7 +194,7 @@ func normalizeNetwork(value string) (string, error) {
 
 func writeFileAtomic(path string, content []byte, mode os.FileMode) error {
 	directory := filepath.Dir(path)
-	temporary, err := os.CreateTemp(directory, ".npm-go-access-*.tmp")
+	temporary, err := os.CreateTemp(directory, ".quietgateway-access-*.tmp")
 	if err != nil {
 		return err
 	}

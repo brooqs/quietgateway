@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/accesslist"
-	"github.com/brooqs/npm-go/internal/model"
-	"github.com/brooqs/npm-go/internal/password"
-	"github.com/brooqs/npm-go/internal/store"
+	"github.com/brooqs/quietgateway/internal/accesslist"
+	"github.com/brooqs/quietgateway/internal/model"
+	"github.com/brooqs/quietgateway/internal/password"
+	"github.com/brooqs/quietgateway/internal/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -39,7 +39,7 @@ func Open(dataDir string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve data directory: %w", err)
 	}
-	path := filepath.Join(absoluteDir, "npm-go.db")
+	path := filepath.Join(absoluteDir, "quietgateway.db")
 	dsn, err := sqliteDSN(path)
 	if err != nil {
 		return nil, err

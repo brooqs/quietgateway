@@ -117,7 +117,7 @@ func (i *LegoIssuer) Obtain(ctx context.Context, domains []string, email string)
 	} else {
 		config.CADirURL = lego.LEDirectoryProduction
 	}
-	config.UserAgent = "npm-go"
+	config.UserAgent = "quietgateway"
 	config.Certificate.Timeout = 2 * time.Minute
 
 	providerConfig := cloudflare.NewDefaultConfig()

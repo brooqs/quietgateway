@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/model"
+	"github.com/brooqs/quietgateway/internal/model"
 )
 
 var (

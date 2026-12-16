@@ -1,6 +1,6 @@
 [Unit]
-Description=npm-go reverse proxy manager
-Documentation=https://code.yaman.tr/davuthan/npm-go
+Description=QuietGateway reverse proxy manager
+Documentation=https://code.yaman.tr/davuthan/quietgateway
 After=network-online.target nginx.service
 Wants=network-online.target
 
@@ -8,11 +8,11 @@ Wants=network-online.target
 Type=simple
 User=root
 Group=root
-EnvironmentFile=-/etc/npm-go/npm-go.env
-ExecStart=/usr/bin/npm-go serve --data-dir /var/lib/npm-go
+EnvironmentFile=-/etc/quietgateway/quietgateway.env
+ExecStart=/usr/bin/quietgateway serve --data-dir /var/lib/quietgateway
 Restart=on-failure
 RestartSec=5s
-StateDirectory=npm-go
+StateDirectory=quietgateway
 StateDirectoryMode=0750
 LimitNOFILE=65536
 NoNewPrivileges=true

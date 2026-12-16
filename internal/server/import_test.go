@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/brooqs/npm-go/internal/npmimport"
+	"github.com/brooqs/quietgateway/internal/npmimport"
 )
 
 func createServerImportDatabase(t *testing.T) string {

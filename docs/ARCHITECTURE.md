@@ -1,8 +1,8 @@
-# npm-go architecture
+# QuietGateway architecture
 
 ## 1. Objective
 
-`npm-go` is a reverse proxy management panel similar to Nginx Proxy Manager, implemented with Go, JavaScript, HTML, and CSS, and distributed as a single executable file.
+`QuietGateway` (binary name `quietgateway`) is a reverse proxy management panel similar to Nginx Proxy Manager, implemented with Go, JavaScript, HTML, and CSS, and distributed as a single executable file.
 
 Core goals:
 
@@ -45,7 +45,7 @@ Go HTTP API (127.0.0.1:8090)
    └── SQLite repository
              │
              ▼
-      npm-go.conf
+      quietgateway.conf
              │
              ▼
        nginx -T && include check && reload
@@ -67,7 +67,7 @@ The database change is durable even if the final Nginx reload fails. The API ret
 
 ### 4.1 Go backend
 
-- `cmd/npm-go`: entry point, signal handling, and startup tasks.
+- `cmd/quietgateway`: entry point, signal handling, and startup tasks.
 - `internal/config`: environment, flag, and default configuration.
 - `internal/model`: domain models.
 - `internal/store`: persistence contract.
@@ -95,7 +95,7 @@ A React/Vite frontend can be introduced later without changing the Go backend. O
 
 ### 4.3 Storage
 
-SQLite is stored at `<data-dir>/npm-go.db`. The data directory defaults to the operating system's user configuration directory and can be overridden with `--data-dir` or `NPM_GO_DATA_DIR`.
+SQLite is stored at `<data-dir>/quietgateway.db`. The data directory defaults to the operating system's user configuration directory and can be overridden with `--data-dir` or `QUIETGATEWAY_DATA_DIR`.
 
 Initial tables:
 
@@ -131,7 +131,7 @@ The pure-Go `modernc.org/sqlite` driver is used, allowing static binaries to be 
 
 ### Migration
 
-- CLI: `npm-go import-npm --source <database.sqlite> --data-dir <dir> [--dry-run] [--letsencrypt-dir <dir>]`
+- CLI: `quietgateway import-npm --source <database.sqlite> --data-dir <dir> [--dry-run] [--letsencrypt-dir <dir>]`
 - API preview: `POST /api/import-npm/preview` (multipart `file`, dry-run read)
 - API commit: `POST /api/import-npm/commit` (multipart `file` + JSON `hostIds` array)
 
@@ -208,23 +208,23 @@ Example systemd unit:
 
 ```ini
 [Unit]
-Description=npm-go proxy manager
+Description=quietgateway proxy manager
 After=network-online.target nginx.service
 
 [Service]
 Type=simple
-User=npm-go
-Group=npm-go
-ExecStart=/opt/npm-go/npm-go serve --data-dir /var/lib/npm-go
+User=quietgateway
+Group=quietgateway
+ExecStart=/opt/quietgateway/quietgateway serve --data-dir /var/lib/quietgateway
 Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-The application listens on `127.0.0.1:8090` by default. For public access, place it behind Nginx, terminate TLS there, set `NPM_GO_SECURE_COOKIE=true`, and configure `NPM_GO_TRUSTED_PROXIES` with the addresses of the trusted reverse proxies. The Debian package also includes a `npm-go.service` systemd unit and an example environment file under `/etc/npm-go/npm-go.env.example`. The packaged service uses `/var/lib/npm-go` as its data directory, reads optional settings from `/etc/npm-go/npm-go.env`, and runs as root so it can update `/etc/nginx` and reload Nginx.
+The application listens on `127.0.0.1:8090` by default. For public access, place it behind Nginx, terminate TLS there, set `QUIETGATEWAY_SECURE_COOKIE=true`, and configure `QUIETGATEWAY_TRUSTED_PROXIES` with the addresses of the trusted reverse proxies. The Debian package also includes a `quietgateway.service` systemd unit and an example environment file under `/etc/quietgateway/quietgateway.env.example`. The packaged service uses `/var/lib/quietgateway` as its data directory, reads optional settings from `/etc/quietgateway/quietgateway.env`, and runs as root so it can update `/etc/nginx` and reload Nginx.
 
-The previous default listener was `:8090`. Existing deployments that require direct external access must set `NPM_GO_LISTEN=0.0.0.0:8090` explicitly.
+The previous default listener was `:8090`. Existing deployments that require direct external access must set `QUIETGATEWAY_LISTEN=0.0.0.0:8090` explicitly.
 
 ## 8. Scalability limits
 

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/model"
+	"github.com/brooqs/quietgateway/internal/model"
 )
 
 func TestRenderIncludesOnlyEnabledHosts(t *testing.T) {
@@ -24,7 +24,7 @@ func TestRenderIncludesOnlyEnabledHosts(t *testing.T) {
 			Enabled:        true,
 			AdvancedConfig: "proxy_read_timeout 600s;",
 			CustomHeaders: []model.ProxyHeader{
-				{Name: "X-Application", Value: "npm-go"},
+				{Name: "X-Application", Value: "quietgateway"},
 			},
 		},
 		{
@@ -48,7 +48,7 @@ func TestRenderIncludesOnlyEnabledHosts(t *testing.T) {
 	if !strings.Contains(output, "proxy_pass http://127.0.0.1:8080;") {
 		t.Fatalf("proxy target missing from output:\n%s", output)
 	}
-	if !strings.Contains(output, `proxy_set_header X-Application "npm-go";`) {
+	if !strings.Contains(output, `proxy_set_header X-Application "quietgateway";`) {
 		t.Fatalf("custom header missing from output:\n%s", output)
 	}
 	if !strings.Contains(output, "proxy_read_timeout 600s;") {
@@ -112,8 +112,8 @@ func TestRenderTLSProxyHostWithForceSSL(t *testing.T) {
 		Enabled:            true,
 		CertificateID:      &certificateID,
 		ForceSSL:           true,
-		SSLCertificatePath: "/var/lib/npm-go/certificates/7/fullchain.pem",
-		SSLPrivateKeyPath:  "/var/lib/npm-go/certificates/7/privkey.pem",
+		SSLCertificatePath: "/var/lib/quietgateway/certificates/7/fullchain.pem",
+		SSLPrivateKeyPath:  "/var/lib/quietgateway/certificates/7/privkey.pem",
 	}})
 	if err != nil {
 		t.Fatalf("render TLS configuration: %v", err)
@@ -122,8 +122,8 @@ func TestRenderTLSProxyHostWithForceSSL(t *testing.T) {
 	for _, expected := range []string{
 		"listen 443 ssl;",
 		"listen [::]:443 ssl;",
-		`ssl_certificate "/var/lib/npm-go/certificates/7/fullchain.pem";`,
-		`ssl_certificate_key "/var/lib/npm-go/certificates/7/privkey.pem";`,
+		`ssl_certificate "/var/lib/quietgateway/certificates/7/fullchain.pem";`,
+		`ssl_certificate_key "/var/lib/quietgateway/certificates/7/privkey.pem";`,
 		"ssl_protocols TLSv1.2 TLSv1.3;",
 		"return 301 https://$host$request_uri;",
 	} {
@@ -150,8 +150,8 @@ func TestRenderTLSProxyHostWithoutForceSSLProxiesBothSchemes(t *testing.T) {
 		Enabled:            true,
 		CertificateID:      &certificateID,
 		ForceSSL:           false,
-		SSLCertificatePath: "/var/lib/npm-go/certificates/8/fullchain.pem",
-		SSLPrivateKeyPath:  "/var/lib/npm-go/certificates/8/privkey.pem",
+		SSLCertificatePath: "/var/lib/quietgateway/certificates/8/fullchain.pem",
+		SSLPrivateKeyPath:  "/var/lib/quietgateway/certificates/8/privkey.pem",
 	}})
 	if err != nil {
 		t.Fatalf("render TLS configuration: %v", err)
@@ -196,7 +196,7 @@ func TestRenderAccessListDirectives(t *testing.T) {
 			Name:         "Office",
 			SatisfyAny:   true,
 			PassAuth:     false,
-			AuthFilePath: "/var/lib/npm-go/access-lists/3/htpasswd",
+			AuthFilePath: "/var/lib/quietgateway/access-lists/3/htpasswd",
 			Clients: []model.AccessListClient{
 				{Address: "10.0.0.0/8", Directive: "allow"},
 				{Address: "10.0.0.9", Directive: "deny"},
@@ -210,7 +210,7 @@ func TestRenderAccessListDirectives(t *testing.T) {
 	output := string(content)
 	for _, expected := range []string{
 		`auth_basic "Authorization required";`,
-		`auth_basic_user_file "/var/lib/npm-go/access-lists/3/htpasswd";`,
+		`auth_basic_user_file "/var/lib/quietgateway/access-lists/3/htpasswd";`,
 		`proxy_set_header Authorization "";`,
 		"allow 10.0.0.0/8;",
 		"deny 10.0.0.9;",
@@ -238,7 +238,7 @@ func TestRenderAccessListPassAuthAndSatisfyAll(t *testing.T) {
 			Name:         "Pass auth",
 			SatisfyAny:   false,
 			PassAuth:     true,
-			AuthFilePath: "/var/lib/npm-go/access-lists/4/htpasswd",
+			AuthFilePath: "/var/lib/quietgateway/access-lists/4/htpasswd",
 			Clients:      []model.AccessListClient{{Address: "all", Directive: "allow"}},
 			Users:        []model.AccessListUser{{Username: "ops", PasswordHash: "{SHA}test"}},
 		},
@@ -648,13 +648,13 @@ if [ "$1" != "-T" ]; then exit 0; fi
 if [ "$3" = "%s" ]; then echo 'live main config used for staging' >&2; exit 1; fi
 include_line=$(grep 'include ' "$3" | head -n 1)
 staged_dir=$(printf '%%s' "$include_line" | sed -e 's/^[[:space:]]*include[[:space:]]*//' -e 's/\/\*\.conf;$//')
-staged_generated="$staged_dir/npm-go.conf"
+staged_generated="$staged_dir/quietgateway.conf"
 if [ "$staged_generated" = "%s" ]; then echo 'live candidate path used' >&2; exit 1; fi
 if [ ! -f "$staged_generated" ]; then echo 'staged candidate missing' >&2; exit 1; fi
 if [ ! -e "$staged_dir/other.conf" ]; then echo 'other include not staged' >&2; exit 1; fi
 if ! grep -q 'valid.example.com' "$staged_generated"; then echo 'candidate content missing' >&2; exit 1; fi
 if ! grep -q 'published.example.com' "%s"; then echo 'published configuration was overwritten' >&2; exit 1; fi
-if [ -e "%s/.npm-go-fail" ]; then echo 'invalid candidate' >&2; exit 1; fi
+if [ -e "%s/.quietgateway-fail" ]; then echo 'invalid candidate' >&2; exit 1; fi
 echo "# configuration file $staged_generated:"
 `, mainConfig, generatedPath, generatedPath, directory)
 	if err := os.WriteFile(fakeNginx, []byte(script), 0o750); err != nil {
@@ -684,7 +684,7 @@ echo "# configuration file $staged_generated:"
 		t.Fatal("candidate validation must not claim the live configuration was verified")
 	}
 
-	if err := os.WriteFile(filepath.Join(directory, ".npm-go-fail"), []byte("fail"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, ".quietgateway-fail"), []byte("fail"), 0o600); err != nil {
 		t.Fatalf("create failure marker: %v", err)
 	}
 	if err := manager.Validate(context.Background(), hosts); err == nil {

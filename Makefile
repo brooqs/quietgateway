@@ -1,4 +1,4 @@
-BINARY ?= dist/npm-go
+BINARY ?= dist/quietgateway
 VERSION ?= dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
@@ -6,10 +6,10 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 
 build:
 	mkdir -p dist
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/npm-go
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/quietgateway
 
 run:
-	go run ./cmd/npm-go --data-dir ./data --manage-nginx=false
+	go run ./cmd/quietgateway --data-dir ./data --manage-nginx=false
 
 test:
 	go test ./...

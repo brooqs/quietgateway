@@ -8,17 +8,17 @@ import (
 )
 
 func TestLoadUsesLoopbackByDefault(t *testing.T) {
-	t.Setenv("NPM_GO_LISTEN", "")
-	t.Setenv("NPM_GO_MANAGE_NGINX", "")
-	t.Setenv("NPM_GO_SECURE_COOKIE", "")
-	t.Setenv("NPM_GO_SESSION_TTL", "")
-	t.Setenv("NPM_GO_NGINX_CA_BUNDLE", "")
+	t.Setenv("QUIETGATEWAY_LISTEN", "")
+	t.Setenv("QUIETGATEWAY_MANAGE_NGINX", "")
+	t.Setenv("QUIETGATEWAY_SECURE_COOKIE", "")
+	t.Setenv("QUIETGATEWAY_SESSION_TTL", "")
+	t.Setenv("QUIETGATEWAY_NGINX_CA_BUNDLE", "")
 	if runtime.GOOS == "windows" {
 		caBundle := filepath.Join(t.TempDir(), "ca.pem")
 		if err := os.WriteFile(caBundle, []byte("test"), 0o600); err != nil {
 			t.Fatalf("write test CA bundle: %v", err)
 		}
-		t.Setenv("NPM_GO_NGINX_CA_BUNDLE", caBundle)
+		t.Setenv("QUIETGATEWAY_NGINX_CA_BUNDLE", caBundle)
 	}
 
 	cfg, err := Load(nil)
@@ -49,8 +49,8 @@ func TestPlatformNginxDefaults(t *testing.T) {
 }
 
 func TestLoadRejectsEmptyCABundleWhenVerificationEnabled(t *testing.T) {
-	t.Setenv("NPM_GO_MANAGE_NGINX", "true")
-	t.Setenv("NPM_GO_NGINX_VERIFY_UPSTREAM_TLS", "true")
+	t.Setenv("QUIETGATEWAY_MANAGE_NGINX", "true")
+	t.Setenv("QUIETGATEWAY_NGINX_VERIFY_UPSTREAM_TLS", "true")
 	_, err := Load([]string{"--nginx-ca-bundle="})
 	if err == nil {
 		t.Fatal("expected empty CA bundle with verification enabled to be rejected")
@@ -58,8 +58,8 @@ func TestLoadRejectsEmptyCABundleWhenVerificationEnabled(t *testing.T) {
 }
 
 func TestLoadAllowsEmptyCABundleWhenVerificationDisabled(t *testing.T) {
-	t.Setenv("NPM_GO_MANAGE_NGINX", "true")
-	t.Setenv("NPM_GO_NGINX_VERIFY_UPSTREAM_TLS", "false")
+	t.Setenv("QUIETGATEWAY_MANAGE_NGINX", "true")
+	t.Setenv("QUIETGATEWAY_NGINX_VERIFY_UPSTREAM_TLS", "false")
 	cfg, err := Load([]string{"--nginx-ca-bundle="})
 	if err != nil {
 		t.Fatalf("load config: %v", err)
@@ -71,21 +71,21 @@ func TestLoadAllowsEmptyCABundleWhenVerificationDisabled(t *testing.T) {
 
 func TestLoadRejectsMalformedEnvironmentValues(t *testing.T) {
 	t.Run("boolean", func(t *testing.T) {
-		t.Setenv("NPM_GO_MANAGE_NGINX", "flase")
+		t.Setenv("QUIETGATEWAY_MANAGE_NGINX", "flase")
 		if _, err := Load(nil); err == nil {
 			t.Fatal("expected malformed boolean to be rejected")
 		}
 	})
 
 	t.Run("duration", func(t *testing.T) {
-		t.Setenv("NPM_GO_SESSION_TTL", "tomorrow")
+		t.Setenv("QUIETGATEWAY_SESSION_TTL", "tomorrow")
 		if _, err := Load(nil); err == nil {
 			t.Fatal("expected malformed duration to be rejected")
 		}
 	})
 
 	t.Run("acme staging", func(t *testing.T) {
-		t.Setenv("NPM_GO_ACME_STAGING", "sometimes")
+		t.Setenv("QUIETGATEWAY_ACME_STAGING", "sometimes")
 		if _, err := Load(nil); err == nil {
 			t.Fatal("expected malformed ACME staging boolean to be rejected")
 		}
@@ -93,9 +93,9 @@ func TestLoadRejectsMalformedEnvironmentValues(t *testing.T) {
 }
 
 func TestLoadReadsCloudflareACMEConfiguration(t *testing.T) {
-	t.Setenv("NPM_GO_CLOUDFLARE_API_TOKEN", "  cloudflare-test-token  ")
-	t.Setenv("NPM_GO_ACME_STAGING", "true")
-	t.Setenv("NPM_GO_ACME_DNS_RESOLVERS", "9.9.9.9:53, [2606:4700:4700::1111]:53")
+	t.Setenv("QUIETGATEWAY_CLOUDFLARE_API_TOKEN", "  cloudflare-test-token  ")
+	t.Setenv("QUIETGATEWAY_ACME_STAGING", "true")
+	t.Setenv("QUIETGATEWAY_ACME_DNS_RESOLVERS", "9.9.9.9:53, [2606:4700:4700::1111]:53")
 	cfg, err := Load(nil)
 	if err != nil {
 		t.Fatalf("load config: %v", err)
@@ -109,29 +109,29 @@ func TestLoadReadsCloudflareACMEConfiguration(t *testing.T) {
 }
 
 func TestLoadRejectsInvalidACMEDNSResolver(t *testing.T) {
-	t.Setenv("NPM_GO_ACME_DNS_RESOLVERS", "not-a-resolver")
+	t.Setenv("QUIETGATEWAY_ACME_DNS_RESOLVERS", "not-a-resolver")
 	if _, err := Load(nil); err == nil {
 		t.Fatal("expected invalid ACME DNS resolver to be rejected")
 	}
 }
 
 func TestLoadRejectsMissingExplicitCABundle(t *testing.T) {
-	t.Setenv("NPM_GO_MANAGE_NGINX", "true")
-	t.Setenv("NPM_GO_NGINX_CA_BUNDLE", "/nonexistent/npm-go-test-ca.pem")
+	t.Setenv("QUIETGATEWAY_MANAGE_NGINX", "true")
+	t.Setenv("QUIETGATEWAY_NGINX_CA_BUNDLE", "/nonexistent/quietgateway-test-ca.pem")
 	if _, err := Load(nil); err == nil {
 		t.Fatal("expected missing explicit CA bundle to be rejected")
 	}
 }
 
 func TestLoadRejectsInvalidTrustedProxy(t *testing.T) {
-	t.Setenv("NPM_GO_TRUSTED_PROXIES", "not-an-ip")
+	t.Setenv("QUIETGATEWAY_TRUSTED_PROXIES", "not-an-ip")
 	if _, err := Load(nil); err == nil {
 		t.Fatal("expected invalid trusted proxy to be rejected")
 	}
 }
 
 func TestCommandLineOverridesEnvironment(t *testing.T) {
-	t.Setenv("NPM_GO_LISTEN", "127.0.0.1:9000")
+	t.Setenv("QUIETGATEWAY_LISTEN", "127.0.0.1:9000")
 	cfg, err := Load([]string{"--listen", "127.0.0.1:9100"})
 	if err != nil {
 		t.Fatalf("load config: %v", err)

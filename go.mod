@@ -1,4 +1,4 @@
-module github.com/brooqs/npm-go
+module github.com/brooqs/quietgateway
 
 go 1.25.0
 

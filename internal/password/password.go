@@ -1,5 +1,5 @@
 // Package password provides the password policy and hashing helpers used by
-// npm-go. Bcrypt is limited to 72 bytes of input, so passwords are SHA-256
+// quietgateway. Bcrypt is limited to 72 bytes of input, so passwords are SHA-256
 // pre-hashed before bcrypt. The prefix keeps legacy bcrypt-only hashes
 // verifiable during the mandatory password-rotation period.
 package password

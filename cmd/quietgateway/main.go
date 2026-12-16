@@ -15,15 +15,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/certificate"
-	"github.com/brooqs/npm-go/internal/config"
-	"github.com/brooqs/npm-go/internal/nginx"
-	"github.com/brooqs/npm-go/internal/npmimport"
-	"github.com/brooqs/npm-go/internal/password"
-	"github.com/brooqs/npm-go/internal/server"
-	"github.com/brooqs/npm-go/internal/settings"
-	"github.com/brooqs/npm-go/internal/store"
-	"github.com/brooqs/npm-go/internal/store/sqlite"
+	"github.com/brooqs/quietgateway/internal/certificate"
+	"github.com/brooqs/quietgateway/internal/config"
+	"github.com/brooqs/quietgateway/internal/nginx"
+	"github.com/brooqs/quietgateway/internal/npmimport"
+	"github.com/brooqs/quietgateway/internal/password"
+	"github.com/brooqs/quietgateway/internal/server"
+	"github.com/brooqs/quietgateway/internal/settings"
+	"github.com/brooqs/quietgateway/internal/store"
+	"github.com/brooqs/quietgateway/internal/store/sqlite"
 )
 
 var version = "dev"
@@ -33,7 +33,7 @@ func main() {
 		if errors.Is(err, flag.ErrHelp) {
 			return
 		}
-		fmt.Fprintf(os.Stderr, "npm-go: %v\n", err)
+		fmt.Fprintf(os.Stderr, "quietgateway: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -143,7 +143,7 @@ func run() error {
 
 	serverErrors := make(chan error, 1)
 	go func() {
-		logger.Info("npm-go started",
+		logger.Info("quietgateway started",
 			"version", version,
 			"address", cfg.ListenAddr,
 			"data_dir", cfg.DataDir,
@@ -170,7 +170,7 @@ func run() error {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown HTTP server: %w", err)
 	}
-	logger.Info("npm-go stopped")
+	logger.Info("quietgateway stopped")
 	return nil
 }
 
@@ -200,18 +200,18 @@ func runImportNPM(args []string) error {
 	if err != nil {
 		return err
 	}
-	dataDirectoryDefault := os.Getenv("NPM_GO_DATA_DIR")
+	dataDirectoryDefault := os.Getenv("QUIETGATEWAY_DATA_DIR")
 	if dataDirectoryDefault == "" {
 		dataDirectoryDefault = defaultDataDirectory
 	}
-	emailDefault := os.Getenv("NPM_GO_ADMIN_EMAIL")
+	emailDefault := os.Getenv("QUIETGATEWAY_ADMIN_EMAIL")
 	if emailDefault == "" {
 		emailDefault = "admin@example.com"
 	}
 
-	flags := flag.NewFlagSet("npm-go import-npm", flag.ContinueOnError)
+	flags := flag.NewFlagSet("quietgateway import-npm", flag.ContinueOnError)
 	sourcePath := flags.String("source", "", "path to Nginx Proxy Manager database.sqlite (read-only)")
-	dataDirectory := flags.String("data-dir", dataDirectoryDefault, "npm-go persistent data directory")
+	dataDirectory := flags.String("data-dir", dataDirectoryDefault, "quietgateway persistent data directory")
 	email := flags.String("email", emailDefault, "fallback ACME email for imported certificates")
 	letsEncryptDir := flags.String("letsencrypt-dir", "", "optional Nginx Proxy Manager /etc/letsencrypt or /etc/letsencrypt/live directory for importing Let's Encrypt files")
 	dryRun := flags.Bool("dry-run", false, "validate and report without writing changes")
@@ -269,7 +269,7 @@ func runImportNPM(args []string) error {
 		fmt.Printf("warning: %s\n", warning)
 	}
 	if !report.DryRun {
-		fmt.Println("Import complete. Restart npm-go to apply the imported Nginx configuration.")
+		fmt.Println("Import complete. Restart quietgateway to apply the imported Nginx configuration.")
 	}
 	return nil
 }
@@ -279,16 +279,16 @@ func runResetPassword(args []string) error {
 	if err != nil {
 		return err
 	}
-	dataDirectoryDefault := os.Getenv("NPM_GO_DATA_DIR")
+	dataDirectoryDefault := os.Getenv("QUIETGATEWAY_DATA_DIR")
 	if dataDirectoryDefault == "" {
 		dataDirectoryDefault = defaultDataDirectory
 	}
-	emailDefault := os.Getenv("NPM_GO_ADMIN_EMAIL")
+	emailDefault := os.Getenv("QUIETGATEWAY_ADMIN_EMAIL")
 	if emailDefault == "" {
 		emailDefault = "admin@example.com"
 	}
 
-	flags := flag.NewFlagSet("npm-go reset-password", flag.ContinueOnError)
+	flags := flag.NewFlagSet("quietgateway reset-password", flag.ContinueOnError)
 	dataDirectory := flags.String("data-dir", dataDirectoryDefault, "persistent data directory")
 	email := flags.String("email", emailDefault, "administrator email")
 	if err := flags.Parse(args); err != nil {
@@ -306,7 +306,7 @@ func runResetPassword(args []string) error {
 		return errors.New("administrator email cannot be empty")
 	}
 
-	passwordValue := os.Getenv("NPM_GO_ADMIN_PASSWORD")
+	passwordValue := os.Getenv("QUIETGATEWAY_ADMIN_PASSWORD")
 	generated := false
 	if passwordValue == "" {
 		passwordValue, err = generatePassword()

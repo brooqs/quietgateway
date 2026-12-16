@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brooqs/npm-go/internal/model"
+	"github.com/brooqs/quietgateway/internal/model"
 )
 
 func TestAccessListAPIAndProxyHostAssignment(t *testing.T) {

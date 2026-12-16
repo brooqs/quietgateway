@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brooqs/npm-go/internal/proxyhost"
+	"github.com/brooqs/quietgateway/internal/proxyhost"
 )
 
 const (
@@ -153,7 +153,7 @@ func RemoveBundle(dataDir string, id int64) error {
 
 func writeFileAtomic(path string, content []byte, mode os.FileMode) error {
 	directory := filepath.Dir(path)
-	temporary, err := os.CreateTemp(directory, ".npm-go-cert-*.tmp")
+	temporary, err := os.CreateTemp(directory, ".quietgateway-cert-*.tmp")
 	if err != nil {
 		return err
 	}

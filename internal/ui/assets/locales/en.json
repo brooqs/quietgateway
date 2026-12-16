@@ -5,7 +5,7 @@
     "dir": "ltr"
   },
   "messages": {
-    "app.title": "npm-go",
+    "app.title": "QuietGateway",
     "app.tagline": "Proxy Manager",
     "language.label": "Language",
     "nav.menuLabel": "Main menu",
@@ -66,7 +66,7 @@
     "certs.heading": "Certificates",
     "certs.description": "Manage Let's Encrypt wildcard and standard certificates with Cloudflare DNS-01 validation.",
     "certs.add": "+ New Certificate",
-    "certs.acmeMissingHtml": "Cloudflare API token is not configured. Set <code>NPM_GO_CLOUDFLARE_API_TOKEN</code> in the service environment to issue certificates.",
+    "certs.acmeMissingHtml": "Cloudflare API token is not configured. Set <code>QUIETGATEWAY_CLOUDFLARE_API_TOKEN</code> in the service environment to issue certificates.",
     "certs.loading": "Loading certificates...",
     "certs.emptyTitle": "No certificates yet",
     "certs.emptyTextHtml": "Add <code>*.example.com</code> and <code>example.com</code> domains for a wildcard certificate.",
@@ -279,7 +279,7 @@
     "errors.request_too_large": "Request exceeds the allowed size.",
     "errors.rate_limited": "Too many failed login attempts. Please try again later.",
     "errors.internal_error": "The operation could not be completed.",
-    "errors.acme_not_configured": "Cloudflare ACME DNS validation is not configured. Set NPM_GO_CLOUDFLARE_API_TOKEN.",
+    "errors.acme_not_configured": "Cloudflare ACME DNS validation is not configured. Set QUIETGATEWAY_CLOUDFLARE_API_TOKEN.",
     "errors.nginx_disabled": "Nginx management is disabled.",
     "errors.certificate_in_use": "The certificate is used by a proxy host; remove the host assignment first.",
     "errors.certificate_storage_unavailable": "Certificate data directory is not configured.",
