@@ -134,13 +134,6 @@ func (f *FakeBackend) Snapshot() (applied, down int, cfg *model.WireGuardConfig,
 	return f.applied, f.down, f.lastCfg, f.lastKey, append([]model.WireGuardPeer(nil), f.lastPeers...)
 }
 
-// PlatformBackend returns the backend for the current platform. The real
-// Linux netlink backend lands with the platform integration commit; until
-// then every platform uses the fake backend so the service stays safe.
-func PlatformBackend() (Backend, error) {
-	return NewFakeBackend(), nil
-}
-
 var _ Backend = (*FakeBackend)(nil)
 
 // enabledPeers filters a peer list to enabled entries, keeping the order.

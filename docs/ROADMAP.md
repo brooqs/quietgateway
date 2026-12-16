@@ -67,19 +67,20 @@
 - systemd service unit included in the Debian package (completed)
 - Platform-specific Nginx binaries distributed as packages
 
-## Phase 6 — VPN-first private gateway (planned)
+## Phase 6 — VPN-first private gateway (in progress)
 
 See `DESIGN-VPN-FIRST.md` for the full design.
 
 - Rename to QuietGateway: binary, systemd service, data/config paths, and
-  environment prefix (completed first, before the VPN work)
+  environment prefix (completed)
 - WireGuard server module (Linux): managed interface, peer CRUD, one-time
-  client config/QR, handshake status
+  client config/QR, handshake status, netlink/wgctrl runtime backend
+  (completed)
+- Panel/Nginx listen address bound to the access mode (local/vpn/public)
 - nftables-based firewall with bootstrap/secure modes, delayed rollback, and
   silent-drop policies
 - In-kernel SSH port knocking via nftables dynamic sets
 - VPS setup command with non-ephemeral random WireGuard port selection
-- Panel/Nginx listen address bound to the access mode (local/vpn/public)
 
 ## Quality gates
 
