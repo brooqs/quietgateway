@@ -1,0 +1,41 @@
+name: release
+
+# Runs on GitHub when a tag is pushed. Tags arrive through the Gitea
+# push mirror, so a single tag on the internal Gitea instance publishes
+# a release here automatically. GITHUB_TOKEN is provided by Actions;
+# no repository secret is required for public repositories.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Run tests
+        run: go test ./...
+
+      - name: Build Debian packages and publish release
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "v2.20.0"
+          args: release --clean -f .goreleaser-github.yml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

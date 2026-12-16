@@ -79,28 +79,23 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 The `serve` command is optional; `quietgateway --data-dir ./data` is equivalent.
 
-### Debian packages and Gitea releases
+### Debian packages and releases
 
-Releases are automated by the Gitea Actions workflow at `.gitea/workflows/release.yml`. Pushing a tag matching `v*` runs the tests and invokes GoReleaser to build and publish:
+Releases are automated with GoReleaser. Pushing a tag matching `v*` runs the tests and builds and publishes Debian packages:
 
 - `quietgateway_<version>_amd64.deb`
 - `quietgateway_<version>_arm64.deb`
 - `checksums.txt`
 
-Only Debian packages are produced in this initial packaging stage; snapshots can be built locally with GoReleaser v2:
+The project is developed on a private Gitea instance and mirrored to GitHub. On GitHub, the mirrored tag triggers `.github/workflows/release.yml`, which publishes the release artifacts at `https://github.com/brooqs/quietgateway/releases`; no repository secret is required there because public repositories get an automatic workflow token. Both pipelines use GoReleaser v2: `.goreleaser.yml` targets the internal Gitea instance and `.goreleaser-github.yml` targets GitHub.
+
+Snapshots can be built locally with GoReleaser v2:
 
 ```bash
 goreleaser release --snapshot --clean
 ```
 
-To create a release from Gitea:
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The workflow needs an online Gitea Actions runner and uses the job token exposed as `secrets.GITEA_TOKEN`. Install a downloaded package on Debian/Ubuntu with:
+Install a downloaded package on Debian/Ubuntu with:
 
 ```bash
 sudo apt install ./quietgateway_<version>_amd64.deb
@@ -379,4 +374,8 @@ The current test suite covers:
 
 ## License
 
-No open-source license has been selected yet. Add a `LICENSE` file before distributing the project publicly.
+QuietGateway is licensed under the Apache License, Version 2.0. See the `LICENSE` file for the full text.
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this project except in compliance with the License. You may obtain a copy of the License at <http://www.apache.org/licenses/LICENSE-2.0>.
+
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.

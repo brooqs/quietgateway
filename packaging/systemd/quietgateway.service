@@ -1,6 +1,6 @@
 [Unit]
 Description=QuietGateway reverse proxy manager
-Documentation=https://code.yaman.tr/davuthan/quietgateway
+Documentation=https://github.com/brooqs/quietgateway
 After=network-online.target nginx.service
 Wants=network-online.target
 

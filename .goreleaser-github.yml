@@ -1,0 +1,93 @@
+version: 2
+
+# GitHub publishing config. The project develops on an internal Gitea
+# instance and mirrors to GitHub; the mirrored tag triggers the GitHub
+# Actions workflow, which uses this file. GITHUB_TOKEN is automatic.
+
+project_name: quietgateway
+
+builds:
+  - id: quietgateway
+    main: ./cmd/quietgateway
+    binary: quietgateway
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    flags:
+      - -trimpath
+
+# Debian packages only, matching the Gitea release pipeline.
+archives:
+  - formats: [none]
+
+checksum:
+  name_template: checksums.txt
+
+nfpms:
+  - id: quietgateway-deb
+    ids:
+      - quietgateway
+    package_name: quietgateway
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: quietgateway
+    homepage: https://github.com/brooqs/quietgateway
+    maintainer: davuthan <davuthan@yaman.tr>
+    description: |-
+      QuietGateway reverse proxy management panel.
+      Single-binary Go application with an embedded web UI and a
+      VPN-first private gateway roadmap.
+    license: Apache-2.0
+    formats:
+      - deb
+    bindir: /usr/bin
+    section: net
+    priority: optional
+    recommends:
+      - nginx
+      - ca-certificates
+    contents:
+      - src: README.md
+        dst: /usr/share/doc/quietgateway/README.md
+        file_info:
+          mode: 0644
+      - src: docs/ARCHITECTURE.md
+        dst: /usr/share/doc/quietgateway/ARCHITECTURE.md
+        file_info:
+          mode: 0644
+      - src: docs/ROADMAP.md
+        dst: /usr/share/doc/quietgateway/ROADMAP.md
+        file_info:
+          mode: 0644
+      - src: LICENSE
+        dst: /usr/share/doc/quietgateway/LICENSE
+        file_info:
+          mode: 0644
+      - src: packaging/systemd/quietgateway.service
+        dst: /lib/systemd/system/quietgateway.service
+        file_info:
+          mode: 0644
+      - src: packaging/systemd/quietgateway.env.example
+        dst: /etc/quietgateway/quietgateway.env.example
+        type: config
+        file_info:
+          mode: 0640
+    scripts:
+      postinstall: packaging/debian/postinstall.sh
+      postremove: packaging/debian/postremove.sh
+    deb:
+      lintian_overrides:
+        - statically-linked-binary
+        - changelog-file-missing-in-native-package
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
