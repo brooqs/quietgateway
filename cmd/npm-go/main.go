@@ -18,6 +18,7 @@ import (
 	"github.com/brooqs/npm-go/internal/certificate"
 	"github.com/brooqs/npm-go/internal/config"
 	"github.com/brooqs/npm-go/internal/nginx"
+	"github.com/brooqs/npm-go/internal/npmimport"
 	"github.com/brooqs/npm-go/internal/password"
 	"github.com/brooqs/npm-go/internal/server"
 	"github.com/brooqs/npm-go/internal/store"
@@ -39,6 +40,9 @@ func main() {
 func run() error {
 	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
 		return runResetPassword(os.Args[2:])
+	}
+	if len(os.Args) > 1 && os.Args[1] == "import-npm" {
+		return runImportNPM(os.Args[2:])
 	}
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
@@ -173,6 +177,85 @@ func startCertificateRenewal(ctx context.Context, appServer *server.Server, logg
 			}
 		}
 	}()
+}
+
+func runImportNPM(args []string) error {
+	defaultDataDirectory, err := config.DefaultDataDir()
+	if err != nil {
+		return err
+	}
+	dataDirectoryDefault := os.Getenv("NPM_GO_DATA_DIR")
+	if dataDirectoryDefault == "" {
+		dataDirectoryDefault = defaultDataDirectory
+	}
+	emailDefault := os.Getenv("NPM_GO_ADMIN_EMAIL")
+	if emailDefault == "" {
+		emailDefault = "admin@example.com"
+	}
+
+	flags := flag.NewFlagSet("npm-go import-npm", flag.ContinueOnError)
+	sourcePath := flags.String("source", "", "path to Nginx Proxy Manager database.sqlite (read-only)")
+	dataDirectory := flags.String("data-dir", dataDirectoryDefault, "npm-go persistent data directory")
+	email := flags.String("email", emailDefault, "fallback ACME email for imported certificates")
+	letsEncryptDir := flags.String("letsencrypt-dir", "", "optional Nginx Proxy Manager /etc/letsencrypt or /etc/letsencrypt/live directory for importing Let's Encrypt files")
+	dryRun := flags.Bool("dry-run", false, "validate and report without writing changes")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("unexpected argument: %s", flags.Arg(0))
+	}
+	*sourcePath = strings.TrimSpace(*sourcePath)
+	*dataDirectory = strings.TrimSpace(*dataDirectory)
+	*email = strings.TrimSpace(*email)
+	*letsEncryptDir = strings.TrimSpace(*letsEncryptDir)
+	if *sourcePath == "" {
+		return errors.New("--source is required (path to Nginx Proxy Manager database.sqlite)")
+	}
+	if *dataDirectory == "" {
+		return errors.New("data directory cannot be empty")
+	}
+	sourceInfo, err := os.Stat(*sourcePath)
+	if err != nil {
+		return fmt.Errorf("source database is not accessible: %w", err)
+	}
+	if !sourceInfo.Mode().IsRegular() {
+		return errors.New("source database must be a regular file")
+	}
+
+	ctx := context.Background()
+	database, err := sqlite.Open(*dataDirectory)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	if err := database.Migrate(ctx); err != nil {
+		return err
+	}
+	report, err := npmimport.Run(ctx, database, npmimport.Options{
+		SourcePath:     *sourcePath,
+		DataDir:        *dataDirectory,
+		DefaultEmail:   *email,
+		LetsEncryptDir: *letsEncryptDir,
+		DryRun:         *dryRun,
+	})
+	if err != nil {
+		return err
+	}
+	if report.DryRun {
+		fmt.Println("Dry run: no changes were written.")
+	}
+	fmt.Printf("Certificates: scanned=%d imported=%d pending-renewal=%d skipped=%d\n",
+		report.CertificatesScanned, report.CertificatesImported, report.CertificatesPending, report.CertificatesSkipped)
+	fmt.Printf("Proxy hosts: scanned=%d imported=%d skipped=%d\n",
+		report.HostsScanned, report.HostsImported, report.HostsSkipped)
+	for _, warning := range report.Warnings {
+		fmt.Printf("warning: %s\n", warning)
+	}
+	if !report.DryRun {
+		fmt.Println("Import complete. Restart npm-go to apply the imported Nginx configuration.")
+	}
+	return nil
 }
 
 func runResetPassword(args []string) error {

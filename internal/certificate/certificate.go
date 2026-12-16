@@ -14,8 +14,12 @@ import (
 )
 
 const (
-	// ProviderCloudflare is the only supported ACME DNS-01 provider.
+	// ProviderCloudflare is the ACME DNS-01 provider.
 	ProviderCloudflare = "cloudflare"
+	// ProviderImported identifies a custom certificate imported from an existing installation.
+	ProviderImported = "imported"
+	// ProviderLetsEncrypt identifies a Let's Encrypt certificate imported from Nginx Proxy Manager.
+	ProviderLetsEncrypt = "letsencrypt"
 	// StatusPending means issuance is in progress.
 	StatusPending = "pending"
 	// StatusIssued means a valid certificate bundle is available.

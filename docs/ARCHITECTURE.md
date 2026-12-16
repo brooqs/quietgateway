@@ -74,6 +74,7 @@ The database change is durable even if the final Nginx reload fails. The API ret
 - `internal/store/sqlite`: pure-Go SQLite implementation.
 - `internal/nginx`: validation, rendering, atomic writes, testing, and reload.
 - `internal/certificate`: ACME DNS-01 issuance through Cloudflare, certificate domain validation, and atomic certificate file storage.
+- `internal/npmimport`: read-only Nginx Proxy Manager SQLite importer for proxy hosts, custom certificates, and Let's Encrypt files.
 - `internal/password`: password policy, SHA-256 pre-hashing, bcrypt hashing, and verification.
 - `internal/server`: HTTP handlers, sessions, rate limiting, and cross-origin protection.
 - `internal/ui`: web application embedded with `go:embed`.
@@ -119,6 +120,12 @@ The pure-Go `modernc.org/sqlite` driver is used, allowing static binaries to be 
 - `GET /api/proxy-hosts/{id}`
 - `PUT /api/proxy-hosts/{id}`
 - `DELETE /api/proxy-hosts/{id}`
+
+### CLI migration
+
+- `npm-go import-npm --source <database.sqlite> --data-dir <dir> [--dry-run] [--letsencrypt-dir <dir>]`
+
+The source Nginx Proxy Manager database is opened read-only. Deleted records are ignored, existing target domains/certificates are skipped, unsupported advanced directives or NPM features produce warnings, and DNS provider credentials are never imported.
 
 ### Certificates
 

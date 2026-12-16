@@ -119,6 +119,54 @@ sudo systemctl restart npm-go
 sudo journalctl -u npm-go -f
 ```
 
+## Migrating from Nginx Proxy Manager
+
+The `import-npm` command reads an Nginx Proxy Manager SQLite database in read-only mode and imports active proxy hosts and certificates into an existing or new npm-go data directory. Stop the npm-go service before importing and back up the target data directory first.
+
+```bash
+sudo systemctl stop npm-go
+sudo npm-go import-npm \
+  --source ./database.sqlite \
+  --data-dir /var/lib/npm-go \
+  --email admin@example.com \
+  --dry-run
+```
+
+Review the report, then run without `--dry-run`:
+
+```bash
+sudo npm-go import-npm \
+  --source ./database.sqlite \
+  --data-dir /var/lib/npm-go \
+  --email admin@example.com
+sudo systemctl start npm-go
+```
+
+What is imported:
+
+- Active proxy hosts (`is_deleted = 0`), their domains, forward scheme/host/port, enabled state, WebSocket setting, and allowlisted `advanced_config` directives.
+- Custom certificates whose PEM certificate and private key are stored in NPM's `certificate.meta` field. Certificate domains are taken from the certificate SAN when available.
+- Let's Encrypt certificate metadata as renewal placeholders when certificate files are not supplied.
+- When NPM's Let's Encrypt files are available (for example from a Docker volume), pass `--letsencrypt-dir` pointing to `/etc/letsencrypt` or `/etc/letsencrypt/live`. npm-go looks for `npm-<source-id>/fullchain.pem` and `privkey.pem` and imports issued certificates so hosts can keep their TLS assignment.
+
+```bash
+docker cp <npm-container>:/etc/letsencrypt ./npm-letsencrypt
+sudo npm-go import-npm \
+  --source ./database.sqlite \
+  --data-dir /var/lib/npm-go \
+  --letsencrypt-dir ./npm-letsencrypt \
+  --email admin@example.com
+```
+
+Behavior and limitations:
+
+- Deleted NPM records are skipped. Re-running the import skips certificates and domains that already exist in npm-go.
+- NPM users, password hashes, and sessions are not imported. Manage the npm-go administrator with the normal bootstrap and `reset-password` flows.
+- Access lists, custom locations, proxy caching, exploit blocking, HSTS, the HTTP/2 toggle, and forwarded-proto trust are not represented yet; the importer imports the base host and prints warnings for those features.
+- Unsupported `advanced_config` directives are skipped with a warning instead of bypassing npm-go's directive allowlist.
+- Hosts referencing a certificate that is not yet issued are imported without SSL and with a warning. Renew the placeholder certificate in the **Sertifikalar** screen (with `NPM_GO_CLOUDFLARE_API_TOKEN` configured), then assign it to those hosts.
+- NPM DNS provider credentials are never imported or copied into npm-go; configure `NPM_GO_CLOUDFLARE_API_TOKEN` in the service environment instead.
+
 ## Password recovery
 
 An administrator can reset a password from the command line. The password is read from `NPM_GO_ADMIN_PASSWORD` so it is not exposed in command-line arguments. If the environment variable is empty, a temporary password is generated and printed once.

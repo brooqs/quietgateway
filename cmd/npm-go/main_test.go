@@ -13,3 +13,10 @@ func TestResetPasswordHelpIgnoresUnrelatedServerConfiguration(t *testing.T) {
 		t.Fatalf("expected flag help, got %v", err)
 	}
 }
+
+func TestImportNPMRequiresSourceDatabase(t *testing.T) {
+	t.Setenv("NPM_GO_DATA_DIR", t.TempDir())
+	if err := runImportNPM(nil); err == nil {
+		t.Fatal("expected missing --source error")
+	}
+}
