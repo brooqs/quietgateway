@@ -43,6 +43,11 @@ jobs:
       # reach the Remedify instance; the public GitHub mirror pipeline
       # cannot, so it stays a pure build pipeline. --ai enables the
       # server-side AI false-positive review.
+      #
+      # --mode async --wait keeps every HTTP request short (submit returns
+      # immediately, the CLI polls), so reverse-proxy read timeouts in
+      # front of the Remedify manager cannot kill a running scan. The exit
+      # code is captured without a pipe so tee cannot mask it.
       - name: Remedify SAST scan
         env:
           REMEDIFY_API_URL: https://remedify.yaman.tr
@@ -53,10 +58,14 @@ jobs:
             --repo-url "${{ gitea.server_url }}/davuthan/quietgateway.git" \
             --branch main \
             --ai \
+            --mode async \
+            --wait \
+            --policy-gate \
             --export-findings /tmp/remedify-findings.json \
             --export-format json \
-            --policy-gate 2>&1 | tee /tmp/remedify-scan-output.txt
+            > /tmp/remedify-scan-output.txt 2>&1
           echo "$?" > /tmp/remedify-exit-code
+          tail -40 /tmp/remedify-scan-output.txt
           exit 0
 
       # When the gate fails on infrastructure grounds (auth/network/timeout,
