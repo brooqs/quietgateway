@@ -87,6 +87,8 @@ The MVP uses build-free vanilla HTML, CSS, and JavaScript. Assets live under `in
 
 The frontend only calls same-origin `/api` endpoints. It does not use CDNs, external fonts, or remote assets.
 
+UI translations live in `internal/ui/assets/locales/<code>.json`. Each language is a single JSON file with `meta` (`code`, `name`, `dir`) and a flat `messages` map. The embedded UI handler automatically builds `/locales/index.json` from all valid locale files, so adding a language requires only adding a new JSON file and rebuilding; missing keys fall back to another embedded locale and invalid files are skipped.
+
 A React/Vite frontend can be introduced later without changing the Go backend. Only its compiled output would need to be embedded.
 
 ### 4.3 Storage

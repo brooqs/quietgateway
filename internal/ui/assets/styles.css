@@ -200,9 +200,14 @@ code {
   font-weight: 620;
 }
 .nav__item--active { color: var(--primary); background: var(--primary-soft); }
-.nav__item span { width: 18px; text-align: center; font-size: 1.1rem; }
+.nav__item > span[aria-hidden="true"] { flex: 0 0 18px; width: 18px; text-align: center; font-size: 1.1rem; }
 .sidebar__footer { margin-top: auto; padding-top: 20px; border-top: 1px solid var(--border); }
 .user-summary { margin: 0 4px 12px; color: var(--text-muted); font-size: 0.82rem; overflow-wrap: anywhere; }
+.language-picker { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--text-muted); font-size: 0.8rem; font-weight: 620; }
+.language-picker label { white-space: nowrap; }
+.language-picker select { width: auto; min-width: 0; padding: 6px 9px; font-size: 0.8rem; }
+.language-picker--login { justify-content: flex-end; margin: -4px 0 16px; }
+.language-picker--sidebar { justify-content: space-between; }
 
 .main { min-width: 0; }
 .topbar {

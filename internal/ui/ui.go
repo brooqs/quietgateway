@@ -2,16 +2,31 @@ package ui
 
 import (
 	"embed"
+	"encoding/json"
 	"io/fs"
 	"net/http"
+	"path/filepath"
+	"sort"
+	"strings"
 )
 
 //go:embed assets
 var embeddedAssets embed.FS
 
+type localeEntry struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Dir  string `json:"dir"`
+	File string `json:"file"`
+}
+
 // Handler serves the embedded web application.
 func Handler() http.Handler {
 	assets, err := fs.Sub(embeddedAssets, "assets")
+	if err != nil {
+		panic(err)
+	}
+	localeIndex, err := buildLocaleIndex(assets)
 	if err != nil {
 		panic(err)
 	}
@@ -30,6 +45,69 @@ func Handler() http.Handler {
 			_, _ = w.Write(content)
 			return
 		}
+		if r.URL.Path == "/locales/index.json" {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(localeIndex)
+			return
+		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+func buildLocaleIndex(assets fs.FS) ([]byte, error) {
+	entries, err := fs.ReadDir(assets, "locales")
+	if err != nil {
+		return nil, err
+	}
+	locales := make([]localeEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".json") || entry.Name() == "index.json" {
+			continue
+		}
+		content, err := fs.ReadFile(assets, "locales/"+entry.Name())
+		if err != nil {
+			continue
+		}
+		var document struct {
+			Meta struct {
+				Name string `json:"name"`
+				Dir  string `json:"dir"`
+			} `json:"meta"`
+		}
+		if err := json.Unmarshal(content, &document); err != nil {
+			// Ignore malformed third-party locale files instead of taking down
+			// the embedded UI index.
+			continue
+		}
+		code := strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))
+		name := strings.TrimSpace(document.Meta.Name)
+		if name == "" {
+			name = code
+		}
+		dir := strings.TrimSpace(document.Meta.Dir)
+		if dir == "" {
+			dir = "ltr"
+		}
+		locales = append(locales, localeEntry{
+			Code: code,
+			Name: name,
+			Dir:  dir,
+			File: "/locales/" + entry.Name(),
+		})
+	}
+	sort.Slice(locales, func(i, j int) bool {
+		if locales[i].Code == locales[j].Code {
+			return false
+		}
+		if locales[i].Code == "tr" {
+			return true
+		}
+		if locales[j].Code == "tr" {
+			return false
+		}
+		return locales[i].Name < locales[j].Name
+	})
+	return json.Marshal(map[string]any{"locales": locales})
 }

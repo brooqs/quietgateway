@@ -4,33 +4,37 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>npm-go</title>
+    <title data-i18n="app.title">npm-go</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
   </head>
   <body>
     <div id="loginView" class="login-view">
       <section class="login-card" aria-labelledby="loginTitle">
+        <div class="language-picker language-picker--login">
+          <label for="loginLanguageSelect" data-i18n="language.label">Dil</label>
+          <select id="loginLanguageSelect" data-i18n-aria-label="language.label" aria-label="Dil"></select>
+        </div>
         <div class="brand brand--large">
           <span class="brand__mark">N</span>
           <div>
-            <strong>npm-go</strong>
-            <span>Proxy Manager</span>
+            <strong data-i18n="app.title">npm-go</strong>
+            <span data-i18n="app.tagline">Proxy Manager</span>
           </div>
         </div>
-        <h1 id="loginTitle">Yönetici girişi</h1>
-        <p class="muted">Panelinizi yönetmek için hesabınıza giriş yapın.</p>
+        <h1 id="loginTitle" data-i18n="login.title">Yönetici girişi</h1>
+        <p class="muted" data-i18n="login.subtitle">Panelinizi yönetmek için hesabınıza giriş yapın.</p>
         <form id="loginForm" class="stack-form">
           <label>
-            <span>E-posta</span>
+            <span data-i18n="login.email">E-posta</span>
             <input id="loginEmail" name="email" type="email" autocomplete="username" required autofocus>
           </label>
           <label>
-            <span>Parola</span>
+            <span data-i18n="login.password">Parola</span>
             <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
           </label>
           <p id="loginError" class="form-error" role="alert" hidden></p>
-          <button id="loginButton" class="button button--primary button--full" type="submit">Giriş yap</button>
+          <button id="loginButton" class="button button--primary button--full" type="submit" data-i18n="login.submit">Giriş yap</button>
         </form>
       </section>
     </div>
@@ -40,79 +44,83 @@
         <div class="brand">
           <span class="brand__mark">N</span>
           <div>
-            <strong>npm-go</strong>
-            <span>Proxy Manager</span>
+            <strong data-i18n="app.title">npm-go</strong>
+            <span data-i18n="app.tagline">Proxy Manager</span>
           </div>
         </div>
-        <nav class="nav" aria-label="Ana menü">
+        <nav class="nav" data-i18n-aria-label="nav.menuLabel" aria-label="Ana menü">
           <button id="navHosts" class="nav__item nav__item--active" type="button" data-section="hosts">
-            <span aria-hidden="true">⌁</span> Proxy Host'ları
+            <span aria-hidden="true">⌁</span><span data-i18n="nav.hosts">Proxy Host'ları</span>
           </button>
           <button id="navCertificates" class="nav__item" type="button" data-section="certificates">
-            <span aria-hidden="true">◇</span> Sertifikalar
+            <span aria-hidden="true">◇</span><span data-i18n="nav.certificates">Sertifikalar</span>
           </button>
-          <button class="nav__item" type="button" disabled title="Yakında">
-            <span aria-hidden="true">☷</span> Access List'ler
+          <button class="nav__item" type="button" disabled data-i18n-title="nav.soon" title="Yakında">
+            <span aria-hidden="true">☷</span><span data-i18n="nav.accessLists">Access List'ler</span>
           </button>
-          <button class="nav__item" type="button" disabled title="Yakında">
-            <span aria-hidden="true">⚙</span> Ayarlar
+          <button class="nav__item" type="button" disabled data-i18n-title="nav.soon" title="Yakında">
+            <span aria-hidden="true">⚙</span><span data-i18n="nav.settings">Ayarlar</span>
           </button>
         </nav>
         <div class="sidebar__footer">
+          <div class="language-picker language-picker--sidebar">
+            <label for="languageSelect" data-i18n="language.label">Dil</label>
+            <select id="languageSelect" data-i18n-aria-label="language.label" aria-label="Dil"></select>
+          </div>
           <div id="userSummary" class="user-summary"></div>
-          <button id="changePasswordButton" class="button button--ghost button--full" type="button">Parolayı değiştir</button>
-          <button id="logoutButton" class="button button--ghost button--full" type="button">Çıkış yap</button>
+          <button id="changePasswordButton" class="button button--ghost button--full" type="button" data-i18n="nav.changePassword">Parolayı değiştir</button>
+          <button id="logoutButton" class="button button--ghost button--full" type="button" data-i18n="nav.logout">Çıkış yap</button>
         </div>
       </aside>
 
       <main class="main">
         <header class="topbar">
           <div>
-            <p class="eyebrow">Yönetim paneli</p>
+            <p class="eyebrow" data-i18n="topbar.eyebrow">Yönetim paneli</p>
             <h1 id="pageTitle">Proxy Host'ları</h1>
           </div>
           <div class="topbar__actions">
             <div class="nginx-state">
-              <span id="nginxStatus" class="status status--loading">Nginx durumu yükleniyor</span>
+              <span id="nginxStatus" class="status status--loading" data-i18n="nginx.status.loading">Nginx durumu yükleniyor</span>
               <p id="nginxStatusDetail" class="nginx-status-detail" hidden></p>
             </div>
-            <button id="reloadNginxButton" class="button button--secondary" type="button">Nginx'i yeniden yükle</button>
+            <button id="reloadNginxButton" class="button button--secondary" type="button" data-i18n="nginx.reload">Nginx'i yeniden yükle</button>
           </div>
         </header>
 
         <section id="hostsSection" class="content" aria-labelledby="pageTitle">
           <div class="section-heading">
             <div>
-              <h2>Proxy Host'ları</h2>
-              <p class="muted">Trafiği proxy üzerinden yönlendirecek domain ve upstream tanımları.</p>
+              <h2 data-i18n="hosts.heading">Proxy Host'ları</h2>
+              <p class="muted" data-i18n="hosts.description">Trafiği proxy üzerinden yönlendirecek domain ve upstream tanımları.</p>
             </div>
             <div class="section-actions">
-              <button id="importNpmButton" class="button button--secondary" type="button">NPM'den İçe Aktar</button>
-              <button id="addHostButton" class="button button--primary" type="button">+ Yeni Proxy Host</button>
+              <button id="importNpmButton" class="button button--secondary" type="button" data-i18n="hosts.import">NPM'den İçe Aktar</button>
+              <button id="addHostButton" class="button button--primary" type="button" data-i18n="hosts.add">+ Yeni Proxy Host</button>
             </div>
           </div>
 
           <div id="hostsLoading" class="panel panel--center">
             <span class="spinner" aria-hidden="true"></span>
-            <span>Proxy host'ları yükleniyor...</span>
+            <span data-i18n="hosts.loading">Proxy host'ları yükleniyor...</span>
           </div>
 
           <div id="hostsEmpty" class="panel empty-state" hidden>
             <span class="empty-state__icon" aria-hidden="true">⌁</span>
-            <h3>Henüz proxy host yok</h3>
-            <p>İlk yönlendirme kuralınızı oluşturarak başlayın.</p>
-            <button id="addFirstHostButton" class="button button--primary" type="button">İlk host'u oluştur</button>
+            <h3 data-i18n="hosts.emptyTitle">Henüz proxy host yok</h3>
+            <p data-i18n="hosts.emptyText">İlk yönlendirme kuralınızı oluşturarak başlayın.</p>
+            <button id="addFirstHostButton" class="button button--primary" type="button" data-i18n="hosts.emptyAction">İlk host'u oluştur</button>
           </div>
 
           <div id="hostsTableWrap" class="panel table-wrap" hidden>
             <table>
               <thead>
                 <tr>
-                  <th>Host</th>
-                  <th>Domain'ler</th>
-                  <th>Forward hedefi</th>
-                  <th>Durum</th>
-                  <th><span class="sr-only">İşlemler</span></th>
+                  <th data-i18n="hosts.colHost">Host</th>
+                  <th data-i18n="hosts.colDomains">Domain'ler</th>
+                  <th data-i18n="hosts.colForward">Forward hedefi</th>
+                  <th data-i18n="hosts.colStatus">Durum</th>
+                  <th><span class="sr-only" data-i18n="hosts.colActions">İşlemler</span></th>
                 </tr>
               </thead>
               <tbody id="hostsBody"></tbody>
@@ -123,37 +131,37 @@
         <section id="certificatesSection" class="content" aria-labelledby="pageTitle" hidden>
           <div class="section-heading">
             <div>
-              <h2>Sertifikalar</h2>
-              <p class="muted">Let's Encrypt wildcard ve standart sertifikalarını Cloudflare DNS-01 doğrulaması ile yönetin.</p>
+              <h2 data-i18n="certs.heading">Sertifikalar</h2>
+              <p class="muted" data-i18n="certs.description">Let's Encrypt wildcard ve standart sertifikalarını Cloudflare DNS-01 doğrulaması ile yönetin.</p>
             </div>
-            <button id="addCertificateButton" class="button button--primary" type="button">+ Yeni Sertifika</button>
+            <button id="addCertificateButton" class="button button--primary" type="button" data-i18n="certs.add">+ Yeni Sertifika</button>
           </div>
 
-          <div id="acmeNotice" class="notice notice--warning section-notice" hidden>
+          <div id="acmeNotice" class="notice notice--warning section-notice" data-i18n-html="certs.acmeMissingHtml" hidden>
             Cloudflare API token yapılandırılmamış. Sertifika almak için servis ortamında <code>NPM_GO_CLOUDFLARE_API_TOKEN</code> değerini ayarlayın.
           </div>
 
           <div id="certsLoading" class="panel panel--center">
             <span class="spinner" aria-hidden="true"></span>
-            <span>Sertifikalar yükleniyor...</span>
+            <span data-i18n="certs.loading">Sertifikalar yükleniyor...</span>
           </div>
 
           <div id="certsEmpty" class="panel empty-state" hidden>
             <span class="empty-state__icon" aria-hidden="true">◇</span>
-            <h3>Henüz sertifika yok</h3>
-            <p>Wildcard sertifika için <code>*.example.com</code> ve <code>example.com</code> domainlerini ekleyin.</p>
-            <button id="addFirstCertificateButton" class="button button--primary" type="button">İlk sertifikayı al</button>
+            <h3 data-i18n="certs.emptyTitle">Henüz sertifika yok</h3>
+            <p data-i18n-html="certs.emptyTextHtml">Wildcard sertifika için <code>*.example.com</code> ve <code>example.com</code> domainlerini ekleyin.</p>
+            <button id="addFirstCertificateButton" class="button button--primary" type="button" data-i18n="certs.emptyAction">İlk sertifikayı al</button>
           </div>
 
           <div id="certsTableWrap" class="panel table-wrap" hidden>
             <table>
               <thead>
                 <tr>
-                  <th>Sertifika</th>
-                  <th>Domain'ler</th>
-                  <th>Durum</th>
-                  <th>Geçerlilik</th>
-                  <th><span class="sr-only">İşlemler</span></th>
+                  <th data-i18n="certs.colCertificate">Sertifika</th>
+                  <th data-i18n="certs.colDomains">Domain'ler</th>
+                  <th data-i18n="certs.colStatus">Durum</th>
+                  <th data-i18n="certs.colValidity">Geçerlilik</th>
+                  <th><span class="sr-only" data-i18n="certs.colActions">İşlemler</span></th>
                 </tr>
               </thead>
               <tbody id="certsBody"></tbody>
@@ -167,26 +175,26 @@
       <form id="hostForm" class="dialog__body">
         <div class="dialog__header">
           <div>
-            <p class="eyebrow">Proxy yönlendirmesi</p>
-            <h2 id="hostDialogTitle">Yeni Proxy Host</h2>
+            <p class="eyebrow" data-i18n="hostDialog.eyebrow">Proxy yönlendirmesi</p>
+            <h2 id="hostDialogTitle" data-i18n="hostDialog.newTitle">Yeni Proxy Host</h2>
           </div>
-          <button id="closeHostDialogButton" class="icon-button" type="button" aria-label="Kapat">×</button>
+          <button id="closeHostDialogButton" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
         </div>
 
         <div class="form-grid">
           <label class="form-grid__full">
-            <span>Ad</span>
-            <input id="hostName" name="name" maxlength="120" placeholder="Örn. Uygulama" required>
+            <span data-i18n="hostDialog.name">Ad</span>
+            <input id="hostName" name="name" maxlength="120" data-i18n-placeholder="hostDialog.namePlaceholder" placeholder="Örn. Uygulama" required>
           </label>
 
           <label class="form-grid__full">
-            <span>Domain adları</span>
+            <span data-i18n="hostDialog.domains">Domain adları</span>
             <textarea id="hostDomains" name="domains" rows="3" placeholder="app.example.com&#10;www.example.com" required></textarea>
-            <small>Her satıra bir domain yazın. Birden fazla domain virgülle de ayırılabilir.</small>
+            <small data-i18n="hostDialog.domainsHelp">Her satıra bir domain yazın. Birden fazla domain virgülle de ayırılabilir.</small>
           </label>
 
           <label>
-            <span>Forward şeması</span>
+            <span data-i18n="hostDialog.forwardScheme">Forward şeması</span>
             <select id="forwardScheme" name="forwardScheme">
               <option value="http">http</option>
               <option value="https">https</option>
@@ -194,42 +202,42 @@
           </label>
 
           <label>
-            <span>Forward portu</span>
+            <span data-i18n="hostDialog.forwardPort">Forward portu</span>
             <input id="forwardPort" name="forwardPort" type="number" min="1" max="65535" value="80" required>
           </label>
 
           <label class="form-grid__full">
-            <span>Forward host</span>
-            <input id="forwardHost" name="forwardHost" placeholder="127.0.0.1 veya upstream.example.com" required>
+            <span data-i18n="hostDialog.forwardHost">Forward host</span>
+            <input id="forwardHost" name="forwardHost" data-i18n-placeholder="hostDialog.forwardHostPlaceholder" placeholder="127.0.0.1 veya upstream.example.com" required>
           </label>
 
           <label class="form-grid__full">
-            <span>SSL sertifikası</span>
+            <span data-i18n="hostDialog.certificate">SSL sertifikası</span>
             <select id="hostCertificate" name="certificateId">
               <option value="0">SSL yok (yalnız HTTP)</option>
             </select>
-            <small>Seçilen sertifika host domainlerinin tamamını kapsamalıdır. Wildcard sertifikalar tek seviye alt domainleri kapsar.</small>
+            <small data-i18n="hostDialog.certificateHelp">Seçilen sertifika host domainlerinin tamamını kapsamalıdır. Wildcard sertifikalar tek seviye alt domainleri kapsar.</small>
           </label>
         </div>
 
         <details class="advanced-panel">
-          <summary>Gelişmiş ayarlar</summary>
+          <summary data-i18n="hostDialog.advanced">Gelişmiş ayarlar</summary>
           <div class="advanced-panel__content">
             <div class="advanced-section">
               <div class="advanced-section__heading">
                 <div>
-                  <strong>Özel header'lar</strong>
-                  <p class="muted">Upstream'e gönderilecek ek HTTP header'ları.</p>
+                  <strong data-i18n="hostDialog.customHeaders">Özel header'lar</strong>
+                  <p class="muted" data-i18n="hostDialog.customHeadersHelp">Upstream'e gönderilecek ek HTTP header'ları.</p>
                 </div>
-                <button id="addHeaderButton" class="button button--secondary button--small" type="button">+ Header ekle</button>
+                <button id="addHeaderButton" class="button button--secondary button--small" type="button" data-i18n="hostDialog.addHeader">+ Header ekle</button>
               </div>
               <div id="customHeadersList" class="header-list"></div>
             </div>
 
             <label class="advanced-section">
-              <span>Özel Nginx ayarları</span>
+              <span data-i18n="hostDialog.customNginx">Özel Nginx ayarları</span>
               <textarea id="advancedConfig" name="advancedConfig" rows="7" maxlength="16384" placeholder="proxy_read_timeout 600s;&#10;proxy_buffering off;"></textarea>
-              <small>Her satır tek bir Nginx directive olmalı ve noktalı virgülle bitmelidir. Yalnızca izin verilen location seviyesi directive'ları kabul edilir.</small>
+              <small data-i18n="hostDialog.customNginxHelp">Her satır tek bir Nginx directive olmalı ve noktalı virgülle bitmelidir. Yalnızca izin verilen location seviyesi directive'ları kabul edilir.</small>
             </label>
           </div>
         </details>
@@ -237,22 +245,22 @@
         <div class="switch-row">
           <label class="switch">
             <input id="websocketEnabled" name="websocketEnabled" type="checkbox">
-            <span>WebSocket desteği</span>
+            <span data-i18n="hostDialog.websocket">WebSocket desteği</span>
           </label>
           <label class="switch">
             <input id="forceSSL" name="forceSSL" type="checkbox">
-            <span>HTTP'yi HTTPS'e yönlendir</span>
+            <span data-i18n="hostDialog.forceSSL">HTTP'yi HTTPS'e yönlendir</span>
           </label>
           <label class="switch">
             <input id="hostEnabled" name="enabled" type="checkbox" checked>
-            <span>Host aktif</span>
+            <span data-i18n="hostDialog.enabled">Host aktif</span>
           </label>
         </div>
 
         <p id="hostFormError" class="form-error" role="alert" hidden></p>
         <div class="dialog__actions">
-          <button id="cancelHostButton" class="button button--ghost" type="button">Vazgeç</button>
-          <button id="saveHostButton" class="button button--primary" type="submit">Kaydet</button>
+          <button id="cancelHostButton" class="button button--ghost" type="button" data-i18n="hostDialog.cancel">Vazgeç</button>
+          <button id="saveHostButton" class="button button--primary" type="submit" data-i18n="hostDialog.save">Kaydet</button>
         </div>
       </form>
     </dialog>
@@ -261,26 +269,26 @@
       <div class="dialog__body">
         <div class="dialog__header">
           <div>
-            <p class="eyebrow">Nginx Proxy Manager geçişi</p>
-            <h2>Veritabanından İçe Aktar</h2>
+            <p class="eyebrow" data-i18n="import.eyebrow">Nginx Proxy Manager geçişi</p>
+            <h2 data-i18n="import.title">Veritabanından İçe Aktar</h2>
           </div>
-          <button id="closeImportDialogButton" class="icon-button" type="button" aria-label="Kapat">×</button>
+          <button id="closeImportDialogButton" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
         </div>
 
         <p id="importFormError" class="form-error" role="alert" hidden></p>
 
         <div id="importStepSelect" class="stack-form">
-          <div class="notice">
+          <div class="notice" data-i18n-html="import.noticeHtml">
             Nginx Proxy Manager <code>database.sqlite</code> dosyasını seçin. Dosya salt okunur işlenir; DNS sağlayıcı bilgileri ve kullanıcı parolaları aktarılmaz.
           </div>
           <label>
-            <span>SQLite veritabanı dosyası</span>
+            <span data-i18n="import.fileLabel">SQLite veritabanı dosyası</span>
             <input id="importFile" type="file" accept=".sqlite,.sqlite3,.db,application/vnd.sqlite3,application/x-sqlite3" required>
-            <small>Genellikle NPM Docker volume'undaki <code>/data/database.sqlite</code> dosyasıdır.</small>
+            <small data-i18n-html="import.fileHelpHtml">Genellikle NPM Docker volume'undaki <code>/data/database.sqlite</code> dosyasıdır.</small>
           </label>
           <div class="dialog__actions">
-            <button id="cancelImportButton" class="button button--ghost" type="button">Vazgeç</button>
-            <button id="previewImportButton" class="button button--primary" type="button">Veritabanını Oku</button>
+            <button id="cancelImportButton" class="button button--ghost" type="button" data-i18n="import.cancel">Vazgeç</button>
+            <button id="previewImportButton" class="button button--primary" type="button" data-i18n="import.preview">Veritabanını Oku</button>
           </div>
         </div>
 
@@ -289,7 +297,7 @@
           <div class="import-toolbar">
             <label class="checkbox-inline">
               <input id="importSelectAll" type="checkbox" checked>
-              <span>Tüm içe aktarılabilir host'ları seç</span>
+              <span data-i18n="import.selectAll">Tüm içe aktarılabilir host'ları seç</span>
             </label>
             <span id="importSelectionCount" class="muted"></span>
           </div>
@@ -297,19 +305,19 @@
             <table>
               <thead>
                 <tr>
-                  <th>Seç</th>
-                  <th>Host / Domain</th>
-                  <th>Forward hedefi</th>
-                  <th>SSL</th>
-                  <th>Durum</th>
+                  <th data-i18n="import.colSelect">Seç</th>
+                  <th data-i18n="import.colHost">Host / Domain</th>
+                  <th data-i18n="import.colForward">Forward hedefi</th>
+                  <th data-i18n="import.colSSL">SSL</th>
+                  <th data-i18n="import.colStatus">Durum</th>
                 </tr>
               </thead>
               <tbody id="importCandidatesBody"></tbody>
             </table>
           </div>
           <div class="dialog__actions import-actions">
-            <button id="backImportButton" class="button button--ghost" type="button">Farklı dosya seç</button>
-            <button id="commitImportButton" class="button button--primary" type="button">Seçilenleri İçe Aktar</button>
+            <button id="backImportButton" class="button button--ghost" type="button" data-i18n="import.back">Farklı dosya seç</button>
+            <button id="commitImportButton" class="button button--primary" type="button" data-i18n="import.commit">Seçilenleri İçe Aktar</button>
           </div>
         </div>
       </div>
@@ -319,36 +327,36 @@
       <form id="certForm" class="dialog__body">
         <div class="dialog__header">
           <div>
-            <p class="eyebrow">Let's Encrypt · Cloudflare DNS-01</p>
-            <h2 id="certDialogTitle">Yeni Sertifika</h2>
+            <p class="eyebrow" data-i18n="certDialog.eyebrow">Let's Encrypt · Cloudflare DNS-01</p>
+            <h2 id="certDialogTitle" data-i18n="certDialog.title">Yeni Sertifika</h2>
           </div>
-          <button id="closeCertDialogButton" class="icon-button" type="button" aria-label="Kapat">×</button>
+          <button id="closeCertDialogButton" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
         </div>
 
         <div class="stack-form">
           <label>
-            <span>Sertifika adı</span>
-            <input id="certName" name="name" maxlength="120" placeholder="Örn. Wildcard example.com" required>
+            <span data-i18n="certDialog.name">Sertifika adı</span>
+            <input id="certName" name="name" maxlength="120" data-i18n-placeholder="certDialog.namePlaceholder" placeholder="Örn. Wildcard example.com" required>
           </label>
           <label>
-            <span>Domain adları</span>
+            <span data-i18n="certDialog.domains">Domain adları</span>
             <textarea id="certDomains" name="domains" rows="4" placeholder="*.example.com&#10;example.com" required></textarea>
-            <small>Wildcard için <code>*.example.com</code> yazın. Wildcard sertifika kök domaini kapsamadığından <code>example.com</code> adresini de ayrı satıra ekleyin.</small>
+            <small data-i18n-html="certDialog.domainsHelpHtml">Wildcard için <code>*.example.com</code> yazın. Wildcard sertifika kök domaini kapsamadığından <code>example.com</code> adresini de ayrı satıra ekleyin.</small>
           </label>
           <label>
-            <span>ACME e-posta adresi</span>
+            <span data-i18n="certDialog.email">ACME e-posta adresi</span>
             <input id="certEmail" name="email" type="email" maxlength="254" placeholder="admin@example.com" required>
           </label>
         </div>
 
-        <div class="notice notice--warning">
+        <div class="notice notice--warning" data-i18n="certDialog.notice">
           Sertifika alma işlemi Cloudflare DNS kayıtlarını geçici olarak oluşturur ve doğrulama tamamlanana kadar birkaç dakika sürebilir.
         </div>
 
         <p id="certFormError" class="form-error" role="alert" hidden></p>
         <div class="dialog__actions">
-          <button id="cancelCertButton" class="button button--ghost" type="button">Vazgeç</button>
-          <button id="saveCertButton" class="button button--primary" type="submit">Sertifika Al</button>
+          <button id="cancelCertButton" class="button button--ghost" type="button" data-i18n="certDialog.cancel">Vazgeç</button>
+          <button id="saveCertButton" class="button button--primary" type="submit" data-i18n="certDialog.save">Sertifika Al</button>
         </div>
       </form>
     </dialog>
@@ -357,36 +365,36 @@
       <form id="passwordForm" class="dialog__body">
         <div class="dialog__header">
           <div>
-            <p class="eyebrow">Güvenlik</p>
-            <h2 id="passwordDialogTitle">Parolanı değiştir</h2>
+            <p class="eyebrow" data-i18n="password.eyebrow">Güvenlik</p>
+            <h2 id="passwordDialogTitle" data-i18n="password.title">Parolanı değiştir</h2>
           </div>
         </div>
 
-        <div id="passwordRequirementNotice" class="notice notice--warning">
+        <div id="passwordRequirementNotice" class="notice notice--warning" data-i18n="password.notice">
           Güvenlik nedeniyle ilk girişten sonra mevcut parolanı değiştirmen gerekiyor.
         </div>
 
-        <p class="muted password-intro">Yeni parola en az 12 karakter olmalı ve mevcut paroladan farklı olmalıdır.</p>
+        <p class="muted password-intro" data-i18n="password.intro">Yeni parola en az 12 karakter olmalı ve mevcut paroladan farklı olmalıdır.</p>
 
         <div class="stack-form">
           <label>
-            <span>Mevcut parola</span>
+            <span data-i18n="password.current">Mevcut parola</span>
             <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required>
           </label>
           <label>
-            <span>Yeni parola</span>
+            <span data-i18n="password.new">Yeni parola</span>
             <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
           </label>
           <label>
-            <span>Yeni parola (tekrar)</span>
+            <span data-i18n="password.confirm">Yeni parola (tekrar)</span>
             <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
           </label>
         </div>
 
         <p id="passwordFormError" class="form-error" role="alert" hidden></p>
         <div class="dialog__actions">
-          <button id="cancelPasswordButton" class="button button--ghost" type="button" hidden>Vazgeç</button>
-          <button id="savePasswordButton" class="button button--primary" type="submit">Parolayı değiştir</button>
+          <button id="cancelPasswordButton" class="button button--ghost" type="button" data-i18n="password.cancel" hidden>Vazgeç</button>
+          <button id="savePasswordButton" class="button button--primary" type="submit" data-i18n="password.save">Parolayı değiştir</button>
         </div>
       </form>
     </dialog>

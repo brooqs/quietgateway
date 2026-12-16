@@ -291,6 +291,27 @@ Advanced directives are restricted to an allowlist. Context-changing directives 
 
 Custom header names and values are validated, and framework-managed or hop-by-hop names such as `Host`, `Content-Length`, `Connection`, `Upgrade`, and `X-Forwarded-For` are reserved. Use the dedicated custom-header field for headers sent to the upstream service.
 
+## Localization
+
+The web UI loads locale files embedded from `internal/ui/assets/locales/<code>.json`. Turkish and English are bundled by default, and the language selector in the login screen and sidebar remembers the chosen language in `localStorage`.
+
+To add a new language, copy one existing locale file, rename it with the new language code (for example `de.json`), and translate the values:
+
+```json
+{
+  "meta": {
+    "code": "de",
+    "name": "Deutsch",
+    "dir": "ltr"
+  },
+  "messages": {
+    "login.title": "Administrator-Anmeldung"
+  }
+}
+```
+
+No Go code changes are needed. The embedded server discovers every `locales/*.json` file automatically and exposes the available languages through `/locales/index.json`; `meta.dir` can be set to `rtl` for right-to-left languages. Missing keys fall back to Turkish, and malformed locale files are ignored instead of breaking the panel. Rebuild the binary (or Debian package) after adding the file because locale assets are embedded in the single executable.
+
 ## Security model
 
 - Passwords are SHA-256 pre-hashed and then hashed with `bcrypt`; plaintext passwords are never stored. The pre-hash preserves the documented 12–128 character policy beyond bcrypt's 72-byte input limit, while legacy bcrypt hashes remain verifiable during rotation.

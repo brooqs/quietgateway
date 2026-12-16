@@ -12,6 +12,12 @@
     importFile: null,
     importPreview: null,
     toastTimer: null,
+    locales: [],
+    localeCache: {},
+    locale: "tr",
+    localeMeta: { code: "tr", name: "Türkçe", dir: "ltr" },
+    messages: {},
+    fallbackMessages: {},
   };
 
   const elements = {
@@ -24,6 +30,8 @@
     loginButton: document.querySelector("#loginButton"),
     logoutButton: document.querySelector("#logoutButton"),
     changePasswordButton: document.querySelector("#changePasswordButton"),
+    loginLanguageSelect: document.querySelector("#loginLanguageSelect"),
+    languageSelect: document.querySelector("#languageSelect"),
     userSummary: document.querySelector("#userSummary"),
     navHosts: document.querySelector("#navHosts"),
     navCertificates: document.querySelector("#navCertificates"),
@@ -112,6 +120,197 @@
     }
   }
 
+  function t(key, params = {}) {
+    let template = state.messages[key];
+    if (template === undefined || template === null || template === "") {
+      template = state.fallbackMessages[key];
+    }
+    if (template === undefined || template === null) {
+      template = key;
+    }
+    return String(template).replace(/\{(\w+)\}/g, (match, name) => (
+      Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
+    ));
+  }
+
+  function readStoredLocale() {
+    try {
+      return window.localStorage.getItem("npm_go_locale") || "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function storeLocale(code) {
+    try {
+      window.localStorage.setItem("npm_go_locale", code);
+    } catch (_) {
+      // Persisting the preference is best-effort.
+    }
+  }
+
+  async function fetchLocaleMessages(entry) {
+    if (state.localeCache[entry.code]) {
+      return state.localeCache[entry.code];
+    }
+    const response = await fetch(entry.file, { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(`Locale could not be loaded: ${entry.code}`);
+    }
+    const document = await response.json();
+    const cached = {
+      messages: document.messages || {},
+      meta: document.meta || {},
+    };
+    state.localeCache[entry.code] = cached;
+    return cached;
+  }
+
+  async function loadLocale(code) {
+    const entry = state.locales.find((item) => item.code === code);
+    if (!entry) {
+      throw new Error(`Unsupported locale: ${code}`);
+    }
+    const document = await fetchLocaleMessages(entry);
+    state.locale = entry.code;
+    state.localeMeta = {
+      code: entry.code,
+      name: entry.name || entry.code,
+      dir: entry.dir || document.meta.dir || "ltr",
+    };
+    state.messages = document.messages;
+
+    const fallbackCode = entry.code === "tr" ? "en" : "tr";
+    const fallbackEntry = state.locales.find((item) => item.code === fallbackCode && item.code !== entry.code)
+      || state.locales.find((item) => item.code !== entry.code);
+    if (fallbackEntry) {
+      try {
+        const fallback = await fetchLocaleMessages(fallbackEntry);
+        state.fallbackMessages = fallback.messages || {};
+      } catch (_) {
+        state.fallbackMessages = {};
+      }
+    } else {
+      state.fallbackMessages = {};
+    }
+  }
+
+  function populateLanguageSelectors() {
+    for (const select of [elements.loginLanguageSelect, elements.languageSelect]) {
+      if (!select) continue;
+      select.replaceChildren();
+      for (const locale of state.locales) {
+        const option = document.createElement("option");
+        option.value = locale.code;
+        option.textContent = locale.name;
+        select.append(option);
+      }
+      select.value = state.locale;
+    }
+  }
+
+  function applyStaticTranslations() {
+    document.documentElement.lang = state.localeMeta.code || state.locale;
+    document.documentElement.dir = state.localeMeta.dir || "ltr";
+    document.title = t("app.title");
+    for (const element of document.querySelectorAll("[data-i18n]")) {
+      element.textContent = t(element.getAttribute("data-i18n"));
+    }
+    for (const element of document.querySelectorAll("[data-i18n-html]")) {
+      element.innerHTML = t(element.getAttribute("data-i18n-html"));
+    }
+    for (const element of document.querySelectorAll("[data-i18n-placeholder]")) {
+      element.setAttribute("placeholder", t(element.getAttribute("data-i18n-placeholder")));
+    }
+    for (const element of document.querySelectorAll("[data-i18n-title]")) {
+      element.setAttribute("title", t(element.getAttribute("data-i18n-title")));
+    }
+    for (const element of document.querySelectorAll("[data-i18n-aria-label]")) {
+      element.setAttribute("aria-label", t(element.getAttribute("data-i18n-aria-label")));
+    }
+    if (elements.loginLanguageSelect) elements.loginLanguageSelect.value = state.locale;
+    if (elements.languageSelect) elements.languageSelect.value = state.locale;
+  }
+
+  function refreshDynamicLanguage() {
+    if (elements.passwordDialog.open) {
+      elements.passwordDialogTitle.textContent = t(state.passwordChangeRequired ? "password.requiredTitle" : "password.title");
+    }
+    if (elements.certDialog.open) {
+      elements.certDialogTitle.textContent = t("certDialog.title");
+    }
+    if (elements.hostDialog.open) {
+      elements.hostDialogTitle.textContent = t(state.editingHostID !== null ? "hostDialog.editTitle" : "hostDialog.newTitle");
+      const selectedCertificate = elements.hostCertificate.value;
+      const forceSSL = elements.forceSSL.checked;
+      populateHostCertificateOptions(Number(selectedCertificate) || 0);
+      elements.forceSSL.checked = forceSSL;
+      syncForceSSL();
+    }
+    if (elements.dashboardView.hidden) {
+      showSection("hosts");
+      return;
+    }
+    showSection(state.activeSection);
+    renderHosts();
+    renderCertificates();
+    if (state.importPreview) {
+      renderImportPreview();
+    }
+    loadNginxStatus();
+  }
+
+  async function initI18n() {
+    let locales = [];
+    try {
+      const response = await fetch("/locales/index.json", { cache: "no-store" });
+      if (response.ok) {
+        const payload = await response.json();
+        if (Array.isArray(payload.locales)) locales = payload.locales;
+      }
+    } catch (_) {
+      // The fallback Turkish palette still allows the UI to work.
+    }
+    if (locales.length === 0) {
+      locales = [{ code: "tr", name: "Türkçe", dir: "ltr", file: "/locales/tr.json" }];
+    }
+    state.locales = locales.filter((locale) => locale && locale.code && locale.file);
+    if (state.locales.length === 0) {
+      state.locales = [{ code: "tr", name: "Türkçe", dir: "ltr", file: "/locales/tr.json" }];
+    }
+
+    const stored = readStoredLocale();
+    const browserCode = String(navigator.language || "tr").toLowerCase().split("-")[0];
+    const chosen = state.locales.find((locale) => locale.code === stored)
+      || state.locales.find((locale) => locale.code === browserCode)
+      || state.locales.find((locale) => locale.code === "tr")
+      || state.locales[0];
+    try {
+      await loadLocale(chosen.code);
+    } catch (_) {
+      const fallback = state.locales.find((locale) => locale.code === "tr") || state.locales[0];
+      try {
+        await loadLocale(fallback.code);
+      } catch (_) {
+        state.messages = {};
+        state.fallbackMessages = {};
+      }
+    }
+    populateLanguageSelectors();
+    applyStaticTranslations();
+  }
+
+  async function changeLanguage(code) {
+    try {
+      storeLocale(code);
+      await loadLocale(code);
+      applyStaticTranslations();
+      refreshDynamicLanguage();
+    } catch (error) {
+      showToast(error.message || "Language could not be loaded.", "error");
+    }
+  }
+
   async function api(path, options = {}) {
     const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
     const request = {
@@ -128,7 +327,7 @@
     try {
       response = await fetch(path, request);
     } catch (error) {
-      throw new APIError("Sunucuya bağlanılamadı. Bağlantınızı kontrol edin.", 0, "network_error");
+      throw new APIError(t("errors.network"), 0, "network_error");
     }
 
     const contentType = response.headers.get("content-type") || "";
@@ -145,11 +344,14 @@
         state.passwordChangeRequired = true;
         openPasswordDialog(true);
       }
-      throw new APIError(
-        error.message || `İstek başarısız oldu (${response.status}).`,
-        response.status,
-        error.code || "request_failed",
-      );
+      const code = error.code || "request_failed";
+      const translationKey = `errors.${code}`;
+      let message = error.message || t("errors.requestFailed", { status: response.status });
+      if (Object.prototype.hasOwnProperty.call(state.messages, translationKey)
+        || Object.prototype.hasOwnProperty.call(state.fallbackMessages, translationKey)) {
+        message = t(translationKey);
+      }
+      throw new APIError(message, response.status, code);
     }
     return payload;
   }
@@ -183,7 +385,7 @@
     elements.certificatesSection.hidden = !showingCertificates;
     elements.navHosts.classList.toggle("nav__item--active", !showingCertificates);
     elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
-    elements.pageTitle.textContent = showingCertificates ? "Sertifikalar" : "Proxy Host'ları";
+    elements.pageTitle.textContent = showingCertificates ? t("topbar.pageCertificates") : t("topbar.pageHosts");
   }
 
   function showDashboard() {
@@ -232,9 +434,9 @@
     elements.importCandidatesBody.replaceChildren();
     elements.importSummary.replaceChildren();
     elements.previewImportButton.disabled = false;
-    elements.previewImportButton.textContent = "Veritabanını Oku";
+    elements.previewImportButton.textContent = t("import.preview");
     elements.commitImportButton.disabled = false;
-    elements.commitImportButton.textContent = "Seçilenleri İçe Aktar";
+    elements.commitImportButton.textContent = t("import.commit");
   }
 
   function openImportDialog() {
@@ -254,8 +456,8 @@
     elements.passwordRequirementNotice.hidden = !required;
     elements.cancelPasswordButton.hidden = required;
     elements.passwordDialogTitle.textContent = required
-      ? "Devam etmek için parolanı değiştir"
-      : "Parolayı değiştir";
+      ? t("password.requiredTitle")
+      : t("password.title");
     if (!elements.passwordDialog.open) elements.passwordDialog.showModal();
     window.setTimeout(() => elements.currentPassword.focus(), 0);
   }
@@ -275,20 +477,20 @@
     const newPassword = elements.newPassword.value;
     const confirmation = elements.confirmPassword.value;
     if (newPassword.length < 12) {
-      setPasswordError("Yeni parola en az 12 karakter olmalıdır.");
+      setPasswordError(t("password.errorShort"));
       return;
     }
     if (newPassword !== confirmation) {
-      setPasswordError("Yeni parolalar birbiriyle eşleşmiyor.");
+      setPasswordError(t("password.errorMismatch"));
       return;
     }
     if (newPassword === currentPassword) {
-      setPasswordError("Yeni parola mevcut paroladan farklı olmalıdır.");
+      setPasswordError(t("password.errorSame"));
       return;
     }
 
     elements.savePasswordButton.disabled = true;
-    elements.savePasswordButton.textContent = "Değiştiriliyor...";
+    elements.savePasswordButton.textContent = t("password.saving");
     try {
       const payload = await api("/api/auth/password", {
         method: "POST",
@@ -300,12 +502,12 @@
       elements.passwordForm.reset();
       showDashboard();
       await loadAll();
-      showToast("Parolan başarıyla değiştirildi.", "success");
+      showToast(t("password.changed"), "success");
     } catch (error) {
       setPasswordError(error.message);
     } finally {
       elements.savePasswordButton.disabled = false;
-      elements.savePasswordButton.textContent = "Parolayı değiştir";
+      elements.savePasswordButton.textContent = t("password.save");
     }
   }
 
@@ -325,7 +527,7 @@
     event.preventDefault();
     setLoginError("");
     elements.loginButton.disabled = true;
-    elements.loginButton.textContent = "Giriş yapılıyor...";
+    elements.loginButton.textContent = t("login.submitting");
 
     try {
       const payload = await api("/api/auth/login", {
@@ -346,7 +548,7 @@
       setLoginError(error.message);
     } finally {
       elements.loginButton.disabled = false;
-      elements.loginButton.textContent = "Giriş yap";
+      elements.loginButton.textContent = t("login.submit");
     }
   }
 
@@ -371,9 +573,9 @@
   function updateImportSelection() {
     const boxes = Array.from(elements.importCandidatesBody.querySelectorAll(".import-checkbox:not(:disabled)"));
     const selected = boxes.filter((box) => box.checked).length;
-    elements.importSelectionCount.textContent = `${selected} / ${boxes.length} host seçildi`;
+    elements.importSelectionCount.textContent = t("import.selectionCount", { selected, total: boxes.length });
     elements.commitImportButton.disabled = selected === 0;
-    elements.commitImportButton.textContent = `Seçilenleri İçe Aktar (${selected})`;
+    elements.commitImportButton.textContent = `${t("import.commit")} (${selected})`;
     elements.importSelectAll.disabled = boxes.length === 0;
     elements.importSelectAll.checked = boxes.length > 0 && selected === boxes.length;
     elements.importSelectAll.indeterminate = selected > 0 && selected < boxes.length;
@@ -384,10 +586,10 @@
     const hosts = Array.isArray(report.hosts) ? report.hosts : [];
     elements.importSummary.replaceChildren();
     const summaryItems = [
-      `Aktif host: ${report.hostsScanned ?? hosts.length}`,
-      `Seçilebilir: ${hosts.filter((host) => host.importable).length}`,
-      `Hazır sertifika: ${report.certificatesImported ?? 0}`,
-      `Yenileme bekleyen sertifika: ${report.certificatesPending ?? 0}`,
+      t("import.summaryActive", { count: report.hostsScanned ?? hosts.length }),
+      t("import.summarySelectable", { count: hosts.filter((host) => host.importable).length }),
+      t("import.summaryReadyCerts", { count: report.certificatesImported ?? 0 }),
+      t("import.summaryPendingCerts", { count: report.certificatesPending ?? 0 }),
     ];
     for (const text of summaryItems) {
       const item = document.createElement("span");
@@ -408,7 +610,7 @@
       checkbox.dataset.hostId = String(host.id);
       checkbox.disabled = !host.importable;
       checkbox.checked = Boolean(host.importable);
-      checkbox.setAttribute("aria-label", `${host.name} host'unu içe aktar`);
+      checkbox.setAttribute("aria-label", t("import.importAria", { name: host.name }));
       checkbox.addEventListener("change", updateImportSelection);
       selectCell.append(checkbox);
 
@@ -418,7 +620,7 @@
       hostName.textContent = host.name;
       const hostMeta = document.createElement("span");
       hostMeta.className = "cell-subtitle";
-      hostMeta.textContent = `#${host.id}${host.enabled ? "" : " · pasif"}`;
+      hostMeta.textContent = `#${host.id}${host.enabled ? "" : t("import.inactiveSuffix")}`;
       const domainList = document.createElement("div");
       domainList.className = "domain-list import-domains";
       for (const domain of host.domainNames || []) {
@@ -435,28 +637,28 @@
       forward.textContent = `${host.forwardScheme}://${host.forwardHost}:${host.forwardPort}`;
       const forwardMeta = document.createElement("span");
       forwardMeta.className = "cell-subtitle";
-      forwardMeta.textContent = host.webSocketEnabled ? "WebSocket etkin" : "";
+      forwardMeta.textContent = host.webSocketEnabled ? t("import.websocketEnabled") : "";
       forwardCell.append(forward, forwardMeta);
 
       const sslCell = document.createElement("td");
       if (host.certificateAvailable) {
         const ssl = document.createElement("span");
         ssl.className = "status status--success";
-        ssl.textContent = host.certificateName || `Sertifika #${host.certificateId}`;
+        ssl.textContent = host.certificateName || t("import.certName", { id: host.certificateId });
         sslCell.append(ssl);
         if (host.forceSSL) {
           const redirect = document.createElement("span");
           redirect.className = "cell-subtitle";
-          redirect.textContent = "HTTP → HTTPS yönlendirme";
+          redirect.textContent = t("import.redirect");
           sslCell.append(redirect);
         }
       } else if (host.certificateId) {
         const ssl = document.createElement("span");
         ssl.className = "status status--warning";
-        ssl.textContent = `Sertifika #${host.certificateId}`;
+        ssl.textContent = t("import.certName", { id: host.certificateId });
         const sslMeta = document.createElement("span");
         sslMeta.className = "cell-subtitle";
-        sslMeta.textContent = "Hazır değil; host SSL'siz alınacak";
+        sslMeta.textContent = t("import.certNotReady");
         sslCell.append(ssl, sslMeta);
       } else {
         const none = document.createElement("span");
@@ -469,7 +671,7 @@
       const status = document.createElement("span");
       if (!host.importable) {
         status.className = "status status--danger";
-        status.textContent = "Atlanacak";
+        status.textContent = t("import.statusSkipped");
         statusCell.append(status);
         if (host.reason) {
           const reason = document.createElement("div");
@@ -479,7 +681,7 @@
         }
       } else if (host.warnings && host.warnings.length > 0) {
         status.className = "status status--warning";
-        status.textContent = "Uyarıyla alınacak";
+        status.textContent = t("import.statusWarning");
         statusCell.append(status);
         const warning = document.createElement("div");
         warning.className = "import-warning";
@@ -487,7 +689,7 @@
         statusCell.append(warning);
       } else {
         status.className = "status status--success";
-        status.textContent = "Hazır";
+        status.textContent = t("import.statusReady");
         statusCell.append(status);
       }
 
@@ -504,7 +706,7 @@
     setImportError("");
     const file = elements.importFile.files[0];
     if (!file) {
-      setImportError("Bir Nginx Proxy Manager veritabanı dosyası seçin.");
+      setImportError(t("import.selectFileError"));
       return;
     }
     state.importFile = file;
@@ -512,7 +714,7 @@
     formData.append("file", file, file.name);
 
     elements.previewImportButton.disabled = true;
-    elements.previewImportButton.textContent = "Veritabanı okunuyor...";
+    elements.previewImportButton.textContent = t("import.previewLoading");
     try {
       const report = await api("/api/import-npm/preview", {
         method: "POST",
@@ -528,7 +730,7 @@
       setImportError(error.message);
     } finally {
       elements.previewImportButton.disabled = false;
-      elements.previewImportButton.textContent = "Veritabanını Oku";
+      elements.previewImportButton.textContent = t("import.preview");
     }
   }
 
@@ -538,12 +740,12 @@
       .map((checkbox) => Number(checkbox.dataset.hostId))
       .filter((id) => Number.isInteger(id) && id > 0);
     if (selected.length === 0) {
-      setImportError("İçe aktarmak için en az bir host seçin.");
+      setImportError(t("import.selectHostError"));
       return;
     }
     const file = state.importFile || elements.importFile.files[0];
     if (!file) {
-      setImportError("Dosya bulunamadı; lütfen veritabanını yeniden seçin.");
+      setImportError(t("import.fileMissingError"));
       return;
     }
     const formData = new FormData();
@@ -551,7 +753,7 @@
     formData.append("hostIds", JSON.stringify(selected));
 
     elements.commitImportButton.disabled = true;
-    elements.commitImportButton.textContent = "İçe aktarılıyor...";
+    elements.commitImportButton.textContent = t("import.committing");
     try {
       const result = await api("/api/import-npm/commit", {
         method: "POST",
@@ -560,7 +762,11 @@
       const report = result.report || {};
       closeImportDialog();
       await loadAll();
-      const summary = `İçe aktarma tamamlandı: ${report.hostsImported || 0} host, ${report.certificatesImported || 0} hazır sertifika, ${report.certificatesPending || 0} yenileme bekleyen sertifika.`;
+      const summary = t("import.completed", {
+        hosts: report.hostsImported || 0,
+        readyCerts: report.certificatesImported || 0,
+        pendingCerts: report.certificatesPending || 0,
+      });
       showToast(result.warning ? `${summary} ${result.warning}` : summary, result.warning ? "error" : "success");
     } catch (error) {
       if (error.status === 401) {
@@ -569,7 +775,7 @@
       }
       setImportError(error.message);
       elements.commitImportButton.disabled = false;
-      elements.commitImportButton.textContent = `Seçilenleri İçe Aktar (${selected.length})`;
+      elements.commitImportButton.textContent = `${t("import.commit")} (${selected.length})`;
     }
   }
 
@@ -616,7 +822,8 @@
     if (!value) return "—";
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "—";
-    return date.toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
+    const locale = state.locale === "tr" ? "tr-TR" : state.locale;
+    return date.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
   }
 
   function renderCertificates() {
@@ -640,7 +847,7 @@
     name.textContent = cert.name;
     const provider = document.createElement("span");
     provider.className = "cell-subtitle";
-    provider.textContent = `#${cert.id} · ${cert.provider || "cloudflare"} DNS-01`;
+    provider.textContent = t("certs.providerMeta", { id: cert.id, provider: cert.provider || "cloudflare" });
     nameCell.append(name, provider);
 
     const domainsCell = document.createElement("td");
@@ -658,13 +865,13 @@
     const status = document.createElement("span");
     if (cert.status === "issued") {
       status.className = "status status--success";
-      status.textContent = "Hazır";
+      status.textContent = t("certs.statusReady");
     } else if (cert.status === "error") {
       status.className = "status status--danger";
-      status.textContent = "Hata";
+      status.textContent = t("certs.statusError");
     } else {
       status.className = "status status--warning";
-      status.textContent = "Bekliyor";
+      status.textContent = t("certs.statusPending");
     }
     statusCell.append(status);
     if (cert.lastError) {
@@ -683,9 +890,9 @@
     remaining.className = "cell-subtitle";
     if (cert.notAfter) {
       const days = Math.ceil((new Date(cert.notAfter).getTime() - Date.now()) / 86400000);
-      remaining.textContent = days < 0 ? "Süresi doldu" : `${days} gün kaldı`;
+      remaining.textContent = days < 0 ? t("certs.expiryExpired") : t("certs.expiryDays", { days });
     } else {
-      remaining.textContent = "Henüz alınmadı";
+      remaining.textContent = t("certs.notIssuedYet");
     }
     expiryCell.append(expiry, remaining);
 
@@ -696,16 +903,16 @@
     const renewButton = document.createElement("button");
     renewButton.type = "button";
     renewButton.className = "icon-button";
-    renewButton.title = "Yenile";
-    renewButton.setAttribute("aria-label", `${cert.name} sertifikasını yenile`);
+    renewButton.title = t("certs.renewTitle");
+    renewButton.setAttribute("aria-label", t("certs.renewAria", { name: cert.name }));
     renewButton.textContent = "↻";
     renewButton.addEventListener("click", () => renewCertificate(cert));
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.className = "icon-button icon-button--danger";
-    deleteButton.title = "Sil";
-    deleteButton.setAttribute("aria-label", `${cert.name} sertifikasını sil`);
+    deleteButton.title = t("certs.deleteTitle");
+    deleteButton.setAttribute("aria-label", t("certs.deleteAria", { name: cert.name }));
     deleteButton.textContent = "×";
     deleteButton.addEventListener("click", () => deleteCertificate(cert));
 
@@ -737,12 +944,12 @@
       .map((domain) => domain.trim())
       .filter(Boolean);
     if (domains.length === 0) {
-      setCertError("En az bir domain adı girilmelidir.");
+      setCertError(t("certs.domainRequired"));
       return;
     }
 
     elements.saveCertButton.disabled = true;
-    elements.saveCertButton.textContent = "Sertifika alınıyor...";
+    elements.saveCertButton.textContent = t("certs.issuing");
     try {
       await api("/api/certificates", {
         method: "POST",
@@ -754,18 +961,18 @@
       });
       closeCertDialog();
       await loadAll();
-      showToast("Sertifika başarıyla alındı.", "success");
+      showToast(t("certs.issued"), "success");
     } catch (error) {
       setCertError(error.message);
       await loadCertificates();
     } finally {
       elements.saveCertButton.disabled = false;
-      elements.saveCertButton.textContent = "Sertifika Al";
+      elements.saveCertButton.textContent = t("certDialog.save");
     }
   }
 
   async function renewCertificate(cert) {
-    const confirmed = window.confirm(`"${cert.name}" sertifikası yenilensin mi? Cloudflare DNS doğrulaması kullanılacak.`);
+    const confirmed = window.confirm(t("certs.confirmRenew", { name: cert.name }));
     if (!confirmed) return;
     try {
       const result = await api(`/api/certificates/${cert.id}/renew`, {
@@ -773,7 +980,7 @@
         body: "{}",
       });
       await loadAll();
-      showToast(result.warning || "Sertifika yenilendi.", result.warning ? "error" : "success");
+      showToast(result.warning || t("certs.renewed"), result.warning ? "error" : "success");
     } catch (error) {
       if (error.status === 401) {
         showLogin();
@@ -785,12 +992,12 @@
   }
 
   async function deleteCertificate(cert) {
-    const confirmed = window.confirm(`"${cert.name}" sertifikası silinsin mi? Bu işlem geri alınamaz.`);
+    const confirmed = window.confirm(t("certs.confirmDelete", { name: cert.name }));
     if (!confirmed) return;
     try {
       await api(`/api/certificates/${cert.id}`, { method: "DELETE" });
       await loadAll();
-      showToast("Sertifika silindi.", "success");
+      showToast(t("certs.deleted"), "success");
     } catch (error) {
       if (error.status === 401) {
         showLogin();
@@ -840,21 +1047,21 @@
     forward.textContent = `${host.forwardScheme}://${host.forwardHost}:${host.forwardPort}`;
     const websocket = document.createElement("span");
     websocket.className = "cell-subtitle";
-    websocket.textContent = host.websocketEnabled ? "WebSocket etkin" : "HTTP/HTTPS";
+    websocket.textContent = host.websocketEnabled ? t("hosts.websocketEnabled") : t("hosts.websocketHttp");
     forwardCell.append(forward, websocket);
 
     const statusCell = document.createElement("td");
     const status = document.createElement("span");
     status.className = `status ${host.enabled ? "status--success" : "status--warning"}`;
-    status.textContent = host.enabled ? "Aktif" : "Pasif";
+    status.textContent = host.enabled ? t("hosts.active") : t("hosts.inactive");
     statusCell.append(status);
     if (host.certificateId) {
       const cert = state.certificates.find((item) => item.id === host.certificateId);
       const sslInfo = document.createElement("span");
       sslInfo.className = "cell-subtitle";
       sslInfo.textContent = cert
-        ? `SSL: ${cert.name}${host.forceSSL ? " · HTTPS yönlendirme" : ""}`
-        : `SSL #${host.certificateId}`;
+        ? t(host.forceSSL ? "hosts.sslWithRedirect" : "hosts.sslName", { name: cert.name })
+        : t("hosts.sslId", { id: host.certificateId });
       statusCell.append(sslInfo);
     }
 
@@ -865,16 +1072,16 @@
     const editButton = document.createElement("button");
     editButton.type = "button";
     editButton.className = "icon-button";
-    editButton.title = "Düzenle";
-    editButton.setAttribute("aria-label", `${host.name} host'unu düzenle`);
+    editButton.title = t("hosts.editTitle");
+    editButton.setAttribute("aria-label", t("hosts.editAria", { name: host.name }));
     editButton.textContent = "✎";
     editButton.addEventListener("click", () => openHostDialog(host));
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.className = "icon-button icon-button--danger";
-    deleteButton.title = "Sil";
-    deleteButton.setAttribute("aria-label", `${host.name} host'unu sil`);
+    deleteButton.title = t("hosts.deleteTitle");
+    deleteButton.setAttribute("aria-label", t("hosts.deleteAria", { name: host.name }));
     deleteButton.textContent = "×";
     deleteButton.addEventListener("click", () => deleteHost(host));
 
@@ -891,24 +1098,24 @@
     const nameInput = document.createElement("input");
     nameInput.type = "text";
     nameInput.className = "header-row__name";
-    nameInput.placeholder = "Header adı";
+    nameInput.placeholder = t("hostDialog.headerName");
     nameInput.maxLength = 128;
     nameInput.value = header.name || "";
-    nameInput.setAttribute("aria-label", "Header adı");
+    nameInput.setAttribute("aria-label", t("hostDialog.headerName"));
 
     const valueInput = document.createElement("input");
     valueInput.type = "text";
     valueInput.className = "header-row__value";
-    valueInput.placeholder = "Header değeri";
+    valueInput.placeholder = t("hostDialog.headerValue");
     valueInput.maxLength = 2048;
     valueInput.value = header.value || "";
-    valueInput.setAttribute("aria-label", "Header değeri");
+    valueInput.setAttribute("aria-label", t("hostDialog.headerValue"));
 
     const removeButton = document.createElement("button");
     removeButton.type = "button";
     removeButton.className = "icon-button icon-button--danger";
-    removeButton.title = "Header'ı kaldır";
-    removeButton.setAttribute("aria-label", "Header'ı kaldır");
+    removeButton.title = t("hostDialog.removeHeader");
+    removeButton.setAttribute("aria-label", t("hostDialog.removeHeader"));
     removeButton.textContent = "×";
     removeButton.addEventListener("click", () => row.remove());
 
@@ -935,7 +1142,7 @@
     elements.hostCertificate.replaceChildren();
     const none = document.createElement("option");
     none.value = "0";
-    none.textContent = "SSL yok (yalnız HTTP)";
+    none.textContent = t("hostDialog.certificateNone");
     elements.hostCertificate.append(none);
     for (const cert of state.certificates) {
       if (cert.status !== "issued") continue;
@@ -957,7 +1164,7 @@
     setFormError("");
     elements.customHeadersList.replaceChildren();
     elements.advancedConfig.value = "";
-    elements.hostDialogTitle.textContent = host ? "Proxy Host'u düzenle" : "Yeni Proxy Host";
+    elements.hostDialogTitle.textContent = host ? t("hostDialog.editTitle") : t("hostDialog.newTitle");
     elements.hostEnabled.checked = true;
 
     if (host) {
@@ -991,7 +1198,7 @@
     event.preventDefault();
     setFormError("");
     elements.saveHostButton.disabled = true;
-    elements.saveHostButton.textContent = "Kaydediliyor...";
+    elements.saveHostButton.textContent = t("hostDialog.saving");
 
     const payload = {
       name: elements.hostName.value.trim(),
@@ -1021,28 +1228,26 @@
       closeHostDialog();
       await Promise.all([loadHosts(), loadNginxStatus()]);
       showToast(
-        result.warning || `Proxy Host başarıyla ${isUpdate ? "güncellendi" : "oluşturuldu"}.`,
+        result.warning || t(isUpdate ? "hostDialog.updated" : "hostDialog.created"),
         result.warning ? "error" : "success",
       );
     } catch (error) {
       setFormError(error.message);
     } finally {
       elements.saveHostButton.disabled = false;
-      elements.saveHostButton.textContent = "Kaydet";
+      elements.saveHostButton.textContent = t("hostDialog.save");
     }
   }
 
   async function deleteHost(host) {
-    const confirmed = window.confirm(
-      `"${host.name}" proxy host'u silinsin mi? Bu işlem geri alınamaz.`,
-    );
+    const confirmed = window.confirm(t("hosts.confirmDelete", { name: host.name }));
     if (!confirmed) return;
 
     try {
       const result = await api(`/api/proxy-hosts/${host.id}`, { method: "DELETE" });
       await Promise.all([loadHosts(), loadNginxStatus()]);
       showToast(
-        result.warning || "Proxy Host silindi.",
+        result.warning || t("hosts.deleted"),
         result.warning ? "error" : "success",
       );
     } catch (error) {
@@ -1064,7 +1269,7 @@
 
   async function loadNginxStatus() {
     elements.nginxStatus.className = "status status--loading";
-    elements.nginxStatus.textContent = "Nginx durumu yükleniyor";
+    elements.nginxStatus.textContent = t("nginx.status.loading");
     setNginxStatusDetail("");
 
     try {
@@ -1073,30 +1278,30 @@
       setNginxStatusDetail(status.lastError || "");
       if (!status.managed) {
         elements.nginxStatus.className = "status status--warning";
-        elements.nginxStatus.textContent = "Nginx yönetimi kapalı";
+        elements.nginxStatus.textContent = t("nginx.status.disabled");
         elements.reloadNginxButton.disabled = true;
         return;
       }
       if (!status.binaryAvailable) {
         elements.nginxStatus.className = "status status--danger";
-        elements.nginxStatus.textContent = "Nginx bulunamadı";
+        elements.nginxStatus.textContent = t("nginx.status.notFound");
         elements.reloadNginxButton.disabled = true;
       } else if (!status.includeVerified) {
         elements.nginxStatus.className = "status status--danger";
-        elements.nginxStatus.textContent = "Nginx include doğrulanmadı";
+        elements.nginxStatus.textContent = t("nginx.status.includeNotVerified");
         elements.reloadNginxButton.disabled = false;
       } else if (status.ready) {
         elements.nginxStatus.className = "status status--success";
-        elements.nginxStatus.textContent = "Nginx hazır";
+        elements.nginxStatus.textContent = t("nginx.status.ready");
         elements.reloadNginxButton.disabled = false;
       } else {
         elements.nginxStatus.className = "status status--warning";
-        elements.nginxStatus.textContent = "Nginx uyarı var";
+        elements.nginxStatus.textContent = t("nginx.status.warning");
         elements.reloadNginxButton.disabled = false;
       }
     } catch (error) {
       elements.nginxStatus.className = "status status--danger";
-      elements.nginxStatus.textContent = "Nginx durumu alınamadı";
+      elements.nginxStatus.textContent = t("nginx.status.failed");
       setNginxStatusDetail(error.message || "");
       elements.reloadNginxButton.disabled = true;
     }
@@ -1106,7 +1311,7 @@
     elements.reloadNginxButton.disabled = true;
     try {
       const payload = await api("/api/nginx/reload", { method: "POST", body: "{}" });
-      showToast(payload.warning || "Nginx yeniden yüklendi.", payload.warning ? "error" : "success");
+      showToast(payload.warning || t("nginx.reloaded"), payload.warning ? "error" : "success");
       await loadNginxStatus();
     } catch (error) {
       showToast(error.message, "error");
@@ -1115,6 +1320,8 @@
     }
   }
 
+  elements.loginLanguageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
+  elements.languageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.loginForm.addEventListener("submit", handleLogin);
   elements.logoutButton.addEventListener("click", handleLogout);
   elements.changePasswordButton.addEventListener("click", () => openPasswordDialog(false));
@@ -1167,6 +1374,7 @@
   });
 
   async function initialize() {
+    await initI18n();
     try {
       const payload = await api("/api/auth/me");
       state.user = payload.user;
