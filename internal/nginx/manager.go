@@ -388,6 +388,14 @@ func render(hosts []model.ProxyHost, options Options) ([]byte, error) {
 		} else if host.ForceSSL {
 			return nil, fmt.Errorf("proxy host %q enables Force SSL without a certificate", host.Name)
 		}
+		if host.AccessListID != nil {
+			if host.AccessList == nil {
+				return nil, fmt.Errorf("proxy host %q references access list %d which was not loaded", host.Name, *host.AccessListID)
+			}
+			if len(host.AccessList.Users) > 0 && strings.TrimSpace(host.AccessList.AuthFilePath) == "" {
+				return nil, fmt.Errorf("proxy host %q references access list %d without an auth file path", host.Name, *host.AccessListID)
+			}
+		}
 		enabledHosts = append(enabledHosts, host)
 	}
 
@@ -931,6 +939,22 @@ ssl_session_timeout 1d;
 {{- if .WebSocketEnabled }}
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $npm_go_connection_upgrade;
+{{- end }}
+{{- with .AccessList }}
+{{- if .Users }}
+        auth_basic "Authorization required";
+        auth_basic_user_file {{ quote .AuthFilePath }};
+{{- if not .PassAuth }}
+        proxy_set_header Authorization "";
+{{- end }}
+{{- end }}
+{{- if .Clients }}
+{{- range .Clients }}
+        {{ .Directive }} {{ .Address }};
+{{- end }}
+        deny all;
+{{- end }}
+        satisfy {{ if .SatisfyAny }}any{{ else }}all{{ end }};
 {{- end }}
         proxy_connect_timeout 60s;
         proxy_read_timeout 300s;

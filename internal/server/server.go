@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/brooqs/npm-go/internal/accesslist"
 	"github.com/brooqs/npm-go/internal/certificate"
 	"github.com/brooqs/npm-go/internal/model"
 	"github.com/brooqs/npm-go/internal/nginx"
@@ -118,6 +119,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.handleGetCertificate)))
 	mux.HandleFunc("DELETE /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteCertificate))))
 	mux.HandleFunc("POST /api/certificates/{id}/renew", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleRenewCertificate))))
+	mux.HandleFunc("GET /api/access-lists", s.requireAuth(s.requirePasswordChanged(s.handleListAccessLists)))
+	mux.HandleFunc("POST /api/access-lists", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCreateAccessList))))
+	mux.HandleFunc("GET /api/access-lists/{id}", s.requireAuth(s.requirePasswordChanged(s.handleGetAccessList)))
+	mux.HandleFunc("PUT /api/access-lists/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleUpdateAccessList))))
+	mux.HandleFunc("DELETE /api/access-lists/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteAccessList))))
 	mux.HandleFunc("POST /api/import-npm/preview", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handlePreviewNPMImport))))
 	mux.HandleFunc("POST /api/import-npm/commit", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCommitNPMImport))))
 
@@ -371,6 +377,7 @@ type proxyHostRequest struct {
 	Enabled          *bool                `json:"enabled"`
 	CertificateID    *int64               `json:"certificateId"`
 	ForceSSL         *bool                `json:"forceSSL"`
+	AccessListID     *int64               `json:"accessListId"`
 	AdvancedConfig   *string              `json:"advancedConfig"`
 	CustomHeaders    *[]model.ProxyHeader `json:"customHeaders"`
 }
@@ -407,6 +414,11 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 	if request.ForceSSL != nil {
 		forceSSL = *request.ForceSSL
 	}
+	var accessListID *int64
+	if request.AccessListID != nil && *request.AccessListID > 0 {
+		value := *request.AccessListID
+		accessListID = &value
+	}
 	host := model.ProxyHost{
 		Name:             request.Name,
 		DomainNames:      request.DomainNames,
@@ -417,6 +429,7 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 		Enabled:          enabled,
 		CertificateID:    certificateID,
 		ForceSSL:         forceSSL,
+		AccessListID:     accessListID,
 		AdvancedConfig:   advancedConfig,
 		CustomHeaders:    customHeaders,
 	}
@@ -429,6 +442,10 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 	defer s.mutationMu.Unlock()
 
 	if err := s.validateHostCertificate(r.Context(), &host); err != nil {
+		s.writeHostCertificateError(w, err)
+		return
+	}
+	if err := s.validateHostAccessList(r.Context(), &host); err != nil {
 		s.writeHostCertificateError(w, err)
 		return
 	}
@@ -500,6 +517,18 @@ func (s *Server) handleUpdateProxyHost(w http.ResponseWriter, r *http.Request) {
 	if request.ForceSSL != nil {
 		forceSSL = *request.ForceSSL
 	}
+	accessListID := existing.AccessListID
+	if request.AccessListID != nil {
+		if *request.AccessListID <= 0 {
+			accessListID = nil
+		} else {
+			value := *request.AccessListID
+			accessListID = &value
+		}
+	} else if existing.AccessListID != nil {
+		value := *existing.AccessListID
+		accessListID = &value
+	}
 	host := model.ProxyHost{
 		ID:               id,
 		Name:             request.Name,
@@ -511,6 +540,7 @@ func (s *Server) handleUpdateProxyHost(w http.ResponseWriter, r *http.Request) {
 		Enabled:          enabled,
 		CertificateID:    certificateID,
 		ForceSSL:         forceSSL,
+		AccessListID:     accessListID,
 		AdvancedConfig:   advancedConfig,
 		CustomHeaders:    customHeaders,
 	}
@@ -519,6 +549,10 @@ func (s *Server) handleUpdateProxyHost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.validateHostCertificate(r.Context(), &host); err != nil {
+		s.writeHostCertificateError(w, err)
+		return
+	}
+	if err := s.validateHostAccessList(r.Context(), &host); err != nil {
 		s.writeHostCertificateError(w, err)
 		return
 	}
@@ -809,6 +843,233 @@ func certificateErrorMessage(err error) string {
 		return string(runes[:2000]) + "..."
 	}
 	return message
+}
+
+type accessListRequest struct {
+	Name       string                    `json:"name"`
+	SatisfyAny *bool                     `json:"satisfyAny"`
+	PassAuth   *bool                     `json:"passAuth"`
+	Clients    *[]model.AccessListClient `json:"clients"`
+	Users      *[]accessListUserRequest  `json:"users"`
+}
+
+type accessListUserRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+func (s *Server) handleListAccessLists(w http.ResponseWriter, r *http.Request) {
+	lists, err := s.store.ListAccessLists(r.Context())
+	if err != nil {
+		s.internalError(w, "list access lists", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": lists})
+}
+
+func (s *Server) handleGetAccessList(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	list, err := s.store.AccessListByID(r.Context(), id)
+	if err != nil {
+		s.storeError(w, "get access list", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accessList": list})
+}
+
+func (s *Server) handleCreateAccessList(w http.ResponseWriter, r *http.Request) {
+	var request accessListRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	list, err := buildAccessList(request, nil)
+	if err != nil {
+		s.writeAccessListValidationError(w, err)
+		return
+	}
+	if s.dataDir == "" {
+		writeAPIError(w, http.StatusInternalServerError, "access_list_storage_unavailable", "Access list data directory is not configured.")
+		return
+	}
+
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
+
+	created, err := s.store.CreateAccessList(r.Context(), list)
+	if err != nil {
+		s.storeError(w, "create access list", err)
+		return
+	}
+	if _, err := accesslist.WriteAuthFile(s.dataDir, created.ID, created.Users); err != nil {
+		_ = s.store.DeleteAccessList(context.Background(), created.ID)
+		s.internalError(w, "write access list auth file", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"accessList": created})
+}
+
+func (s *Server) handleUpdateAccessList(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var request accessListRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	if s.dataDir == "" {
+		writeAPIError(w, http.StatusInternalServerError, "access_list_storage_unavailable", "Access list data directory is not configured.")
+		return
+	}
+
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
+
+	existing, err := s.store.AccessListByID(r.Context(), id)
+	if err != nil {
+		s.storeError(w, "get access list", err)
+		return
+	}
+	updatedList, err := buildAccessList(request, &existing)
+	if err != nil {
+		s.writeAccessListValidationError(w, err)
+		return
+	}
+	updated, err := s.store.UpdateAccessList(r.Context(), updatedList)
+	if err != nil {
+		s.storeError(w, "update access list", err)
+		return
+	}
+	if _, err := accesslist.WriteAuthFile(s.dataDir, updated.ID, updated.Users); err != nil {
+		// Best-effort restoration keeps the database and generated auth file
+		// consistent when writing the replacement file fails.
+		_, _ = s.store.UpdateAccessList(context.Background(), existing)
+		_, _ = accesslist.WriteAuthFile(s.dataDir, existing.ID, existing.Users)
+		s.internalError(w, "write access list auth file", err)
+		return
+	}
+	warning := s.applyNginx(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"accessList": updated, "warning": warning})
+}
+
+func (s *Server) handleDeleteAccessList(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	s.mutationMu.Lock()
+	defer s.mutationMu.Unlock()
+
+	if _, err := s.store.AccessListByID(r.Context(), id); err != nil {
+		s.storeError(w, "get access list", err)
+		return
+	}
+	if err := s.store.DeleteAccessList(r.Context(), id); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			writeAPIError(w, http.StatusConflict, "access_list_in_use", "Access list is used by a proxy host; remove the host assignment first.")
+			return
+		}
+		s.storeError(w, "delete access list", err)
+		return
+	}
+	if s.dataDir != "" {
+		if err := accesslist.RemoveAuthFiles(s.dataDir, id); err != nil {
+			s.logger.Warn("remove access list auth files", "id", id, "error", err)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+func buildAccessList(request accessListRequest, existing *model.AccessList) (model.AccessList, error) {
+	var list model.AccessList
+	if existing != nil {
+		list = *existing
+		list.Clients = append([]model.AccessListClient(nil), existing.Clients...)
+		list.Users = append([]model.AccessListUser(nil), existing.Users...)
+	} else {
+		list.Clients = []model.AccessListClient{}
+		list.Users = []model.AccessListUser{}
+	}
+	list.Name = request.Name
+	if request.SatisfyAny != nil {
+		list.SatisfyAny = *request.SatisfyAny
+	}
+	if request.PassAuth != nil {
+		list.PassAuth = *request.PassAuth
+	}
+	if request.Clients != nil {
+		list.Clients = append([]model.AccessListClient(nil), (*request.Clients)...)
+	}
+	if request.Users != nil {
+		existingHashes := make(map[string]string, len(list.Users))
+		for _, user := range list.Users {
+			existingHashes[user.Username] = user.PasswordHash
+		}
+		users := make([]model.AccessListUser, 0, len(*request.Users))
+		for _, item := range *request.Users {
+			username := strings.TrimSpace(item.Username)
+			if username == "" && item.Password == "" {
+				continue
+			}
+			hash := existingHashes[username]
+			if item.Password != "" {
+				computed, err := accesslist.HashPassword(item.Password)
+				if err != nil {
+					return model.AccessList{}, err
+				}
+				hash = computed
+			} else if hash == "" {
+				return model.AccessList{}, &accesslist.ValidationError{
+					Field:   "users",
+					Message: fmt.Sprintf("password is required for new user %q", username),
+				}
+			}
+			users = append(users, model.AccessListUser{Username: username, PasswordHash: hash})
+		}
+		list.Users = users
+	}
+	if err := accesslist.Validate(&list); err != nil {
+		return model.AccessList{}, err
+	}
+	return list, nil
+}
+
+func (s *Server) writeAccessListValidationError(w http.ResponseWriter, err error) {
+	if accesslist.IsValidationError(err) {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+		return
+	}
+	s.internalError(w, "validate access list", err)
+}
+
+func (s *Server) validateHostAccessList(ctx context.Context, host *model.ProxyHost) error {
+	if host.AccessListID == nil {
+		host.AccessList = nil
+		return nil
+	}
+	list, err := s.store.AccessListByID(ctx, *host.AccessListID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return &proxyhost.ValidationError{Field: "accessListId", Message: "assigned access list was not found"}
+		}
+		return fmt.Errorf("load assigned access list: %w", err)
+	}
+	if s.dataDir != "" {
+		list.AuthFilePath, _ = accesslist.AuthFilePath(s.dataDir, list.ID)
+	}
+	if len(list.Users) > 0 {
+		info, err := os.Stat(list.AuthFilePath)
+		if err != nil || !info.Mode().IsRegular() {
+			return &proxyhost.ValidationError{Field: "accessListId", Message: "access list authentication file is not accessible"}
+		}
+	}
+	host.AccessList = &list
+	return nil
 }
 
 func (s *Server) validateHostCertificate(ctx context.Context, host *model.ProxyHost) error {

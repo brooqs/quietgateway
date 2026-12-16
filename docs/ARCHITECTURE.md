@@ -74,6 +74,7 @@ The database change is durable even if the final Nginx reload fails. The API ret
 - `internal/store/sqlite`: pure-Go SQLite implementation.
 - `internal/nginx`: validation, rendering, atomic writes, testing, and reload.
 - `internal/certificate`: ACME DNS-01 issuance through Cloudflare, certificate domain validation, and atomic certificate file storage.
+- `internal/accesslist`: IP rule and username validation, htpasswd hashing, and atomic auth file generation.
 - `internal/npmimport`: read-only Nginx Proxy Manager SQLite importer for proxy hosts, custom certificates, and Let's Encrypt files.
 - `internal/password`: password policy, SHA-256 pre-hashing, bcrypt hashing, and verification.
 - `internal/server`: HTTP handlers, sessions, rate limiting, and cross-origin protection.
@@ -100,6 +101,9 @@ Initial tables:
 - `users`
 - `sessions`
 - `certificates`
+- `access_lists`
+- `access_list_clients`
+- `access_list_users`
 - `proxy_hosts`
 - `proxy_host_domains`
 - `proxy_host_headers`
@@ -139,6 +143,14 @@ The source Nginx Proxy Manager database is opened read-only from a temporary upl
 - `POST /api/certificates/{id}/renew`
 - `DELETE /api/certificates/{id}`
 
+### Access Lists
+
+- `GET /api/access-lists`
+- `POST /api/access-lists`
+- `GET /api/access-lists/{id}`
+- `PUT /api/access-lists/{id}`
+- `DELETE /api/access-lists/{id}`
+
 ### Nginx
 
 - `GET /api/nginx/status`
@@ -174,6 +186,7 @@ Errors use a consistent envelope:
 - ACME certificates use DNS-01 validation through the Cloudflare API. The API token is supplied through the environment, is redacted from returned errors, and is never stored in SQLite. Certificate private keys are written with `0600` permissions under the data directory.
 - Proxy hosts may assign only issued certificates whose domain patterns cover all host domains. Wildcards follow TLS semantics and cover exactly one leftmost label. Certificates in use cannot be deleted.
 - Certificates expiring within 30 days are renewed by a background scheduler, and Nginx is reloaded after successful renewal. Failed renewals retain the existing issued certificate and record a bounded last-error message.
+- Access Lists restrict proxy host locations using ordered Nginx `allow`/`deny` rules, an implicit `deny all`, `satisfy any|all`, and optional HTTP Basic Authentication. The generated htpasswd file is written atomically to `<data-dir>/access-lists/<id>/htpasswd`; passwords are never returned by the API. `Authorization` is stripped upstream unless Pass Auth is enabled. Access lists in use cannot be deleted, and host mutations preflight the complete rendered configuration.
 - Configuration files are written atomically.
 - `nginx -T` and an exact, canonicalized expanded-configuration include check always run before a commit and reload.
 - Nginx standard output and stderr are captured separately; only bounded diagnostics are logged or returned. Candidate preflight uses staged files and a temporary main configuration instead of writing candidates to the live include path.

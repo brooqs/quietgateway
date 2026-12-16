@@ -55,7 +55,7 @@
           <button id="navCertificates" class="nav__item" type="button" data-section="certificates">
             <span aria-hidden="true">◇</span><span data-i18n="nav.certificates">Sertifikalar</span>
           </button>
-          <button class="nav__item" type="button" disabled data-i18n-title="nav.soon" title="Yakında">
+          <button id="navAccessLists" class="nav__item" type="button" data-section="accessLists">
             <span aria-hidden="true">☷</span><span data-i18n="nav.accessLists">Access List'ler</span>
           </button>
           <button class="nav__item" type="button" disabled data-i18n-title="nav.soon" title="Yakında">
@@ -168,6 +168,43 @@
             </table>
           </div>
         </section>
+
+        <section id="accessListsSection" class="content" aria-labelledby="pageTitle" hidden>
+          <div class="section-heading">
+            <div>
+              <h2 data-i18n="accessLists.heading">Access List'ler</h2>
+              <p class="muted" data-i18n="accessLists.description">Proxy host'ları IP kuralları ve HTTP Basic Authentication ile koruyun.</p>
+            </div>
+            <button id="addAccessListButton" class="button button--primary" type="button" data-i18n="accessLists.add">+ Yeni Access List</button>
+          </div>
+
+          <div id="accessListsLoading" class="panel panel--center">
+            <span class="spinner" aria-hidden="true"></span>
+            <span data-i18n="accessLists.loading">Access List'ler yükleniyor...</span>
+          </div>
+
+          <div id="accessListsEmpty" class="panel empty-state" hidden>
+            <span class="empty-state__icon" aria-hidden="true">☷</span>
+            <h3 data-i18n="accessLists.emptyTitle">Henüz access list yok</h3>
+            <p data-i18n="accessLists.emptyText">Proxy host'larınızı korumak için ilk erişim listesini oluşturun.</p>
+            <button id="addFirstAccessListButton" class="button button--primary" type="button" data-i18n="accessLists.emptyAction">İlk access list'i oluştur</button>
+          </div>
+
+          <div id="accessListsTableWrap" class="panel table-wrap" hidden>
+            <table>
+              <thead>
+                <tr>
+                  <th data-i18n="accessLists.colName">Ad</th>
+                  <th data-i18n="accessLists.colUsers">Kullanıcılar</th>
+                  <th data-i18n="accessLists.colClients">IP kuralları</th>
+                  <th data-i18n="accessLists.colMode">Mod</th>
+                  <th><span class="sr-only" data-i18n="accessLists.colActions">İşlemler</span></th>
+                </tr>
+              </thead>
+              <tbody id="accessListsBody"></tbody>
+            </table>
+          </div>
+        </section>
       </main>
     </div>
 
@@ -217,6 +254,14 @@
               <option value="0">SSL yok (yalnız HTTP)</option>
             </select>
             <small data-i18n="hostDialog.certificateHelp">Seçilen sertifika host domainlerinin tamamını kapsamalıdır. Wildcard sertifikalar tek seviye alt domainleri kapsar.</small>
+          </label>
+
+          <label class="form-grid__full">
+            <span data-i18n="hostDialog.accessList">Access List</span>
+            <select id="hostAccessList" name="accessListId">
+              <option value="0">Access List yok (herkese açık)</option>
+            </select>
+            <small data-i18n="hostDialog.accessListHelp">Seçilen erişim listesi bu host için IP kuralları ve/veya Basic Authentication uygular.</small>
           </label>
         </div>
 
@@ -357,6 +402,64 @@
         <div class="dialog__actions">
           <button id="cancelCertButton" class="button button--ghost" type="button" data-i18n="certDialog.cancel">Vazgeç</button>
           <button id="saveCertButton" class="button button--primary" type="submit" data-i18n="certDialog.save">Sertifika Al</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="accessListDialog" class="dialog dialog--wide">
+      <form id="accessListForm" class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow" data-i18n="accessListDialog.eyebrow">Erişim kontrolü</p>
+            <h2 id="accessListDialogTitle" data-i18n="accessListDialog.newTitle">Yeni Access List</h2>
+          </div>
+          <button id="closeAccessListDialogButton" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
+        </div>
+
+        <div class="stack-form">
+          <label>
+            <span data-i18n="accessListDialog.name">Ad</span>
+            <input id="accessListName" name="name" maxlength="120" data-i18n-placeholder="accessListDialog.namePlaceholder" placeholder="Örn. Ofis ve VPN" required>
+          </label>
+        </div>
+
+        <div class="switch-row">
+          <label class="switch">
+            <input id="accessListSatisfyAny" name="satisfyAny" type="checkbox">
+            <span data-i18n="accessListDialog.satisfyAny">Satisfy Any (IP veya parola yeterli)</span>
+          </label>
+          <label class="switch">
+            <input id="accessListPassAuth" name="passAuth" type="checkbox">
+            <span data-i18n="accessListDialog.passAuth">Authorization header'ını upstream'e ilet</span>
+          </label>
+        </div>
+
+        <div class="access-list-section">
+          <div class="advanced-section__heading">
+            <div>
+              <strong data-i18n="accessListDialog.clientsTitle">IP kuralları</strong>
+              <p class="muted" data-i18n="accessListDialog.clientsHelp">Kurallar sırayla değerlendirilir; liste sonunda otomatik olarak deny all eklenir.</p>
+            </div>
+            <button id="addAccessListClientButton" class="button button--secondary button--small" type="button" data-i18n="accessListDialog.addClient">+ Kural ekle</button>
+          </div>
+          <div id="accessListClientsList" class="access-rule-list"></div>
+        </div>
+
+        <div class="access-list-section">
+          <div class="advanced-section__heading">
+            <div>
+              <strong data-i18n="accessListDialog.usersTitle">Kimlik doğrulama kullanıcıları</strong>
+              <p class="muted" data-i18n="accessListDialog.usersHelp">HTTP Basic Authentication kullanıcıları. Düzenlerken boş bırakılan parola mevcut parolayı korur.</p>
+            </div>
+            <button id="addAccessListUserButton" class="button button--secondary button--small" type="button" data-i18n="accessListDialog.addUser">+ Kullanıcı ekle</button>
+          </div>
+          <div id="accessListUsersList" class="access-user-list"></div>
+        </div>
+
+        <p id="accessListFormError" class="form-error" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="cancelAccessListButton" class="button button--ghost" type="button" data-i18n="common.cancel">Vazgeç</button>
+          <button id="saveAccessListButton" class="button button--primary" type="submit" data-i18n="accessListDialog.save">Kaydet</button>
         </div>
       </form>
     </dialog>

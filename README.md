@@ -18,6 +18,7 @@ A Go + JavaScript + HTML reverse proxy management panel inspired by Nginx Proxy 
 - SNI and certificate verification for HTTPS upstreams
 - Let's Encrypt certificates with Cloudflare DNS-01 validation, including wildcard certificates and automatic renewal
 - HTTPS proxy hosts with optional HTTP-to-HTTPS redirection
+- Access Lists with ordered IP allow/deny rules and HTTP Basic Authentication
 - Debian packaging with a systemd service unit
 - Vanilla HTML, CSS, and JavaScript frontend with no runtime Node.js dependency
 
@@ -277,6 +278,17 @@ example.com
 ```
 
 A wildcard certificate covers exactly one leftmost label: `*.example.com` covers `app.example.com`, but not `example.com` or `a.b.example.com`. Assign a certificate to a proxy host from the host dialog. When **HTTP'yi HTTPS'e yönlendir** is enabled, Nginx listens on ports 80 and 443 and redirects HTTP requests to HTTPS; otherwise it proxies both schemes. Nginx management must be enabled for TLS hosts. Certificates expiring within 30 days are renewed automatically by a background scheduler every 12 hours, and Nginx is reloaded after a successful renewal.
+
+## Access Lists
+
+Access Lists protect proxy hosts with reusable IP rules, HTTP Basic Authentication users, or both. Manage them from the **Access List'ler** section and assign one to a proxy host from the host dialog.
+
+- **IP rules** support IPv4/IPv6 addresses, CIDR ranges, and `all`, with `allow` or `deny` order. Nginx evaluates rules in order and npm-go appends an implicit `deny all;` at the end when IP rules exist.
+- **Users** are HTTP Basic Authentication credentials. Passwords must be 8–128 characters and are stored as `{SHA}` htpasswd hashes in the generated auth file under `<data-dir>/access-lists/<id>/htpasswd` with restrictive permissions.
+- **Satisfy Any** allows a request when either the IP rule or Basic Authentication succeeds. When disabled, every configured check must pass.
+- **Pass Auth** forwards the accepted `Authorization` header to the upstream service. It is off by default; npm-go strips the header before proxying when Basic Authentication is enabled so credentials are not leaked to backends.
+- The auth file and Nginx configuration are updated atomically, and access list changes reload Nginx. An access list still assigned to a proxy host cannot be deleted.
+- Basic Authentication sends reusable credentials on every request; use it together with HTTPS on the proxy host.
 
 ## Custom proxy configuration
 

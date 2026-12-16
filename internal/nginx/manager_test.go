@@ -181,6 +181,96 @@ func TestRenderRejectsCertificateWithoutPaths(t *testing.T) {
 	}
 }
 
+func TestRenderAccessListDirectives(t *testing.T) {
+	accessListID := int64(3)
+	content, err := Render([]model.ProxyHost{{
+		Name:          "Protected host",
+		DomainNames:   []string{"protected.example.com"},
+		ForwardScheme: "http",
+		ForwardHost:   "127.0.0.1",
+		ForwardPort:   8080,
+		Enabled:       true,
+		AccessListID:  &accessListID,
+		AccessList: &model.AccessList{
+			ID:           3,
+			Name:         "Office",
+			SatisfyAny:   true,
+			PassAuth:     false,
+			AuthFilePath: "/var/lib/npm-go/access-lists/3/htpasswd",
+			Clients: []model.AccessListClient{
+				{Address: "10.0.0.0/8", Directive: "allow"},
+				{Address: "10.0.0.9", Directive: "deny"},
+			},
+			Users: []model.AccessListUser{{Username: "ops", PasswordHash: "{SHA}test"}},
+		},
+	}})
+	if err != nil {
+		t.Fatalf("render access list configuration: %v", err)
+	}
+	output := string(content)
+	for _, expected := range []string{
+		`auth_basic "Authorization required";`,
+		`auth_basic_user_file "/var/lib/npm-go/access-lists/3/htpasswd";`,
+		`proxy_set_header Authorization "";`,
+		"allow 10.0.0.0/8;",
+		"deny 10.0.0.9;",
+		"deny all;",
+		"satisfy any;",
+	} {
+		if !strings.Contains(output, expected) {
+			t.Fatalf("expected %q in access list output:\n%s", expected, output)
+		}
+	}
+}
+
+func TestRenderAccessListPassAuthAndSatisfyAll(t *testing.T) {
+	accessListID := int64(4)
+	content, err := Render([]model.ProxyHost{{
+		Name:          "Protected host",
+		DomainNames:   []string{"protected.example.com"},
+		ForwardScheme: "http",
+		ForwardHost:   "127.0.0.1",
+		ForwardPort:   8080,
+		Enabled:       true,
+		AccessListID:  &accessListID,
+		AccessList: &model.AccessList{
+			ID:           4,
+			Name:         "Pass auth",
+			SatisfyAny:   false,
+			PassAuth:     true,
+			AuthFilePath: "/var/lib/npm-go/access-lists/4/htpasswd",
+			Clients:      []model.AccessListClient{{Address: "all", Directive: "allow"}},
+			Users:        []model.AccessListUser{{Username: "ops", PasswordHash: "{SHA}test"}},
+		},
+	}})
+	if err != nil {
+		t.Fatalf("render access list configuration: %v", err)
+	}
+	output := string(content)
+	if !strings.Contains(output, "satisfy all;") || !strings.Contains(output, "allow all;") {
+		t.Fatalf("expected satisfy all and allow all:\n%s", output)
+	}
+	if strings.Contains(output, `proxy_set_header Authorization "";`) {
+		t.Fatalf("pass auth must preserve Authorization header:\n%s", output)
+	}
+}
+
+func TestRenderRejectsAccessListWithoutLoadedData(t *testing.T) {
+	accessListID := int64(9)
+	_, err := Render([]model.ProxyHost{{
+		Name:          "Broken host",
+		DomainNames:   []string{"broken.example.com"},
+		ForwardScheme: "http",
+		ForwardHost:   "127.0.0.1",
+		ForwardPort:   8080,
+		Enabled:       true,
+		AccessListID:  &accessListID,
+	}})
+	if err == nil || !strings.Contains(err.Error(), "access list") {
+		t.Fatalf("expected missing access list error, got %v", err)
+	}
+}
+
 func TestConfigurationIncludedRequiresExactMarkerLine(t *testing.T) {
 	directory := t.TempDir()
 	includeDirectory := filepath.Join(directory, "conf.d")

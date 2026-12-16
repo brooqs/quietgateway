@@ -70,7 +70,8 @@ func (f *fakeCertificateIssuer) callCount() int {
 func setupCertificateTestServer(t *testing.T, issuer certificate.Issuer) (string, *http.Client, string) {
 	t.Helper()
 	ctx := context.Background()
-	database, err := sqlite.Open(t.TempDir())
+	dataDir := t.TempDir()
+	database, err := sqlite.Open(dataDir)
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}
@@ -81,7 +82,6 @@ func setupCertificateTestServer(t *testing.T, issuer certificate.Issuer) (string
 	if _, err := database.BootstrapAdmin(ctx, "admin@example.com", "secret-password", "Administrator"); err != nil {
 		t.Fatalf("bootstrap administrator: %v", err)
 	}
-	dataDir := t.TempDir()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	manager := nginx.New("nginx", "nginx.conf", filepath.Join(t.TempDir(), "conf.d"), false)
 	app := server.New(server.Options{

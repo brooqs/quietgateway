@@ -34,6 +34,12 @@ type Store interface {
 	UpdateProxyHost(ctx context.Context, host model.ProxyHost) (model.ProxyHost, error)
 	DeleteProxyHost(ctx context.Context, id int64) error
 
+	ListAccessLists(ctx context.Context) ([]model.AccessList, error)
+	AccessListByID(ctx context.Context, id int64) (model.AccessList, error)
+	CreateAccessList(ctx context.Context, accessList model.AccessList) (model.AccessList, error)
+	UpdateAccessList(ctx context.Context, accessList model.AccessList) (model.AccessList, error)
+	DeleteAccessList(ctx context.Context, id int64) error
+
 	ListCertificates(ctx context.Context) ([]model.Certificate, error)
 	CertificateByID(ctx context.Context, id int64) (model.Certificate, error)
 	CreateCertificate(ctx context.Context, certificate model.Certificate) (model.Certificate, error)

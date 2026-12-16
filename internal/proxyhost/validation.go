@@ -137,6 +137,12 @@ func Validate(host *model.ProxyHost) error {
 		host.SSLCertificatePath = ""
 		host.SSLPrivateKeyPath = ""
 	}
+	if host.AccessListID != nil && *host.AccessListID <= 0 {
+		host.AccessListID = nil
+	}
+	if host.AccessListID == nil {
+		host.AccessList = nil
+	}
 
 	advancedConfig, err := normalizeAdvancedConfig(host.AdvancedConfig)
 	if err != nil {

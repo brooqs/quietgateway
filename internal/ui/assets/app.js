@@ -5,9 +5,11 @@
     user: null,
     hosts: [],
     certificates: [],
+    accessLists: [],
     acmeConfigured: false,
     activeSection: "hosts",
     editingHostID: null,
+    editingAccessListID: null,
     passwordChangeRequired: false,
     importFile: null,
     importPreview: null,
@@ -35,9 +37,32 @@
     userSummary: document.querySelector("#userSummary"),
     navHosts: document.querySelector("#navHosts"),
     navCertificates: document.querySelector("#navCertificates"),
+    navAccessLists: document.querySelector("#navAccessLists"),
     pageTitle: document.querySelector("#pageTitle"),
     hostsSection: document.querySelector("#hostsSection"),
     certificatesSection: document.querySelector("#certificatesSection"),
+    accessListsSection: document.querySelector("#accessListsSection"),
+    addAccessListButton: document.querySelector("#addAccessListButton"),
+    addFirstAccessListButton: document.querySelector("#addFirstAccessListButton"),
+    accessListsLoading: document.querySelector("#accessListsLoading"),
+    accessListsEmpty: document.querySelector("#accessListsEmpty"),
+    accessListsTableWrap: document.querySelector("#accessListsTableWrap"),
+    accessListsBody: document.querySelector("#accessListsBody"),
+    accessListDialog: document.querySelector("#accessListDialog"),
+    accessListForm: document.querySelector("#accessListForm"),
+    accessListDialogTitle: document.querySelector("#accessListDialogTitle"),
+    closeAccessListDialogButton: document.querySelector("#closeAccessListDialogButton"),
+    cancelAccessListButton: document.querySelector("#cancelAccessListButton"),
+    accessListFormError: document.querySelector("#accessListFormError"),
+    saveAccessListButton: document.querySelector("#saveAccessListButton"),
+    accessListName: document.querySelector("#accessListName"),
+    accessListSatisfyAny: document.querySelector("#accessListSatisfyAny"),
+    accessListPassAuth: document.querySelector("#accessListPassAuth"),
+    addAccessListClientButton: document.querySelector("#addAccessListClientButton"),
+    accessListClientsList: document.querySelector("#accessListClientsList"),
+    addAccessListUserButton: document.querySelector("#addAccessListUserButton"),
+    accessListUsersList: document.querySelector("#accessListUsersList"),
+    hostAccessList: document.querySelector("#hostAccessList"),
     importNpmButton: document.querySelector("#importNpmButton"),
     addHostButton: document.querySelector("#addHostButton"),
     addFirstHostButton: document.querySelector("#addFirstHostButton"),
@@ -239,11 +264,16 @@
     if (elements.certDialog.open) {
       elements.certDialogTitle.textContent = t("certDialog.title");
     }
+    if (elements.accessListDialog.open) {
+      elements.accessListDialogTitle.textContent = t(state.editingAccessListID !== null ? "accessListDialog.editTitle" : "accessListDialog.newTitle");
+    }
     if (elements.hostDialog.open) {
       elements.hostDialogTitle.textContent = t(state.editingHostID !== null ? "hostDialog.editTitle" : "hostDialog.newTitle");
       const selectedCertificate = elements.hostCertificate.value;
+      const selectedAccessList = elements.hostAccessList.value;
       const forceSSL = elements.forceSSL.checked;
       populateHostCertificateOptions(Number(selectedCertificate) || 0);
+      populateHostAccessListOptions(Number(selectedAccessList) || 0);
       elements.forceSSL.checked = forceSSL;
       syncForceSSL();
     }
@@ -254,6 +284,7 @@
     showSection(state.activeSection);
     renderHosts();
     renderCertificates();
+    renderAccessLists();
     if (state.importPreview) {
       renderImportPreview();
     }
@@ -360,6 +391,7 @@
     state.user = null;
     state.hosts = [];
     state.certificates = [];
+    state.accessLists = [];
     state.acmeConfigured = false;
     state.activeSection = "hosts";
     state.passwordChangeRequired = false;
@@ -369,8 +401,10 @@
     if (elements.hostDialog.open) elements.hostDialog.close();
     if (elements.certDialog.open) elements.certDialog.close();
     if (elements.importDialog.open) elements.importDialog.close();
+    if (elements.accessListDialog.open) elements.accessListDialog.close();
     if (elements.passwordDialog.open) elements.passwordDialog.close();
     resetImportDialog();
+    resetAccessListDialog();
     elements.passwordForm.reset();
     elements.certForm.reset();
     setPasswordError("");
@@ -379,13 +413,19 @@
   }
 
   function showSection(section) {
-    state.activeSection = section === "certificates" ? "certificates" : "hosts";
+    state.activeSection = section === "certificates" ? "certificates" : (section === "accessLists" ? "accessLists" : "hosts");
+    const showingHosts = state.activeSection === "hosts";
     const showingCertificates = state.activeSection === "certificates";
-    elements.hostsSection.hidden = showingCertificates;
+    const showingAccessLists = state.activeSection === "accessLists";
+    elements.hostsSection.hidden = !showingHosts;
     elements.certificatesSection.hidden = !showingCertificates;
-    elements.navHosts.classList.toggle("nav__item--active", !showingCertificates);
+    elements.accessListsSection.hidden = !showingAccessLists;
+    elements.navHosts.classList.toggle("nav__item--active", showingHosts);
     elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
-    elements.pageTitle.textContent = showingCertificates ? t("topbar.pageCertificates") : t("topbar.pageHosts");
+    elements.navAccessLists.classList.toggle("nav__item--active", showingAccessLists);
+    elements.pageTitle.textContent = showingCertificates
+      ? t("topbar.pageCertificates")
+      : (showingAccessLists ? t("topbar.pageAccessLists") : t("topbar.pageHosts"));
   }
 
   function showDashboard() {
@@ -396,7 +436,7 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadHosts(), loadCertificates(), loadNginxStatus()]);
+    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadNginxStatus()]);
   }
 
   function setLoginError(message) {
@@ -779,6 +819,289 @@
     }
   }
 
+  function setAccessListError(message) {
+    elements.accessListFormError.textContent = message || "";
+    elements.accessListFormError.hidden = !message;
+  }
+
+  function addAccessListClientRow(client = { directive: "allow", address: "" }) {
+    const row = document.createElement("div");
+    row.className = "access-rule-row";
+
+    const directiveSelect = document.createElement("select");
+    directiveSelect.setAttribute("aria-label", t("accessListDialog.directive"));
+    for (const directive of ["allow", "deny"]) {
+      const option = document.createElement("option");
+      option.value = directive;
+      option.textContent = t(directive === "allow" ? "accessListDialog.allow" : "accessListDialog.deny");
+      directiveSelect.append(option);
+    }
+    directiveSelect.value = client.directive === "deny" ? "deny" : "allow";
+
+    const addressInput = document.createElement("input");
+    addressInput.type = "text";
+    addressInput.maxLength = 128;
+    addressInput.placeholder = t("accessListDialog.addressPlaceholder");
+    addressInput.setAttribute("aria-label", t("accessListDialog.address"));
+    addressInput.value = client.address || "";
+
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "icon-button icon-button--danger";
+    removeButton.title = t("accessListDialog.remove");
+    removeButton.setAttribute("aria-label", t("accessListDialog.remove"));
+    removeButton.textContent = "×";
+    removeButton.addEventListener("click", () => row.remove());
+
+    row.append(directiveSelect, addressInput, removeButton);
+    elements.accessListClientsList.append(row);
+  }
+
+  function collectAccessListClients() {
+    return Array.from(elements.accessListClientsList.querySelectorAll(".access-rule-row"))
+      .map((row) => ({
+        directive: row.querySelector("select").value,
+        address: row.querySelector("input").value.trim(),
+      }))
+      .filter((client) => client.address !== "");
+  }
+
+  function addAccessListUserRow(user = { username: "", password: "" }) {
+    const row = document.createElement("div");
+    row.className = "access-user-row";
+
+    const usernameInput = document.createElement("input");
+    usernameInput.type = "text";
+    usernameInput.maxLength = 64;
+    usernameInput.placeholder = t("accessListDialog.username");
+    usernameInput.setAttribute("aria-label", t("accessListDialog.username"));
+    usernameInput.value = user.username || "";
+
+    const passwordInput = document.createElement("input");
+    passwordInput.type = "password";
+    passwordInput.maxLength = 128;
+    passwordInput.autocomplete = "new-password";
+    passwordInput.placeholder = t(state.editingAccessListID !== null ? "accessListDialog.passwordKeep" : "accessListDialog.password");
+    passwordInput.setAttribute("aria-label", t("accessListDialog.password"));
+    passwordInput.value = user.password || "";
+
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "icon-button icon-button--danger";
+    removeButton.title = t("accessListDialog.remove");
+    removeButton.setAttribute("aria-label", t("accessListDialog.remove"));
+    removeButton.textContent = "×";
+    removeButton.addEventListener("click", () => row.remove());
+
+    row.append(usernameInput, passwordInput, removeButton);
+    elements.accessListUsersList.append(row);
+  }
+
+  function collectAccessListUsers() {
+    return Array.from(elements.accessListUsersList.querySelectorAll(".access-user-row"))
+      .map((row) => {
+        const inputs = row.querySelectorAll("input");
+        return { username: inputs[0].value.trim(), password: inputs[1].value };
+      })
+      .filter((user) => user.username || user.password);
+  }
+
+  function resetAccessListDialog() {
+    state.editingAccessListID = null;
+    elements.accessListForm.reset();
+    elements.accessListClientsList.replaceChildren();
+    elements.accessListUsersList.replaceChildren();
+    setAccessListError("");
+    elements.saveAccessListButton.disabled = false;
+    elements.saveAccessListButton.textContent = t("accessListDialog.save");
+  }
+
+  function openAccessListDialog(list = null) {
+    resetAccessListDialog();
+    state.editingAccessListID = list?.id || null;
+    elements.accessListDialogTitle.textContent = t(list ? "accessListDialog.editTitle" : "accessListDialog.newTitle");
+    if (list) {
+      elements.accessListName.value = list.name || "";
+      elements.accessListSatisfyAny.checked = Boolean(list.satisfyAny);
+      elements.accessListPassAuth.checked = Boolean(list.passAuth);
+      for (const client of list.clients || []) addAccessListClientRow(client);
+      for (const user of list.users || []) addAccessListUserRow({ username: user.username, password: "" });
+    }
+    elements.accessListDialog.showModal();
+    window.setTimeout(() => elements.accessListName.focus(), 0);
+  }
+
+  function closeAccessListDialog() {
+    if (elements.accessListDialog.open) elements.accessListDialog.close();
+    resetAccessListDialog();
+  }
+
+  async function loadAccessLists() {
+    elements.accessListsLoading.hidden = false;
+    elements.accessListsEmpty.hidden = true;
+    elements.accessListsTableWrap.hidden = true;
+
+    try {
+      const payload = await api("/api/access-lists");
+      state.accessLists = Array.isArray(payload.items) ? payload.items : [];
+      renderAccessLists();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+      elements.accessListsLoading.hidden = true;
+    }
+  }
+
+  function renderAccessLists() {
+    elements.accessListsBody.replaceChildren();
+    elements.accessListsLoading.hidden = true;
+    elements.accessListsEmpty.hidden = state.accessLists.length !== 0;
+    elements.accessListsTableWrap.hidden = state.accessLists.length === 0;
+
+    for (const list of state.accessLists) {
+      elements.accessListsBody.append(createAccessListRow(list));
+    }
+  }
+
+  function createAccessListRow(list) {
+    const row = document.createElement("tr");
+
+    const nameCell = document.createElement("td");
+    const name = document.createElement("span");
+    name.className = "cell-title";
+    name.textContent = list.name;
+    const idLabel = document.createElement("span");
+    idLabel.className = "cell-subtitle";
+    idLabel.textContent = `#${list.id}`;
+    nameCell.append(name, idLabel);
+
+    const usersCell = document.createElement("td");
+    if (list.users && list.users.length > 0) {
+      const userList = document.createElement("div");
+      userList.className = "domain-list";
+      for (const user of list.users) {
+        const chip = document.createElement("span");
+        chip.className = "domain-chip";
+        chip.textContent = user.username;
+        userList.append(chip);
+      }
+      usersCell.append(userList);
+    } else {
+      const none = document.createElement("span");
+      none.className = "muted";
+      none.textContent = t("accessLists.none");
+      usersCell.append(none);
+    }
+
+    const clientsCell = document.createElement("td");
+    if (list.clients && list.clients.length > 0) {
+      const ruleList = document.createElement("div");
+      ruleList.className = "rule-list";
+      for (const client of list.clients) {
+        const chip = document.createElement("span");
+        chip.className = `rule-chip rule-chip--${client.directive === "deny" ? "deny" : "allow"}`;
+        chip.textContent = `${client.directive} ${client.address}`;
+        ruleList.append(chip);
+      }
+      clientsCell.append(ruleList);
+    } else {
+      const none = document.createElement("span");
+      none.className = "muted";
+      none.textContent = t("accessLists.none");
+      clientsCell.append(none);
+    }
+
+    const modeCell = document.createElement("td");
+    const modeList = document.createElement("div");
+    modeList.className = "domain-list";
+    const satisfyChip = document.createElement("span");
+    satisfyChip.className = "domain-chip";
+    satisfyChip.textContent = t(list.satisfyAny ? "accessLists.modeAny" : "accessLists.modeAll");
+    modeList.append(satisfyChip);
+    if (list.passAuth) {
+      const passChip = document.createElement("span");
+      passChip.className = "domain-chip";
+      passChip.textContent = t("accessLists.modePassAuth");
+      modeList.append(passChip);
+    }
+    modeCell.append(modeList);
+
+    const actionsCell = document.createElement("td");
+    const actions = document.createElement("div");
+    actions.className = "row-actions";
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "icon-button";
+    editButton.title = t("hosts.editTitle");
+    editButton.setAttribute("aria-label", t("accessLists.editAria", { name: list.name }));
+    editButton.textContent = "✎";
+    editButton.addEventListener("click", () => openAccessListDialog(list));
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "icon-button icon-button--danger";
+    deleteButton.title = t("hosts.deleteTitle");
+    deleteButton.setAttribute("aria-label", t("accessLists.deleteAria", { name: list.name }));
+    deleteButton.textContent = "×";
+    deleteButton.addEventListener("click", () => deleteAccessList(list));
+    actions.append(editButton, deleteButton);
+    actionsCell.append(actions);
+
+    row.append(nameCell, usersCell, clientsCell, modeCell, actionsCell);
+    return row;
+  }
+
+  async function saveAccessList(event) {
+    event.preventDefault();
+    setAccessListError("");
+    const isUpdate = state.editingAccessListID !== null;
+    const payload = {
+      name: elements.accessListName.value.trim(),
+      satisfyAny: elements.accessListSatisfyAny.checked,
+      passAuth: elements.accessListPassAuth.checked,
+      clients: collectAccessListClients(),
+      users: collectAccessListUsers(),
+    };
+    elements.saveAccessListButton.disabled = true;
+    elements.saveAccessListButton.textContent = t("accessListDialog.saving");
+    try {
+      const path = isUpdate ? `/api/access-lists/${state.editingAccessListID}` : "/api/access-lists";
+      const result = await api(path, {
+        method: isUpdate ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      });
+      closeAccessListDialog();
+      await loadAll();
+      showToast(
+        result.warning || t(isUpdate ? "accessListDialog.updated" : "accessListDialog.created"),
+        result.warning ? "error" : "success",
+      );
+    } catch (error) {
+      setAccessListError(error.message);
+    } finally {
+      elements.saveAccessListButton.disabled = false;
+      elements.saveAccessListButton.textContent = t("accessListDialog.save");
+    }
+  }
+
+  async function deleteAccessList(list) {
+    const confirmed = window.confirm(t("accessLists.confirmDelete", { name: list.name }));
+    if (!confirmed) return;
+    try {
+      await api(`/api/access-lists/${list.id}`, { method: "DELETE" });
+      await loadAll();
+      showToast(t("accessLists.deleted"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
   async function loadHosts() {
     elements.hostsLoading.hidden = false;
     elements.hostsEmpty.hidden = true;
@@ -1064,6 +1387,15 @@
         : t("hosts.sslId", { id: host.certificateId });
       statusCell.append(sslInfo);
     }
+    if (host.accessListId) {
+      const accessList = state.accessLists.find((item) => item.id === host.accessListId);
+      const accessInfo = document.createElement("span");
+      accessInfo.className = "cell-subtitle";
+      accessInfo.textContent = t("hosts.accessListInfo", {
+        name: accessList ? accessList.name : `#${host.accessListId}`,
+      });
+      statusCell.append(accessInfo);
+    }
 
     const actionsCell = document.createElement("td");
     const actions = document.createElement("div");
@@ -1158,6 +1490,24 @@
     syncForceSSL();
   }
 
+  function populateHostAccessListOptions(selectedID) {
+    elements.hostAccessList.replaceChildren();
+    const none = document.createElement("option");
+    none.value = "0";
+    none.textContent = t("hostDialog.accessListNone");
+    elements.hostAccessList.append(none);
+    for (const list of state.accessLists) {
+      const option = document.createElement("option");
+      option.value = String(list.id);
+      option.textContent = list.name;
+      elements.hostAccessList.append(option);
+    }
+    elements.hostAccessList.value = String(selectedID || 0);
+    if (elements.hostAccessList.value !== String(selectedID || 0)) {
+      elements.hostAccessList.value = "0";
+    }
+  }
+
   function openHostDialog(host = null) {
     state.editingHostID = host?.id || null;
     elements.hostForm.reset();
@@ -1181,6 +1531,7 @@
       }
     }
     populateHostCertificateOptions(host?.certificateId || 0);
+    populateHostAccessListOptions(host?.accessListId || 0);
     elements.forceSSL.checked = Boolean(host?.forceSSL);
     syncForceSSL();
 
@@ -1213,6 +1564,7 @@
       enabled: elements.hostEnabled.checked,
       certificateId: Number(elements.hostCertificate.value) || 0,
       forceSSL: elements.forceSSL.checked,
+      accessListId: Number(elements.hostAccessList.value) || 0,
       advancedConfig: elements.advancedConfig.value.trim(),
       customHeaders: collectCustomHeaders(),
     };
@@ -1329,6 +1681,14 @@
   elements.cancelPasswordButton.addEventListener("click", closePasswordDialog);
   elements.navHosts.addEventListener("click", () => showSection("hosts"));
   elements.navCertificates.addEventListener("click", () => showSection("certificates"));
+  elements.navAccessLists.addEventListener("click", () => showSection("accessLists"));
+  elements.addAccessListButton.addEventListener("click", () => openAccessListDialog());
+  elements.addFirstAccessListButton.addEventListener("click", () => openAccessListDialog());
+  elements.addAccessListClientButton.addEventListener("click", () => addAccessListClientRow());
+  elements.addAccessListUserButton.addEventListener("click", () => addAccessListUserRow());
+  elements.accessListForm.addEventListener("submit", saveAccessList);
+  elements.closeAccessListDialogButton.addEventListener("click", closeAccessListDialog);
+  elements.cancelAccessListButton.addEventListener("click", closeAccessListDialog);
   elements.importNpmButton.addEventListener("click", openImportDialog);
   elements.previewImportButton.addEventListener("click", previewNPMImport);
   elements.commitImportButton.addEventListener("click", commitNPMImport);
@@ -1371,6 +1731,10 @@
 
   elements.importDialog.addEventListener("click", (event) => {
     if (event.target === elements.importDialog) closeImportDialog();
+  });
+
+  elements.accessListDialog.addEventListener("click", (event) => {
+    if (event.target === elements.accessListDialog) closeAccessListDialog();
   });
 
   async function initialize() {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,6 +178,94 @@ CREATE TABLE proxy_host_headers (
 	}
 	if host.CertificateID == nil || *host.CertificateID != certificateID || !host.ForceSSL {
 		t.Fatalf("migrated proxy host certificate fields missing: %+v", host)
+	}
+}
+
+func TestAccessListLifecycleAndProxyHostAssignment(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	db, err := Open(dataDir)
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := db.Migrate(ctx); err != nil {
+		t.Fatalf("migrate database: %v", err)
+	}
+
+	hash := "{SHA}abcdefghijklmnopqrstuvwxyz0123456789="
+	created, err := db.CreateAccessList(ctx, model.AccessList{
+		Name:       "Office",
+		SatisfyAny: true,
+		PassAuth:   false,
+		Clients: []model.AccessListClient{
+			{Address: "10.0.0.0/8", Directive: "allow"},
+			{Address: "10.0.0.9", Directive: "deny"},
+		},
+		Users: []model.AccessListUser{{Username: "ops", PasswordHash: hash}},
+	})
+	if err != nil {
+		t.Fatalf("create access list: %v", err)
+	}
+	if created.ID == 0 || len(created.Clients) != 2 || len(created.Users) != 1 || !created.SatisfyAny {
+		t.Fatalf("unexpected created access list: %+v", created)
+	}
+	if !strings.HasPrefix(created.AuthFilePath, dataDir) || !strings.HasSuffix(created.AuthFilePath, "htpasswd") {
+		t.Fatalf("unexpected access list auth path: %q", created.AuthFilePath)
+	}
+
+	updated, err := db.UpdateAccessList(ctx, model.AccessList{
+		ID:         created.ID,
+		Name:       "Office updated",
+		SatisfyAny: false,
+		PassAuth:   true,
+		Clients:    []model.AccessListClient{{Address: "192.168.0.0/16", Directive: "allow"}},
+		Users:      []model.AccessListUser{{Username: "ops", PasswordHash: hash}},
+	})
+	if err != nil {
+		t.Fatalf("update access list: %v", err)
+	}
+	if updated.Name != "Office updated" || updated.SatisfyAny || !updated.PassAuth || len(updated.Clients) != 1 {
+		t.Fatalf("unexpected updated access list: %+v", updated)
+	}
+
+	accessListID := updated.ID
+	host, err := db.CreateProxyHost(ctx, model.ProxyHost{
+		Name:          "Protected host",
+		DomainNames:   []string{"protected.example.com"},
+		ForwardScheme: "http",
+		ForwardHost:   "127.0.0.1",
+		ForwardPort:   8080,
+		Enabled:       true,
+		AccessListID:  &accessListID,
+	})
+	if err != nil {
+		t.Fatalf("create protected proxy host: %v", err)
+	}
+	if host.AccessListID == nil || *host.AccessListID != accessListID || host.AccessList == nil || host.AccessList.Name != "Office updated" {
+		t.Fatalf("access list was not attached to proxy host: %+v", host)
+	}
+	if len(host.AccessList.Clients) != 1 || host.AccessList.AuthFilePath == "" {
+		t.Fatalf("access list details were not loaded for proxy host: %+v", host.AccessList)
+	}
+
+	if err := db.DeleteAccessList(ctx, created.ID); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("expected access list in-use conflict, got %v", err)
+	}
+	host.AccessListID = nil
+	host.AccessList = nil
+	if _, err := db.UpdateProxyHost(ctx, host); err != nil {
+		t.Fatalf("detach access list from proxy host: %v", err)
+	}
+	if err := db.DeleteAccessList(ctx, created.ID); err != nil {
+		t.Fatalf("delete access list: %v", err)
+	}
+	if _, err := db.AccessListByID(ctx, created.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("expected deleted access list to be missing, got %v", err)
+	}
+	lists, err := db.ListAccessLists(ctx)
+	if err != nil || len(lists) != 0 {
+		t.Fatalf("expected no access lists, got %+v err=%v", lists, err)
 	}
 }
 

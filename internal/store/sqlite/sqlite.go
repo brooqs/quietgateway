@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/brooqs/npm-go/internal/accesslist"
 	"github.com/brooqs/npm-go/internal/model"
 	"github.com/brooqs/npm-go/internal/password"
 	"github.com/brooqs/npm-go/internal/store"
@@ -21,7 +22,8 @@ import (
 
 // DB is a SQLite-backed implementation of store.Store.
 type DB struct {
-	db *sql.DB
+	db      *sql.DB
+	dataDir string
 }
 
 // Open opens or creates a SQLite database in dataDir.
@@ -62,7 +64,7 @@ func Open(dataDir string) (*DB, error) {
 		return nil, fmt.Errorf("restrict database permissions: %w", err)
 	}
 
-	return &DB{db: db}, nil
+	return &DB{db: db, dataDir: absoluteDir}, nil
 }
 
 func sqliteDSN(path string) (string, error) {
@@ -117,6 +119,33 @@ CREATE TABLE IF NOT EXISTS certificates (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS access_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    satisfy_any INTEGER NOT NULL DEFAULT 0,
+    pass_auth INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS access_list_clients (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    access_list_id INTEGER NOT NULL REFERENCES access_lists(id) ON DELETE CASCADE,
+    address TEXT NOT NULL,
+    directive TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_access_list_clients_list_id ON access_list_clients(access_list_id);
+
+CREATE TABLE IF NOT EXISTS access_list_users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    access_list_id INTEGER NOT NULL REFERENCES access_lists(id) ON DELETE CASCADE,
+    username TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_access_list_users_list_id ON access_list_users(access_list_id);
+
 CREATE TABLE IF NOT EXISTS proxy_hosts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -127,6 +156,7 @@ CREATE TABLE IF NOT EXISTS proxy_hosts (
     enabled INTEGER NOT NULL DEFAULT 1,
     certificate_id INTEGER REFERENCES certificates(id) ON DELETE RESTRICT,
     force_ssl INTEGER NOT NULL DEFAULT 0,
+    access_list_id INTEGER REFERENCES access_lists(id) ON DELETE RESTRICT,
     advanced_config TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -170,6 +200,9 @@ CREATE INDEX IF NOT EXISTS idx_proxy_host_headers_host_id ON proxy_host_headers(
 	if err := db.ensureColumn(ctx, "proxy_hosts", "force_ssl", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("migrate proxy hosts force ssl: %w", err)
 	}
+	if err := db.ensureColumn(ctx, "proxy_hosts", "access_list_id", "INTEGER REFERENCES access_lists(id) ON DELETE RESTRICT"); err != nil {
+		return fmt.Errorf("migrate proxy hosts access list: %w", err)
+	}
 	return nil
 }
 
@@ -188,6 +221,8 @@ func (db *DB) ensureColumn(ctx context.Context, table, column, definition string
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN certificate_id INTEGER REFERENCES certificates(id) ON DELETE RESTRICT`
 	case table == "proxy_hosts" && column == "force_ssl" && definition == "INTEGER NOT NULL DEFAULT 0":
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN force_ssl INTEGER NOT NULL DEFAULT 0`
+	case table == "proxy_hosts" && column == "access_list_id" && definition == "INTEGER REFERENCES access_lists(id) ON DELETE RESTRICT":
+		statement = `ALTER TABLE proxy_hosts ADD COLUMN access_list_id INTEGER REFERENCES access_lists(id) ON DELETE RESTRICT`
 	default:
 		return errors.New("unsupported schema migration")
 	}
@@ -436,7 +471,7 @@ func (db *DB) ListProxyHosts(ctx context.Context) ([]model.ProxyHost, error) {
 
 	rows, err := tx.QueryContext(ctx, `
 SELECT h.id, h.name, h.forward_scheme, h.forward_host, h.forward_port,
-       h.websocket_enabled, h.enabled, h.certificate_id, h.force_ssl,
+       h.websocket_enabled, h.enabled, h.certificate_id, h.force_ssl, h.access_list_id,
        COALESCE(c.certificate_path, ''), COALESCE(c.private_key_path, ''),
        h.advanced_config, h.created_at, h.updated_at
 FROM proxy_hosts h
@@ -474,6 +509,9 @@ ORDER BY h.id DESC`)
 			return nil, err
 		}
 		hosts[index].CustomHeaders = headers
+		if err := attachAccessList(ctx, tx, &hosts[index], db.dataDir); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit proxy host list transaction: %w", err)
@@ -491,7 +529,7 @@ func (db *DB) ProxyHostByID(ctx context.Context, id int64) (model.ProxyHost, err
 
 	row := tx.QueryRowContext(ctx, `
 SELECT h.id, h.name, h.forward_scheme, h.forward_host, h.forward_port,
-       h.websocket_enabled, h.enabled, h.certificate_id, h.force_ssl,
+       h.websocket_enabled, h.enabled, h.certificate_id, h.force_ssl, h.access_list_id,
        COALESCE(c.certificate_path, ''), COALESCE(c.private_key_path, ''),
        h.advanced_config, h.created_at, h.updated_at
 FROM proxy_hosts h
@@ -513,6 +551,9 @@ WHERE h.id = ?`, id)
 	if err != nil {
 		return model.ProxyHost{}, err
 	}
+	if err := attachAccessList(ctx, tx, &host, db.dataDir); err != nil {
+		return model.ProxyHost{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return model.ProxyHost{}, fmt.Errorf("commit proxy host transaction: %w", err)
 	}
@@ -531,11 +572,11 @@ func (db *DB) CreateProxyHost(ctx context.Context, host model.ProxyHost) (model.
 	result, err := tx.ExecContext(ctx, `
 INSERT INTO proxy_hosts (
     name, forward_scheme, forward_host, forward_port,
-    websocket_enabled, enabled, certificate_id, force_ssl,
+    websocket_enabled, enabled, certificate_id, force_ssl, access_list_id,
     advanced_config, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		host.Name, host.ForwardScheme, host.ForwardHost, host.ForwardPort,
-		host.WebSocketEnabled, host.Enabled, host.CertificateID, host.ForceSSL,
+		host.WebSocketEnabled, host.Enabled, host.CertificateID, host.ForceSSL, host.AccessListID,
 		host.AdvancedConfig, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
 	)
 	if err != nil {
@@ -572,11 +613,11 @@ func (db *DB) UpdateProxyHost(ctx context.Context, host model.ProxyHost) (model.
 UPDATE proxy_hosts
 SET name = ?, forward_scheme = ?, forward_host = ?, forward_port = ?,
     websocket_enabled = ?, enabled = ?, certificate_id = ?, force_ssl = ?,
-    advanced_config = ?, updated_at = ?
+    access_list_id = ?, advanced_config = ?, updated_at = ?
 WHERE id = ?`,
 		host.Name, host.ForwardScheme, host.ForwardHost, host.ForwardPort,
 		host.WebSocketEnabled, host.Enabled, host.CertificateID, host.ForceSSL,
-		host.AdvancedConfig, now, host.ID,
+		host.AccessListID, host.AdvancedConfig, now, host.ID,
 	)
 	if err != nil {
 		return model.ProxyHost{}, translateWriteError("update proxy host", err)
@@ -621,6 +662,295 @@ func (db *DB) DeleteProxyHost(ctx context.Context, id int64) error {
 	if rows == 0 {
 		return store.ErrNotFound
 	}
+	return nil
+}
+
+// ListAccessLists returns all access lists, newest first.
+func (db *DB) ListAccessLists(ctx context.Context) ([]model.AccessList, error) {
+	tx, err := db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin access list transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx, `
+SELECT id, name, satisfy_any, pass_auth, created_at, updated_at
+FROM access_lists ORDER BY id DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("list access lists: %w", err)
+	}
+	lists := make([]model.AccessList, 0)
+	for rows.Next() {
+		list, err := scanAccessListBase(rows)
+		if err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan access list: %w", err)
+		}
+		lists = append(lists, list)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("iterate access lists: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for index := range lists {
+		if err := fillAccessList(ctx, tx, &lists[index]); err != nil {
+			return nil, err
+		}
+		lists[index].AuthFilePath, _ = accesslist.AuthFilePath(db.dataDir, lists[index].ID)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit access list list transaction: %w", err)
+	}
+	return lists, nil
+}
+
+// AccessListByID returns one access list with its rules and users.
+func (db *DB) AccessListByID(ctx context.Context, id int64) (model.AccessList, error) {
+	tx, err := db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("begin access list transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	list, err := accessListByIDQuery(ctx, tx, id)
+	if err != nil {
+		return model.AccessList{}, err
+	}
+	if err := fillAccessList(ctx, tx, &list); err != nil {
+		return model.AccessList{}, err
+	}
+	list.AuthFilePath, _ = accesslist.AuthFilePath(db.dataDir, list.ID)
+	if err := tx.Commit(); err != nil {
+		return model.AccessList{}, fmt.Errorf("commit access list transaction: %w", err)
+	}
+	return list, nil
+}
+
+// CreateAccessList inserts an access list with its rules and users.
+func (db *DB) CreateAccessList(ctx context.Context, list model.AccessList) (model.AccessList, error) {
+	tx, err := db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("begin create access list transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result, err := tx.ExecContext(ctx, `
+INSERT INTO access_lists (name, satisfy_any, pass_auth, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?)`, list.Name, list.SatisfyAny, list.PassAuth, now, now)
+	if err != nil {
+		return model.AccessList{}, translateWriteError("create access list", err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("read created access list id: %w", err)
+	}
+	if err := insertAccessListDetails(ctx, tx, id, list); err != nil {
+		return model.AccessList{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return model.AccessList{}, translateWriteError("commit access list", err)
+	}
+	return db.AccessListByID(ctx, id)
+}
+
+// UpdateAccessList updates an access list and replaces its rules and users.
+func (db *DB) UpdateAccessList(ctx context.Context, list model.AccessList) (model.AccessList, error) {
+	tx, err := db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("begin update access list transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, `
+UPDATE access_lists
+SET name = ?, satisfy_any = ?, pass_auth = ?, updated_at = ?
+WHERE id = ?`, list.Name, list.SatisfyAny, list.PassAuth, time.Now().UTC().Format(time.RFC3339Nano), list.ID)
+	if err != nil {
+		return model.AccessList{}, translateWriteError("update access list", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("read updated access list count: %w", err)
+	}
+	if rows == 0 {
+		return model.AccessList{}, store.ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM access_list_clients WHERE access_list_id = ?`, list.ID); err != nil {
+		return model.AccessList{}, fmt.Errorf("clear access list clients: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM access_list_users WHERE access_list_id = ?`, list.ID); err != nil {
+		return model.AccessList{}, fmt.Errorf("clear access list users: %w", err)
+	}
+	if err := insertAccessListDetails(ctx, tx, list.ID, list); err != nil {
+		return model.AccessList{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return model.AccessList{}, translateWriteError("commit access list update", err)
+	}
+	return db.AccessListByID(ctx, list.ID)
+}
+
+// DeleteAccessList removes an unused access list.
+func (db *DB) DeleteAccessList(ctx context.Context, id int64) error {
+	tx, err := db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin access list delete transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	var references int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM proxy_hosts WHERE access_list_id = ?`, id).Scan(&references); err != nil {
+		return fmt.Errorf("check access list references: %w", err)
+	}
+	if references > 0 {
+		return store.ErrConflict
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM access_lists WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete access list: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read deleted access list count: %w", err)
+	}
+	if rows == 0 {
+		return store.ErrNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit access list delete: %w", err)
+	}
+	return nil
+}
+
+func scanAccessListBase(row scanner) (model.AccessList, error) {
+	var list model.AccessList
+	var satisfyAny, passAuth bool
+	var createdAt, updatedAt string
+	if err := row.Scan(&list.ID, &list.Name, &satisfyAny, &passAuth, &createdAt, &updatedAt); err != nil {
+		return model.AccessList{}, err
+	}
+	list.SatisfyAny = satisfyAny
+	list.PassAuth = passAuth
+	var err error
+	list.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("parse access list created_at: %w", err)
+	}
+	list.UpdatedAt, err = time.Parse(time.RFC3339Nano, updatedAt)
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("parse access list updated_at: %w", err)
+	}
+	list.Clients = make([]model.AccessListClient, 0)
+	list.Users = make([]model.AccessListUser, 0)
+	return list, nil
+}
+
+func accessListByIDQuery(ctx context.Context, queryer contextQueryer, id int64) (model.AccessList, error) {
+	rows, err := queryer.QueryContext(ctx, `
+SELECT id, name, satisfy_any, pass_auth, created_at, updated_at
+FROM access_lists WHERE id = ?`, id)
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("get access list: %w", err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return model.AccessList{}, fmt.Errorf("get access list: %w", err)
+		}
+		return model.AccessList{}, store.ErrNotFound
+	}
+	list, err := scanAccessListBase(rows)
+	if err != nil {
+		return model.AccessList{}, fmt.Errorf("scan access list: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return model.AccessList{}, fmt.Errorf("close access list rows: %w", err)
+	}
+	return list, nil
+}
+
+func fillAccessList(ctx context.Context, queryer contextQueryer, list *model.AccessList) error {
+	clientRows, err := queryer.QueryContext(ctx, `
+SELECT address, directive FROM access_list_clients
+WHERE access_list_id = ? ORDER BY position, id`, list.ID)
+	if err != nil {
+		return fmt.Errorf("list access list clients: %w", err)
+	}
+	list.Clients = make([]model.AccessListClient, 0)
+	for clientRows.Next() {
+		var client model.AccessListClient
+		if err := clientRows.Scan(&client.Address, &client.Directive); err != nil {
+			clientRows.Close()
+			return fmt.Errorf("scan access list client: %w", err)
+		}
+		list.Clients = append(list.Clients, client)
+	}
+	if err := clientRows.Err(); err != nil {
+		clientRows.Close()
+		return fmt.Errorf("iterate access list clients: %w", err)
+	}
+	if err := clientRows.Close(); err != nil {
+		return err
+	}
+
+	userRows, err := queryer.QueryContext(ctx, `
+SELECT username, password_hash FROM access_list_users
+WHERE access_list_id = ? ORDER BY position, id`, list.ID)
+	if err != nil {
+		return fmt.Errorf("list access list users: %w", err)
+	}
+	list.Users = make([]model.AccessListUser, 0)
+	for userRows.Next() {
+		var user model.AccessListUser
+		if err := userRows.Scan(&user.Username, &user.PasswordHash); err != nil {
+			userRows.Close()
+			return fmt.Errorf("scan access list user: %w", err)
+		}
+		list.Users = append(list.Users, user)
+	}
+	if err := userRows.Err(); err != nil {
+		userRows.Close()
+		return fmt.Errorf("iterate access list users: %w", err)
+	}
+	return userRows.Close()
+}
+
+func insertAccessListDetails(ctx context.Context, tx *sql.Tx, id int64, list model.AccessList) error {
+	for position, client := range list.Clients {
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO access_list_clients (access_list_id, address, directive, position)
+VALUES (?, ?, ?, ?)`, id, client.Address, client.Directive, position); err != nil {
+			return translateWriteError("create access list client", err)
+		}
+	}
+	for position, user := range list.Users {
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO access_list_users (access_list_id, username, password_hash, position)
+VALUES (?, ?, ?, ?)`, id, user.Username, user.PasswordHash, position); err != nil {
+			return translateWriteError("create access list user", err)
+		}
+	}
+	return nil
+}
+
+func attachAccessList(ctx context.Context, queryer contextQueryer, host *model.ProxyHost, dataDir string) error {
+	if host.AccessListID == nil {
+		host.AccessList = nil
+		return nil
+	}
+	list, err := accessListByIDQuery(ctx, queryer, *host.AccessListID)
+	if err != nil {
+		return fmt.Errorf("load proxy host access list: %w", err)
+	}
+	if err := fillAccessList(ctx, queryer, &list); err != nil {
+		return err
+	}
+	list.AuthFilePath, _ = accesslist.AuthFilePath(dataDir, list.ID)
+	host.AccessList = &list
 	return nil
 }
 
@@ -900,7 +1230,7 @@ func scanUser(row scanner) (model.User, error) {
 func scanProxyHost(row scanner) (model.ProxyHost, error) {
 	var host model.ProxyHost
 	var websocketEnabled, enabled, forceSSL bool
-	var certificateID sql.NullInt64
+	var certificateID, accessListID sql.NullInt64
 	var createdAt, updatedAt string
 	if err := row.Scan(
 		&host.ID,
@@ -912,6 +1242,7 @@ func scanProxyHost(row scanner) (model.ProxyHost, error) {
 		&enabled,
 		&certificateID,
 		&forceSSL,
+		&accessListID,
 		&host.SSLCertificatePath,
 		&host.SSLPrivateKeyPath,
 		&host.AdvancedConfig,
@@ -927,6 +1258,10 @@ func scanProxyHost(row scanner) (model.ProxyHost, error) {
 	if certificateID.Valid {
 		value := certificateID.Int64
 		host.CertificateID = &value
+	}
+	if accessListID.Valid {
+		value := accessListID.Int64
+		host.AccessListID = &value
 	}
 	var err error
 	host.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)

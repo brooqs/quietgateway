@@ -26,6 +26,8 @@ type ProxyHost struct {
 	Enabled            bool          `json:"enabled"`
 	CertificateID      *int64        `json:"certificateId,omitempty"`
 	ForceSSL           bool          `json:"forceSSL"`
+	AccessListID       *int64        `json:"accessListId,omitempty"`
+	AccessList         *AccessList   `json:"-"`
 	SSLCertificatePath string        `json:"-"`
 	SSLPrivateKeyPath  string        `json:"-"`
 	AdvancedConfig     string        `json:"advancedConfig"`
@@ -38,6 +40,31 @@ type ProxyHost struct {
 type ProxyHeader struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+}
+
+// AccessList is a reusable IP rule and HTTP basic authentication policy.
+type AccessList struct {
+	ID           int64              `json:"id"`
+	Name         string             `json:"name"`
+	SatisfyAny   bool               `json:"satisfyAny"`
+	PassAuth     bool               `json:"passAuth"`
+	Clients      []AccessListClient `json:"clients"`
+	Users        []AccessListUser   `json:"users"`
+	AuthFilePath string             `json:"-"`
+	CreatedAt    time.Time          `json:"createdAt"`
+	UpdatedAt    time.Time          `json:"updatedAt"`
+}
+
+// AccessListClient is one ordered Nginx allow or deny rule.
+type AccessListClient struct {
+	Address   string `json:"address"`
+	Directive string `json:"directive"`
+}
+
+// AccessListUser is one HTTP basic authentication user.
+type AccessListUser struct {
+	Username     string `json:"username"`
+	PasswordHash string `json:"-"`
 }
 
 // Certificate is a managed TLS certificate obtained through ACME DNS-01.
