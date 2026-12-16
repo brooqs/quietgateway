@@ -132,10 +132,10 @@ sudo journalctl -u quietgateway -f
 
 Administrators can import directly from the panel:
 
-1. Open **Proxy Host'ları → NPM'den İçe Aktar**.
-2. Upload the Nginx Proxy Manager `database.sqlite` file and click **Veritabanını Oku**.
+1. Open **Proxy Hosts → Import from NPM**.
+2. Upload the Nginx Proxy Manager `database.sqlite` file and click **Read Database**.
 3. The preview lists every active NPM proxy host with its domains, forward target, SSL state, and any compatibility warnings. Hosts that conflict with existing quietgateway domains or have invalid fields are disabled with a reason.
-4. Uncheck any hosts you do not want to import, then click **Seçilenleri İçe Aktar**.
+4. Uncheck any hosts you do not want to import, then click **Import Selected**.
 
 Previewing only reads the uploaded database and does not modify quietgateway. The file is re-uploaded during the final step (maximum 64 MiB), and only selected hosts are persisted. Imported certificates and the updated Nginx configuration are applied automatically. NPM Let's Encrypt certificate files still require the CLI `--letsencrypt-dir` option described below; the web flow imports custom PEM certificates from the database and creates renewal placeholders for the others.
 
@@ -184,7 +184,7 @@ Behavior and limitations:
 - NPM users, password hashes, and sessions are not imported. Manage the quietgateway administrator with the normal bootstrap and `reset-password` flows.
 - Access lists, custom locations, proxy caching, exploit blocking, HSTS, the HTTP/2 toggle, and forwarded-proto trust are not represented yet; the importer imports the base host and prints warnings for those features.
 - Unsupported `advanced_config` directives are skipped with a warning instead of bypassing quietgateway's directive allowlist.
-- Hosts referencing a certificate that is not yet issued are imported without SSL and with a warning. Renew the placeholder certificate in the **Sertifikalar** screen (with `QUIETGATEWAY_CLOUDFLARE_API_TOKEN` configured), then assign it to those hosts.
+- Hosts referencing a certificate that is not yet issued are imported without SSL and with a warning. Renew the placeholder certificate in the **Certificates** screen (with `QUIETGATEWAY_CLOUDFLARE_API_TOKEN` configured), then assign it to those hosts.
 - NPM DNS provider credentials are never imported or copied into quietgateway; configure `QUIETGATEWAY_CLOUDFLARE_API_TOKEN` in the service environment instead.
 
 ## Password recovery
@@ -274,11 +274,11 @@ Certificate issuance uses Let's Encrypt ACME DNS-01 through Cloudflare. Configur
 QUIETGATEWAY_CLOUDFLARE_API_TOKEN='your-cloudflare-api-token'
 ```
 
-The token is read from the environment or a protected secret file, and is never stored in SQLite. Use `--acme-staging` or `QUIETGATEWAY_ACME_STAGING=true` while testing against the Let's Encrypt staging directory. DNS-01 zone discovery and propagation checks use public resolvers (`1.1.1.1:53,8.8.8.8:53`) by default so a local DNS forwarder that drops SOA/NS records cannot cause the zone to be misdetected; override this with `QUIETGATEWAY_ACME_DNS_RESOLVERS` or `--acme-dns-resolvers` if required. The panel's **Sertifikalar** section creates and renews certificates; certificate and private key files are stored under `<data-dir>/certificates/<id>/` with restrictive permissions.
+The token is read from the environment or a protected secret file, and is never stored in SQLite. Use `--acme-staging` or `QUIETGATEWAY_ACME_STAGING=true` while testing against the Let's Encrypt staging directory. DNS-01 zone discovery and propagation checks use public resolvers (`1.1.1.1:53,8.8.8.8:53`) by default so a local DNS forwarder that drops SOA/NS records cannot cause the zone to be misdetected; override this with `QUIETGATEWAY_ACME_DNS_RESOLVERS` or `--acme-dns-resolvers` if required. The panel's **Certificates** section creates and renews certificates; certificate and private key files are stored under `<data-dir>/certificates/<id>/` with restrictive permissions.
 
 ### Settings panel
 
-The **Ayarlar** section manages ACME and Cloudflare settings without restarting the service:
+The **Settings** section manages ACME and Cloudflare settings without restarting the service:
 
 - Default ACME contact email (prefilled when issuing certificates)
 - Let's Encrypt staging toggle
@@ -295,11 +295,11 @@ Wildcard certificates require both the wildcard and the apex domain when the ape
 example.com
 ```
 
-A wildcard certificate covers exactly one leftmost label: `*.example.com` covers `app.example.com`, but not `example.com` or `a.b.example.com`. Assign a certificate to a proxy host from the host dialog. When **HTTP'yi HTTPS'e yönlendir** is enabled, Nginx listens on ports 80 and 443 and redirects HTTP requests to HTTPS; otherwise it proxies both schemes. Nginx management must be enabled for TLS hosts. Certificates expiring within 30 days are renewed automatically by a background scheduler every 12 hours, and Nginx is reloaded after a successful renewal.
+A wildcard certificate covers exactly one leftmost label: `*.example.com` covers `app.example.com`, but not `example.com` or `a.b.example.com`. Assign a certificate to a proxy host from the host dialog. When **Redirect HTTP to HTTPS** is enabled, Nginx listens on ports 80 and 443 and redirects HTTP requests to HTTPS; otherwise it proxies both schemes. Nginx management must be enabled for TLS hosts. Certificates expiring within 30 days are renewed automatically by a background scheduler every 12 hours, and Nginx is reloaded after a successful renewal.
 
 ## Access Lists
 
-Access Lists protect proxy hosts with reusable IP rules, HTTP Basic Authentication users, or both. Manage them from the **Access List'ler** section and assign one to a proxy host from the host dialog.
+Access Lists protect proxy hosts with reusable IP rules, HTTP Basic Authentication users, or both. Manage them from the **Access Lists** section and assign one to a proxy host from the host dialog.
 
 - **IP rules** support IPv4/IPv6 addresses, CIDR ranges, and `all`, with `allow` or `deny` order. Nginx evaluates rules in order and quietgateway appends an implicit `deny all;` at the end when IP rules exist.
 - **Users** are HTTP Basic Authentication credentials. Passwords must be 8–128 characters and are stored as `{SHA}` htpasswd hashes in the generated auth file under `<data-dir>/access-lists/<id>/htpasswd` with restrictive permissions.
@@ -323,7 +323,7 @@ Custom header names and values are validated, and framework-managed or hop-by-ho
 
 ## Localization
 
-The web UI loads locale files embedded from `internal/ui/assets/locales/<code>.json`. Turkish and English are bundled by default, and the language selector in the login screen and sidebar remembers the chosen language in `localStorage`.
+The web UI loads locale files embedded from `internal/ui/assets/locales/<code>.json`. Turkish and English are bundled by default, and the language selector in the login screen and sidebar remembers the chosen language in `localStorage`. This documentation uses the English UI labels.
 
 To add a new language, copy one existing locale file, rename it with the new language code (for example `de.json`), and translate the values:
 
