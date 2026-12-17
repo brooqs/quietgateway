@@ -1,0 +1,24 @@
+[Unit]
+Description=QuietGateway edge node agent
+Documentation=https://github.com/brooqs/quietgateway
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=-/etc/quietgateway/node.env
+# Bind to the tailnet address in /etc/quietgateway/node.env:
+#   QUIETGATEWAY_NODE_LISTEN=100.64.0.6:8444
+ExecStart=/usr/bin/quietgateway node --data-dir /var/lib/quietgateway-node
+Restart=on-failure
+RestartSec=5s
+StateDirectory=quietgateway-node
+StateDirectoryMode=0750
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -57,6 +57,9 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == "knock" {
 		return runKnock(os.Args[2:])
 	}
+	if len(os.Args) > 1 && os.Args[1] == "node" {
+		return runNode(os.Args[2:])
+	}
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
 		return err

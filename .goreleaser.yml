@@ -89,6 +89,15 @@ nfpms:
         type: config
         file_info:
           mode: 0640
+      - src: packaging/systemd/quietgateway-node.service
+        dst: /lib/systemd/system/quietgateway-node.service
+        file_info:
+          mode: 0644
+      - src: packaging/systemd/quietgateway-node.env.example
+        dst: /etc/quietgateway/node.env.example
+        type: config
+        file_info:
+          mode: 0640
     scripts:
       postinstall: packaging/debian/postinstall.sh
       postremove: packaging/debian/postremove.sh
