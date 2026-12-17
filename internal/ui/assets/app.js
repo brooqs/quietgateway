@@ -1732,7 +1732,8 @@
     const name = elements.customCertName.value.trim();
     const certificatePem = elements.customCertPEM.value.trim();
     const privateKeyPem = elements.customCertKey.value.trim();
-    if (!name || !certificatePem || !privateKeyPem) {
+    const embeddedKey = /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(certificatePem);
+    if (!name || !certificatePem || (!privateKeyPem && !embeddedKey)) {
       setCustomCertError(t("customCert.fieldsRequired"));
       return;
     }

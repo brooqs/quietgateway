@@ -1031,8 +1031,9 @@
             <input id="customCertName" type="text" maxlength="120" placeholder="Cloudflare Origin dhy.tr" autocomplete="off" required>
           </label>
           <label>
-            <span data-i18n="customCert.certFile">Sertifika dosyası (opsiyonel)</span>
-            <input id="customCertFile" type="file" accept=".pem,.crt,.cer">
+            <span data-i18n="customCert.certFile">Sertifika dosyası (veya birleşik PEM)</span>
+            <input id="customCertFile" type="file" accept=".pem,.crt,.cer,.key">
+            <small data-i18n="customCert.certFileHelp">Cloudflare iki dosya verirse sertifikayı buraya, anahtarı aşağıya ekleyin. Tek dosyada ikisi varsa yalnızca bunu yükleyin.</small>
           </label>
           <label>
             <span data-i18n="customCert.certPem">Sertifika PEM (fullchain)</span>
@@ -1044,8 +1045,8 @@
           </label>
           <label>
             <span data-i18n="customCert.keyPem">Özel anahtar PEM</span>
-            <textarea id="customCertKey" rows="5" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----" required></textarea>
-            <small data-i18n="customCert.keyHelp">Anahtar sunucuda 0600 olarak saklanır ve API'den bir daha dönmez. Sertifika ve anahtarın eşleşmesi ve geçerlilik tarihleri otomatik doğrulanır.</small>
+            <textarea id="customCertKey" rows="5" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+            <small data-i18n="customCert.keyHelp">Anahtar sunucuda 0600 olarak saklanır ve API'den bir daha dönmez. Sertifika ve anahtarın eşleşmesi ve geçerlilik tarihleri otomatik doğrulanır; tek dosyada birleşik PEM yüklediyseniz bu alan boş kalabilir.</small>
           </label>
         </div>
 

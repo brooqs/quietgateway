@@ -597,15 +597,16 @@
     "customCert.eyebrow": "PEM · manuel",
     "customCert.title": "Custom Sertifika Yükle",
     "customCert.name": "Sertifika adı",
-    "customCert.certFile": "Sertifika dosyası (opsiyonel)",
+    "customCert.certFile": "Sertifika dosyası (veya birleşik PEM)",
     "customCert.certPem": "Sertifika PEM (fullchain)",
     "customCert.keyFile": "Özel anahtar dosyası (opsiyonel)",
     "customCert.keyPem": "Özel anahtar PEM",
-    "customCert.keyHelp": "Anahtar sunucuda 0600 olarak saklanır ve API'den bir daha dönmez. Sertifika ve anahtarın eşleşmesi ve geçerlilik tarihleri otomatik doğrulanır.",
+    "customCert.keyHelp": "Anahtar sunucuda 0600 olarak saklanır ve API'den bir daha dönmez. Sertifika ve anahtarın eşleşmesi ve geçerlilik tarihleri otomatik doğrulanır; tek dosyada birleşik PEM yüklediyseniz bu alan boş kalabilir.",
     "customCert.cancel": "Vazgeç",
     "customCert.save": "Sertifikayı Yükle",
     "customCert.saving": "Yükleniyor...",
-    "customCert.fieldsRequired": "Ad, sertifika PEM'i ve özel anahtar zorunludur.",
-    "customCert.uploaded": "Custom sertifika yüklendi."
+    "customCert.fieldsRequired": "Ad ve sertifika PEM'i zorunludur; anahtar ayrı dosyada değilse aynı PEM içinde olmalıdır.",
+    "customCert.uploaded": "Custom sertifika yüklendi.",
+    "customCert.certFileHelp": "Cloudflare iki dosya verirse sertifikayı buraya, anahtarı aşağıya ekleyin. Tek dosyada ikisi varsa yalnızca bunu yükleyin."
   }
 }

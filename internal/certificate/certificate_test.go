@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -215,5 +216,36 @@ func TestParseCustomBundleExtractsDomainsAndValidatesPair(t *testing.T) {
 	}
 	if _, _, err := ParseCustomBundle([]byte("not a cert"), keyPEM); err == nil {
 		t.Fatal("invalid certificate must be rejected")
+	}
+}
+
+func TestParseCustomBundleAcceptsCombinedPEM(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(43),
+		DNSNames:     []string{"*.dhy.tr", "dhy.tr"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+	}
+	der, _ := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	chain := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	combined := append(append([]byte{}, chain...), keyPEM...)
+	bundle, domains, err := ParseCustomBundle(combined, nil)
+	if err != nil {
+		t.Fatalf("parse combined PEM: %v", err)
+	}
+	if len(domains) != 2 || bundle.NotAfter.IsZero() {
+		t.Fatalf("unexpected result: %v %+v", domains, bundle)
+	}
+	if strings.Contains(string(bundle.PrivateKeyPEM), "CERTIFICATE") {
+		t.Fatal("key extraction must not include certificate blocks")
+	}
+	if _, _, err := ParseCustomBundle(chain, nil); err == nil {
+		t.Fatal("certificate without key must be rejected")
 	}
 }

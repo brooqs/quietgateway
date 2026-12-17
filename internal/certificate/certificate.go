@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"os"
@@ -123,15 +124,63 @@ func CoversAll(patterns, domains []string) bool {
 	return true
 }
 
+// splitCustomPEM splits a certificate input into CERTIFICATE chain blocks and
+// PRIVATE KEY blocks. Cloudflare Origin CA normally ships two files, but a
+// combined PEM containing both is also accepted: in that case the embedded
+// key is extracted automatically.
+func splitCustomPEM(certInput, keyInput []byte) ([]byte, []byte, error) {
+	if len(certInput) == 0 {
+		return nil, nil, errors.New("certificate PEM is required")
+	}
+	if len(certInput) > 1<<20 || len(keyInput) > 256<<10 {
+		return nil, nil, errors.New("certificate or private key is too large")
+	}
+	var certBlocks, keyBlocks []byte
+	collect := func(data []byte, collectKeys bool) error {
+		rest := data
+		for {
+			block, remaining := pem.Decode(rest)
+			if block == nil {
+				break
+			}
+			rest = remaining
+			switch {
+			case block.Type == "CERTIFICATE":
+				certBlocks = append(certBlocks, pem.EncodeToMemory(&pem.Block{Type: block.Type, Bytes: block.Bytes})...)
+			case collectKeys && strings.HasSuffix(block.Type, "PRIVATE KEY"):
+				if len(keyBlocks) == 0 {
+					keyBlocks = append(keyBlocks, pem.EncodeToMemory(&pem.Block{Type: block.Type, Bytes: block.Bytes})...)
+				}
+			}
+		}
+		return nil
+	}
+	_ = collect(certInput, true)
+	if len(keyInput) > 0 {
+		// An explicit key field always wins over a combined certificate input.
+		keyBlocks = nil
+		_ = collect(keyInput, true)
+		if len(keyBlocks) == 0 {
+			return nil, nil, errors.New("private key PEM is not valid")
+		}
+	}
+	if len(certBlocks) == 0 {
+		return nil, nil, errors.New("certificate PEM does not contain a CERTIFICATE block")
+	}
+	if len(keyBlocks) == 0 {
+		return nil, nil, errors.New("private key PEM is required (or place the key in the same PEM file as the certificate)")
+	}
+	return certBlocks, keyBlocks, nil
+}
+
 // ParseCustomBundle validates an operator-supplied certificate chain and
 // private key, extracting validity dates and covered DNS names. The key must
-// match the leaf certificate.
+// match the leaf certificate. privateKeyPEM may be empty when the key is
+// embedded in certificatePEM (single combined PEM file).
 func ParseCustomBundle(certificatePEM, privateKeyPEM []byte) (Bundle, []string, error) {
-	if len(certificatePEM) == 0 || len(privateKeyPEM) == 0 {
-		return Bundle{}, nil, errors.New("certificate PEM and private key PEM are required")
-	}
-	if len(certificatePEM) > 512<<10 || len(privateKeyPEM) > 256<<10 {
-		return Bundle{}, nil, errors.New("certificate or private key is too large")
+	certificatePEM, privateKeyPEM, err := splitCustomPEM(certificatePEM, privateKeyPEM)
+	if err != nil {
+		return Bundle{}, nil, err
 	}
 	pair, err := tls.X509KeyPair(certificatePEM, privateKeyPEM)
 	if err != nil {

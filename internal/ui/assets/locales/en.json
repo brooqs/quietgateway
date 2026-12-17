@@ -597,15 +597,16 @@
     "customCert.eyebrow": "PEM · manual",
     "customCert.title": "Upload Custom Certificate",
     "customCert.name": "Certificate name",
-    "customCert.certFile": "Certificate file (optional)",
+    "customCert.certFile": "Certificate file (or combined PEM)",
     "customCert.certPem": "Certificate PEM (fullchain)",
     "customCert.keyFile": "Private key file (optional)",
     "customCert.keyPem": "Private key PEM",
-    "customCert.keyHelp": "The key is stored on the server with 0600 permissions and never returned by the API. The key pair match and validity dates are validated automatically.",
+    "customCert.keyHelp": "The key is stored on the server with 0600 permissions and never returned by the API. The key pair match and validity dates are validated automatically; leave this blank when the combined PEM already contains the key.",
     "customCert.cancel": "Cancel",
     "customCert.save": "Upload Certificate",
     "customCert.saving": "Uploading...",
-    "customCert.fieldsRequired": "Name, certificate PEM and private key are required.",
-    "customCert.uploaded": "Custom certificate uploaded."
+    "customCert.fieldsRequired": "Name and certificate PEM are required; the key must be supplied separately or inside the same PEM.",
+    "customCert.uploaded": "Custom certificate uploaded.",
+    "customCert.certFileHelp": "When Cloudflare gives two files, load the certificate here and the key below. If both are in one file, upload only that file."
   }
 }
