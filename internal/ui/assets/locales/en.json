@@ -592,6 +592,20 @@
     "edge.deletedToast": "Edge node deleted.",
     "errors.edge_node_unavailable": "Edge node management is not available on this instance.",
     "errors.edge_node_error": "Edge node error: {detail}",
-    "errors.edge_node_in_use": "The edge node is used by a proxy host; move or delete those hosts first."
+    "errors.edge_node_in_use": "The edge node is used by a proxy host; move or delete those hosts first.",
+    "certs.addCustom": "+ Custom Certificate",
+    "customCert.eyebrow": "PEM · manual",
+    "customCert.title": "Upload Custom Certificate",
+    "customCert.name": "Certificate name",
+    "customCert.certFile": "Certificate file (optional)",
+    "customCert.certPem": "Certificate PEM (fullchain)",
+    "customCert.keyFile": "Private key file (optional)",
+    "customCert.keyPem": "Private key PEM",
+    "customCert.keyHelp": "The key is stored on the server with 0600 permissions and never returned by the API. The key pair match and validity dates are validated automatically.",
+    "customCert.cancel": "Cancel",
+    "customCert.save": "Upload Certificate",
+    "customCert.saving": "Uploading...",
+    "customCert.fieldsRequired": "Name, certificate PEM and private key are required.",
+    "customCert.uploaded": "Custom certificate uploaded."
   }
 }

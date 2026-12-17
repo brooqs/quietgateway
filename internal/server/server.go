@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/certificates", s.requireAuth(s.requirePasswordChanged(s.handleListCertificates)))
 	mux.HandleFunc("POST /api/certificates", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCreateCertificate))))
+	mux.HandleFunc("POST /api/certificates/custom", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCreateCustomCertificate))))
 	mux.HandleFunc("GET /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.handleGetCertificate)))
 	mux.HandleFunc("DELETE /api/certificates/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteCertificate))))
 	mux.HandleFunc("POST /api/certificates/{id}/renew", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleRenewCertificate))))
@@ -819,6 +820,78 @@ func (s *Server) handleCreateCertificate(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusCreated, map[string]any{"certificate": issued})
 }
 
+type customCertificateRequest struct {
+	Name           string `json:"name"`
+	CertificatePEM string `json:"certificatePem"`
+	PrivateKeyPEM  string `json:"privateKeyPem"`
+}
+
+func (s *Server) handleCreateCustomCertificate(w http.ResponseWriter, r *http.Request) {
+	if s.dataDir == "" {
+		writeAPIError(w, http.StatusInternalServerError, "certificate_storage_unavailable", "Certificate data directory is not configured.")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var request customCertificateRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	name := strings.TrimSpace(request.Name)
+	if name == "" {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "certificate name is required")
+		return
+	}
+	if len(name) > 120 {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "certificate name must be at most 120 characters")
+		return
+	}
+	bundle, domains, err := certificate.ParseCustomBundle([]byte(request.CertificatePEM), []byte(request.PrivateKeyPEM))
+	if err != nil {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+		return
+	}
+
+	s.certificateMu.Lock()
+	defer s.certificateMu.Unlock()
+
+	notBefore := bundle.NotBefore
+	notAfter := bundle.NotAfter
+	created, err := s.store.CreateCertificate(r.Context(), model.Certificate{
+		Name:      name,
+		Domains:   domains,
+		Email:     "",
+		Provider:  certificate.ProviderCustom,
+		Status:    certificate.StatusPending,
+		NotBefore: &notBefore,
+		NotAfter:  &notAfter,
+	})
+	if err != nil {
+		s.storeError(w, "create custom certificate", err)
+		return
+	}
+	certificatePath, privateKeyPath, err := certificate.WriteBundle(s.dataDir, created.ID, bundle)
+	if err != nil {
+		_ = s.store.DeleteCertificate(context.Background(), created.ID)
+		writeAPIError(w, http.StatusInternalServerError, "certificate_storage_unavailable", "Certificate files could not be stored.")
+		return
+	}
+	created.Status = certificate.StatusIssued
+	created.CertificatePath = certificatePath
+	created.PrivateKeyPath = privateKeyPath
+	created.NotBefore = &notBefore
+	created.NotAfter = &notAfter
+	created.LastError = ""
+	updated, err := s.store.UpdateCertificate(r.Context(), created)
+	if err != nil {
+		_ = certificate.RemoveBundle(s.dataDir, created.ID)
+		_ = s.store.DeleteCertificate(context.Background(), created.ID)
+		s.storeError(w, "store custom certificate", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"certificate": updated})
+}
+
 func (s *Server) handleDeleteCertificate(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -869,6 +942,10 @@ func (s *Server) handleRenewCertificate(w http.ResponseWriter, r *http.Request) 
 	existing, err := s.store.CertificateByID(r.Context(), id)
 	if err != nil {
 		s.storeError(w, "get certificate", err)
+		return
+	}
+	if existing.Provider == certificate.ProviderCustom {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "Custom certificates cannot be renewed automatically; upload a new certificate.")
 		return
 	}
 	renewed, err := s.issueCertificateLocked(r.Context(), existing)
@@ -950,6 +1027,9 @@ func (s *Server) RenewCertificates(ctx context.Context) error {
 	var renewErrors []error
 	renewed := 0
 	for _, cert := range due {
+		if cert.Provider == certificate.ProviderCustom {
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			renewErrors = append(renewErrors, err)
 			break

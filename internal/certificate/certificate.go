@@ -2,6 +2,8 @@ package certificate
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +18,8 @@ import (
 const (
 	// ProviderCloudflare is the ACME DNS-01 provider.
 	ProviderCloudflare = "cloudflare"
+	// ProviderCustom identifies a custom certificate uploaded by the operator.
+	ProviderCustom = "custom"
 	// ProviderImported identifies a custom certificate imported from an existing installation.
 	ProviderImported = "imported"
 	// ProviderLetsEncrypt identifies a Let's Encrypt certificate imported from Nginx Proxy Manager.
@@ -117,6 +121,61 @@ func CoversAll(patterns, domains []string) bool {
 		}
 	}
 	return true
+}
+
+// ParseCustomBundle validates an operator-supplied certificate chain and
+// private key, extracting validity dates and covered DNS names. The key must
+// match the leaf certificate.
+func ParseCustomBundle(certificatePEM, privateKeyPEM []byte) (Bundle, []string, error) {
+	if len(certificatePEM) == 0 || len(privateKeyPEM) == 0 {
+		return Bundle{}, nil, errors.New("certificate PEM and private key PEM are required")
+	}
+	if len(certificatePEM) > 512<<10 || len(privateKeyPEM) > 256<<10 {
+		return Bundle{}, nil, errors.New("certificate or private key is too large")
+	}
+	pair, err := tls.X509KeyPair(certificatePEM, privateKeyPEM)
+	if err != nil {
+		return Bundle{}, nil, fmt.Errorf("certificate and private key do not form a valid pair: %w", err)
+	}
+	if len(pair.Certificate) == 0 {
+		return Bundle{}, nil, errors.New("certificate chain is empty")
+	}
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil {
+		return Bundle{}, nil, fmt.Errorf("parse leaf certificate: %w", err)
+	}
+	if !leaf.NotAfter.After(time.Now()) {
+		return Bundle{}, nil, errors.New("certificate is expired")
+	}
+	domains := make([]string, 0, len(leaf.DNSNames))
+	seen := map[string]bool{}
+	for _, value := range leaf.DNSNames {
+		domain := strings.ToLower(strings.TrimSpace(value))
+		if domain == "" || seen[domain] {
+			continue
+		}
+		seen[domain] = true
+		domains = append(domains, domain)
+	}
+	if len(domains) == 0 {
+		commonName := strings.ToLower(strings.TrimSpace(leaf.Subject.CommonName))
+		if commonName != "" && strings.Contains(commonName, ".") {
+			domains = append(domains, commonName)
+		}
+	}
+	if len(domains) == 0 {
+		return Bundle{}, nil, errors.New("certificate does not contain any DNS names")
+	}
+	validated, err := ValidateDomains(domains)
+	if err != nil {
+		return Bundle{}, nil, fmt.Errorf("certificate DNS names are invalid: %w", err)
+	}
+	return Bundle{
+		CertificatePEM: certificatePEM,
+		PrivateKeyPEM:  privateKeyPEM,
+		NotBefore:      leaf.NotBefore.UTC(),
+		NotAfter:       leaf.NotAfter.UTC(),
+	}, validated, nil
 }
 
 // WriteBundle atomically stores a certificate bundle in the data directory.

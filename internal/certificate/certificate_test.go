@@ -177,3 +177,43 @@ func TestCertificateValidityReadsLeafDates(t *testing.T) {
 		t.Fatalf("unexpected validity dates: %v %v", notBefore, notAfter)
 	}
 }
+
+func TestParseCustomBundleExtractsDomainsAndValidatesPair(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(42),
+		DNSNames:     []string{"*.dhy.tr", "dhy.tr"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("create cert: %v", err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatalf("marshal key: %v", err)
+	}
+	chain := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+
+	bundle, domains, err := ParseCustomBundle(chain, keyPEM)
+	if err != nil {
+		t.Fatalf("parse custom bundle: %v", err)
+	}
+	if len(domains) != 2 || domains[0] != "*.dhy.tr" || domains[1] != "dhy.tr" {
+		t.Fatalf("unexpected domains: %v", domains)
+	}
+	if bundle.NotAfter.IsZero() || bundle.NotBefore.IsZero() {
+		t.Fatalf("validity dates missing: %+v", bundle)
+	}
+	if _, _, err := ParseCustomBundle(chain, []byte("not a key")); err == nil {
+		t.Fatal("invalid key must be rejected")
+	}
+	if _, _, err := ParseCustomBundle([]byte("not a cert"), keyPEM); err == nil {
+		t.Fatal("invalid certificate must be rejected")
+	}
+}

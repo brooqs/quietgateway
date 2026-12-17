@@ -147,9 +147,12 @@
           <div class="section-heading">
             <div>
               <h2 data-i18n="certs.heading">Sertifikalar</h2>
-              <p class="muted" data-i18n="certs.description">Let's Encrypt wildcard ve standart sertifikalarını Cloudflare DNS-01 doğrulaması ile yönetin.</p>
+              <p class="muted" data-i18n="certs.description">Let's Encrypt wildcard ve standart sertifikalarını Cloudflare DNS-01 doğrulaması ile yönetin veya custom PEM sertifikası yükleyin.</p>
             </div>
-            <button id="addCertificateButton" class="button button--primary" type="button" data-i18n="certs.add">+ Yeni Sertifika</button>
+            <div class="section-actions">
+              <button id="addCustomCertificateButton" class="button button--secondary" type="button" data-i18n="certs.addCustom">+ Custom Sertifika</button>
+              <button id="addCertificateButton" class="button button--primary" type="button" data-i18n="certs.add">+ Yeni Sertifika</button>
+            </div>
           </div>
 
           <div id="acmeNotice" class="notice notice--warning section-notice" data-i18n-html="certs.acmeMissingHtml" hidden>
@@ -1008,6 +1011,48 @@
         <div class="dialog__actions">
           <button id="cancelCertButton" class="button button--ghost" type="button" data-i18n="certDialog.cancel">Vazgeç</button>
           <button id="saveCertButton" class="button button--primary" type="submit" data-i18n="certDialog.save">Sertifika Al</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="customCertDialog" class="dialog dialog--wide">
+      <form id="customCertForm" class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow" data-i18n="customCert.eyebrow">PEM · manuel</p>
+            <h2 data-i18n="customCert.title">Custom Sertifika Yükle</h2>
+          </div>
+          <button id="closeCustomCertDialogButton" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
+        </div>
+
+        <div class="stack-form">
+          <label>
+            <span data-i18n="customCert.name">Sertifika adı</span>
+            <input id="customCertName" type="text" maxlength="120" placeholder="Cloudflare Origin dhy.tr" autocomplete="off" required>
+          </label>
+          <label>
+            <span data-i18n="customCert.certFile">Sertifika dosyası (opsiyonel)</span>
+            <input id="customCertFile" type="file" accept=".pem,.crt,.cer">
+          </label>
+          <label>
+            <span data-i18n="customCert.certPem">Sertifika PEM (fullchain)</span>
+            <textarea id="customCertPEM" rows="7" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----" required></textarea>
+          </label>
+          <label>
+            <span data-i18n="customCert.keyFile">Özel anahtar dosyası (opsiyonel)</span>
+            <input id="customCertKeyFile" type="file" accept=".pem,.key">
+          </label>
+          <label>
+            <span data-i18n="customCert.keyPem">Özel anahtar PEM</span>
+            <textarea id="customCertKey" rows="5" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----" required></textarea>
+            <small data-i18n="customCert.keyHelp">Anahtar sunucuda 0600 olarak saklanır ve API'den bir daha dönmez. Sertifika ve anahtarın eşleşmesi ve geçerlilik tarihleri otomatik doğrulanır.</small>
+          </label>
+        </div>
+
+        <p id="customCertFormError" class="form-error" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="cancelCustomCertButton" class="button button--ghost" type="button" data-i18n="customCert.cancel">Vazgeç</button>
+          <button id="saveCustomCertButton" class="button button--primary" type="submit" data-i18n="customCert.save">Sertifikayı Yükle</button>
         </div>
       </form>
     </dialog>

@@ -592,6 +592,20 @@
     "edge.deletedToast": "Edge node silindi.",
     "errors.edge_node_unavailable": "Edge node yönetimi bu kurulumda kullanılamıyor.",
     "errors.edge_node_error": "Edge node hatası: {detail}",
-    "errors.edge_node_in_use": "Edge node bir proxy host tarafından kullanılıyor; önce o host'ları taşıyın veya silin."
+    "errors.edge_node_in_use": "Edge node bir proxy host tarafından kullanılıyor; önce o host'ları taşıyın veya silin.",
+    "certs.addCustom": "+ Custom Sertifika",
+    "customCert.eyebrow": "PEM · manuel",
+    "customCert.title": "Custom Sertifika Yükle",
+    "customCert.name": "Sertifika adı",
+    "customCert.certFile": "Sertifika dosyası (opsiyonel)",
+    "customCert.certPem": "Sertifika PEM (fullchain)",
+    "customCert.keyFile": "Özel anahtar dosyası (opsiyonel)",
+    "customCert.keyPem": "Özel anahtar PEM",
+    "customCert.keyHelp": "Anahtar sunucuda 0600 olarak saklanır ve API'den bir daha dönmez. Sertifika ve anahtarın eşleşmesi ve geçerlilik tarihleri otomatik doğrulanır.",
+    "customCert.cancel": "Vazgeç",
+    "customCert.save": "Sertifikayı Yükle",
+    "customCert.saving": "Yükleniyor...",
+    "customCert.fieldsRequired": "Ad, sertifika PEM'i ve özel anahtar zorunludur.",
+    "customCert.uploaded": "Custom sertifika yüklendi."
   }
 }

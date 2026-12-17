@@ -288,6 +288,18 @@
     certsTableWrap: document.querySelector("#certsTableWrap"),
     certsBody: document.querySelector("#certsBody"),
     acmeNotice: document.querySelector("#acmeNotice"),
+    addCustomCertificateButton: document.querySelector("#addCustomCertificateButton"),
+    customCertDialog: document.querySelector("#customCertDialog"),
+    customCertForm: document.querySelector("#customCertForm"),
+    closeCustomCertDialogButton: document.querySelector("#closeCustomCertDialogButton"),
+    cancelCustomCertButton: document.querySelector("#cancelCustomCertButton"),
+    customCertName: document.querySelector("#customCertName"),
+    customCertFile: document.querySelector("#customCertFile"),
+    customCertPEM: document.querySelector("#customCertPEM"),
+    customCertKeyFile: document.querySelector("#customCertKeyFile"),
+    customCertKey: document.querySelector("#customCertKey"),
+    customCertFormError: document.querySelector("#customCertFormError"),
+    saveCustomCertButton: document.querySelector("#saveCustomCertButton"),
     certDialog: document.querySelector("#certDialog"),
     certForm: document.querySelector("#certForm"),
     certDialogTitle: document.querySelector("#certDialogTitle"),
@@ -645,10 +657,12 @@
     if (elements.hsNodeDialog.open) elements.hsNodeDialog.close();
     if (elements.hsRegisterDialog.open) elements.hsRegisterDialog.close();
     if (elements.edgeNodesDialog.open) elements.edgeNodesDialog.close();
+    if (elements.customCertDialog.open) elements.customCertDialog.close();
     resetImportDialog();
     resetAccessListDialog();
     elements.passwordForm.reset();
     elements.certForm.reset();
+    elements.customCertForm.reset();
     setPasswordError("");
     setCertError("");
     window.setTimeout(() => elements.loginEmail.focus(), 0);
@@ -1590,13 +1604,16 @@
     const actions = document.createElement("div");
     actions.className = "row-actions";
 
-    const renewButton = document.createElement("button");
-    renewButton.type = "button";
-    renewButton.className = "icon-button";
-    renewButton.title = t("certs.renewTitle");
-    renewButton.setAttribute("aria-label", t("certs.renewAria", { name: cert.name }));
-    renewButton.textContent = "↻";
-    renewButton.addEventListener("click", () => renewCertificate(cert));
+    if (cert.provider !== "custom") {
+      const renewButton = document.createElement("button");
+      renewButton.type = "button";
+      renewButton.className = "icon-button";
+      renewButton.title = t("certs.renewTitle");
+      renewButton.setAttribute("aria-label", t("certs.renewAria", { name: cert.name }));
+      renewButton.textContent = "↻";
+      renewButton.addEventListener("click", () => renewCertificate(cert));
+      actions.append(renewButton);
+    }
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
@@ -1606,7 +1623,7 @@
     deleteButton.textContent = "×";
     deleteButton.addEventListener("click", () => deleteCertificate(cert));
 
-    actions.append(renewButton, deleteButton);
+    actions.append(deleteButton);
     actionsCell.append(actions);
     row.append(nameCell, domainsCell, statusCell, expiryCell, actionsCell);
     return row;
@@ -1678,6 +1695,62 @@
       }
       await loadCertificates();
       showToast(error.message, "error");
+    }
+  }
+
+  function setCustomCertError(message) {
+    elements.customCertFormError.textContent = message || "";
+    elements.customCertFormError.hidden = !message;
+  }
+
+  function openCustomCertDialog() {
+    elements.customCertForm.reset();
+    setCustomCertError("");
+    elements.customCertDialog.showModal();
+    window.setTimeout(() => elements.customCertName.focus(), 0);
+  }
+
+  function closeCustomCertDialog() {
+    if (elements.customCertDialog.open) elements.customCertDialog.close();
+    elements.customCertForm.reset();
+    setCustomCertError("");
+  }
+
+  async function loadPemFileInto(input, target) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    try {
+      target.value = await file.text();
+    } catch (error) {
+      setCustomCertError(error.message || String(error));
+    }
+  }
+
+  async function saveCustomCertificate(event) {
+    event.preventDefault();
+    setCustomCertError("");
+    const name = elements.customCertName.value.trim();
+    const certificatePem = elements.customCertPEM.value.trim();
+    const privateKeyPem = elements.customCertKey.value.trim();
+    if (!name || !certificatePem || !privateKeyPem) {
+      setCustomCertError(t("customCert.fieldsRequired"));
+      return;
+    }
+    elements.saveCustomCertButton.disabled = true;
+    elements.saveCustomCertButton.textContent = t("customCert.saving");
+    try {
+      await api("/api/certificates/custom", {
+        method: "POST",
+        body: JSON.stringify({ name, certificatePem, privateKeyPem }),
+      });
+      closeCustomCertDialog();
+      await loadAll();
+      showToast(t("customCert.uploaded"), "success");
+    } catch (error) {
+      setCustomCertError(error.message);
+    } finally {
+      elements.saveCustomCertButton.disabled = false;
+      elements.saveCustomCertButton.textContent = t("customCert.save");
     }
   }
 
@@ -3709,6 +3782,15 @@
   elements.hostCertificate.addEventListener("change", syncForceSSL);
   elements.addCertificateButton.addEventListener("click", openCertDialog);
   elements.addFirstCertificateButton.addEventListener("click", openCertDialog);
+  elements.addCustomCertificateButton.addEventListener("click", openCustomCertDialog);
+  elements.closeCustomCertDialogButton.addEventListener("click", closeCustomCertDialog);
+  elements.cancelCustomCertButton.addEventListener("click", closeCustomCertDialog);
+  elements.customCertForm.addEventListener("submit", saveCustomCertificate);
+  elements.customCertFile.addEventListener("change", () => loadPemFileInto(elements.customCertFile, elements.customCertPEM));
+  elements.customCertKeyFile.addEventListener("change", () => loadPemFileInto(elements.customCertKeyFile, elements.customCertKey));
+  elements.customCertDialog.addEventListener("click", (event) => {
+    if (event.target === elements.customCertDialog) closeCustomCertDialog();
+  });
   elements.certForm.addEventListener("submit", saveCertificate);
   elements.closeCertDialogButton.addEventListener("click", closeCertDialog);
   elements.cancelCertButton.addEventListener("click", closeCertDialog);
