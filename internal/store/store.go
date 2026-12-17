@@ -34,6 +34,12 @@ type Store interface {
 	UpdateProxyHost(ctx context.Context, host model.ProxyHost) (model.ProxyHost, error)
 	DeleteProxyHost(ctx context.Context, id int64) error
 
+	ListEdgeNodes(ctx context.Context) ([]model.EdgeNode, error)
+	EdgeNodeByID(ctx context.Context, id int64) (model.EdgeNode, error)
+	CreateEdgeNode(ctx context.Context, node model.EdgeNode) (model.EdgeNode, error)
+	UpdateEdgeNode(ctx context.Context, node model.EdgeNode) error
+	DeleteEdgeNode(ctx context.Context, id int64) error
+
 	GetSetting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, value string) error
 

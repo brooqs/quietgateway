@@ -154,6 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_access_list_users_list_id ON access_list_users(ac
 
 CREATE TABLE IF NOT EXISTS proxy_hosts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id INTEGER NOT NULL DEFAULT 0,
     name TEXT NOT NULL,
     forward_scheme TEXT NOT NULL,
     forward_host TEXT NOT NULL,
@@ -164,6 +165,17 @@ CREATE TABLE IF NOT EXISTS proxy_hosts (
     force_ssl INTEGER NOT NULL DEFAULT 0,
     access_list_id INTEGER REFERENCES access_lists(id) ON DELETE RESTRICT,
     advanced_config TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS edge_nodes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    version TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    last_seen_at TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -256,6 +268,9 @@ CREATE TABLE IF NOT EXISTS wan_config (
 	if err := db.ensureColumn(ctx, "proxy_hosts", "advanced_config", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return fmt.Errorf("migrate proxy hosts table: %w", err)
 	}
+	if err := db.ensureColumn(ctx, "proxy_hosts", "node_id", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return fmt.Errorf("migrate proxy host node: %w", err)
+	}
 	if err := db.ensureColumn(ctx, "proxy_hosts", "certificate_id", "INTEGER REFERENCES certificates(id) ON DELETE RESTRICT"); err != nil {
 		return fmt.Errorf("migrate proxy hosts certificate: %w", err)
 	}
@@ -288,6 +303,8 @@ func (db *DB) ensureColumn(ctx context.Context, table, column, definition string
 		statement = `ALTER TABLE sessions ADD COLUMN credential_version INTEGER NOT NULL DEFAULT 1`
 	case table == "proxy_hosts" && column == "advanced_config" && definition == "TEXT NOT NULL DEFAULT ''":
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN advanced_config TEXT NOT NULL DEFAULT ''`
+	case table == "proxy_hosts" && column == "node_id" && definition == "INTEGER NOT NULL DEFAULT 0":
+		statement = `ALTER TABLE proxy_hosts ADD COLUMN node_id INTEGER NOT NULL DEFAULT 0`
 	case table == "proxy_hosts" && column == "certificate_id" && definition == "INTEGER REFERENCES certificates(id) ON DELETE RESTRICT":
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN certificate_id INTEGER REFERENCES certificates(id) ON DELETE RESTRICT`
 	case table == "proxy_hosts" && column == "force_ssl" && definition == "INTEGER NOT NULL DEFAULT 0":
@@ -547,7 +564,7 @@ func (db *DB) ListProxyHosts(ctx context.Context) ([]model.ProxyHost, error) {
 	defer tx.Rollback()
 
 	rows, err := tx.QueryContext(ctx, `
-SELECT h.id, h.name, h.forward_scheme, h.forward_host, h.forward_port,
+SELECT h.id, h.node_id, h.name, h.forward_scheme, h.forward_host, h.forward_port,
        h.websocket_enabled, h.enabled, h.certificate_id, h.force_ssl, h.access_list_id,
        COALESCE(c.certificate_path, ''), COALESCE(c.private_key_path, ''),
        h.advanced_config, h.created_at, h.updated_at
@@ -605,7 +622,7 @@ func (db *DB) ProxyHostByID(ctx context.Context, id int64) (model.ProxyHost, err
 	defer tx.Rollback()
 
 	row := tx.QueryRowContext(ctx, `
-SELECT h.id, h.name, h.forward_scheme, h.forward_host, h.forward_port,
+SELECT h.id, h.node_id, h.name, h.forward_scheme, h.forward_host, h.forward_port,
        h.websocket_enabled, h.enabled, h.certificate_id, h.force_ssl, h.access_list_id,
        COALESCE(c.certificate_path, ''), COALESCE(c.private_key_path, ''),
        h.advanced_config, h.created_at, h.updated_at
@@ -648,11 +665,11 @@ func (db *DB) CreateProxyHost(ctx context.Context, host model.ProxyHost) (model.
 	now := time.Now().UTC()
 	result, err := tx.ExecContext(ctx, `
 INSERT INTO proxy_hosts (
-    name, forward_scheme, forward_host, forward_port,
+    node_id, name, forward_scheme, forward_host, forward_port,
     websocket_enabled, enabled, certificate_id, force_ssl, access_list_id,
     advanced_config, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		host.Name, host.ForwardScheme, host.ForwardHost, host.ForwardPort,
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		host.NodeID, host.Name, host.ForwardScheme, host.ForwardHost, host.ForwardPort,
 		host.WebSocketEnabled, host.Enabled, host.CertificateID, host.ForceSSL, host.AccessListID,
 		host.AdvancedConfig, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
 	)
@@ -688,11 +705,11 @@ func (db *DB) UpdateProxyHost(ctx context.Context, host model.ProxyHost) (model.
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	result, err := tx.ExecContext(ctx, `
 UPDATE proxy_hosts
-SET name = ?, forward_scheme = ?, forward_host = ?, forward_port = ?,
+SET node_id = ?, name = ?, forward_scheme = ?, forward_host = ?, forward_port = ?,
     websocket_enabled = ?, enabled = ?, certificate_id = ?, force_ssl = ?,
     access_list_id = ?, advanced_config = ?, updated_at = ?
 WHERE id = ?`,
-		host.Name, host.ForwardScheme, host.ForwardHost, host.ForwardPort,
+		host.NodeID, host.Name, host.ForwardScheme, host.ForwardHost, host.ForwardPort,
 		host.WebSocketEnabled, host.Enabled, host.CertificateID, host.ForceSSL,
 		host.AccessListID, host.AdvancedConfig, now, host.ID,
 	)
@@ -1335,6 +1352,7 @@ func scanProxyHost(row scanner) (model.ProxyHost, error) {
 	var createdAt, updatedAt string
 	if err := row.Scan(
 		&host.ID,
+		&host.NodeID,
 		&host.Name,
 		&host.ForwardScheme,
 		&host.ForwardHost,

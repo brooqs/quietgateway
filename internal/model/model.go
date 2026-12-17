@@ -17,6 +17,7 @@ type User struct {
 // ProxyHost represents a managed reverse proxy virtual host.
 type ProxyHost struct {
 	ID                 int64         `json:"id"`
+	NodeID             int64         `json:"nodeId"`
 	Name               string        `json:"name"`
 	DomainNames        []string      `json:"domainNames"`
 	ForwardScheme      string        `json:"forwardScheme"`
@@ -34,6 +35,18 @@ type ProxyHost struct {
 	CustomHeaders      []ProxyHeader `json:"customHeaders"`
 	CreatedAt          time.Time     `json:"createdAt"`
 	UpdatedAt          time.Time     `json:"updatedAt"`
+}
+
+// EdgeNode is a remote QuietGateway node agent managed by this hub.
+type EdgeNode struct {
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	URL        string     `json:"url"`
+	Version    string     `json:"version,omitempty"`
+	LastError  string     `json:"lastError,omitempty"`
+	LastSeenAt *time.Time `json:"lastSeenAt,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	UpdatedAt  time.Time  `json:"updatedAt"`
 }
 
 // ProxyHeader is an additional header forwarded to the upstream service.

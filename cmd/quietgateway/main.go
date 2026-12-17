@@ -21,7 +21,9 @@ import (
 	"github.com/brooqs/quietgateway/internal/firewall"
 	"github.com/brooqs/quietgateway/internal/headscale"
 	"github.com/brooqs/quietgateway/internal/mesh"
+	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/nginx"
+	"github.com/brooqs/quietgateway/internal/nodehub"
 	"github.com/brooqs/quietgateway/internal/npmimport"
 	"github.com/brooqs/quietgateway/internal/password"
 	"github.com/brooqs/quietgateway/internal/server"
@@ -117,7 +119,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("list proxy hosts: %w", err)
 	}
-	if err := nginxManager.Apply(ctx, hosts); err != nil {
+	localHosts := make([]model.ProxyHost, 0, len(hosts))
+	for _, host := range hosts {
+		if host.NodeID == 0 {
+			localHosts = append(localHosts, host)
+		}
+	}
+	if err := nginxManager.Apply(ctx, localHosts); err != nil {
 		logger.Warn("initial nginx configuration was not applied", "error", err)
 	}
 
@@ -185,6 +193,7 @@ func run() error {
 
 	headscaleService := headscale.NewService(database, cfg.DataDir, logger)
 	meshService := mesh.NewService()
+	nodeHubService := nodehub.NewService(database, cfg.DataDir, logger)
 
 	appServer := server.New(server.Options{
 		Store:             database,
@@ -203,6 +212,7 @@ func run() error {
 		WAN:               wanService,
 		Headscale:         headscaleService,
 		Mesh:              meshService,
+		NodeHub:           nodeHubService,
 	})
 	startCertificateRenewal(ctx, appServer, logger)
 

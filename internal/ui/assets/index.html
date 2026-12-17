@@ -109,6 +109,7 @@
               <p class="muted" data-i18n="hosts.description">Trafiği proxy üzerinden yönlendirecek domain ve upstream tanımları.</p>
             </div>
             <div class="section-actions">
+              <button id="edgeNodesButton" class="button button--secondary" type="button" data-i18n="edge.nodesButton">Edge Nodes</button>
               <button id="importNpmButton" class="button button--secondary" type="button" data-i18n="hosts.import">NPM'den İçe Aktar</button>
               <button id="addHostButton" class="button button--primary" type="button" data-i18n="hosts.add">+ Yeni Proxy Host</button>
             </div>
@@ -767,6 +768,44 @@
       </main>
     </div>
 
+    <dialog id="edgeNodesDialog" class="dialog dialog--wide">
+      <div class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow" data-i18n="edge.eyebrow">Uzak nginx</p>
+            <h2 data-i18n="edge.title">Edge Nodes</h2>
+          </div>
+          <button id="closeEdgeNodesDialogButton" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
+        </div>
+        <p class="muted" data-i18n="edge.help">VPS'te aynı QuietGateway ikilisini `quietgateway node` modunda çalıştırın; burada adresini ve token'ını ekleyerek proxy host'larını o node üzerinden yönetin.</p>
+        <form id="edgeNodeForm" class="stack-form hs-inline-form">
+          <label>
+            <span data-i18n="edge.name">Ad</span>
+            <input id="edgeNodeName" type="text" maxlength="100" placeholder="metroplex" autocomplete="off">
+          </label>
+          <label>
+            <span data-i18n="edge.url">Node URL</span>
+            <input id="edgeNodeURL" type="url" maxlength="512" placeholder="http://100.64.0.6:8444" autocomplete="off">
+          </label>
+          <button id="edgeNodeAdd" class="button button--primary" type="submit" data-i18n="edge.add">Node ekle</button>
+        </form>
+        <p id="edgeNodeError" class="form-error" role="alert" hidden></p>
+
+        <div id="edgeNodeTokenPanel" class="hs-policy-section" hidden>
+          <div class="notice notice--warning" data-i18n="edge.tokenWarning">Bu token yalnızca bir kez gösterilir. VPS'te node token dosyasına (0600) yazın veya QUIETGATEWAY_NODE_TOKEN olarak ayarlayın.</div>
+          <label class="stack-form">
+            <span data-i18n="edge.token">Node token</span>
+            <textarea id="edgeNodeToken" readonly rows="2" spellcheck="false"></textarea>
+          </label>
+          <div class="dialog__actions dialog__actions--start">
+            <button id="edgeNodeTokenCopy" class="button button--secondary" type="button" data-i18n="hs.copy">Kopyala</button>
+          </div>
+        </div>
+
+        <div id="edgeNodesList" class="hs-policy-list"></div>
+      </div>
+    </dialog>
+
     <dialog id="hostDialog" class="dialog">
       <form id="hostForm" class="dialog__body">
         <div class="dialog__header">
@@ -787,6 +826,14 @@
             <span data-i18n="hostDialog.domains">Domain adları</span>
             <textarea id="hostDomains" name="domains" rows="3" placeholder="app.example.com&#10;www.example.com" required></textarea>
             <small data-i18n="hostDialog.domainsHelp">Her satıra bir domain yazın. Birden fazla domain virgülle de ayırılabilir.</small>
+          </label>
+
+          <label class="form-grid__full">
+            <span data-i18n="hostDialog.node">Hedef</span>
+            <select id="hostNode" name="nodeId">
+              <option value="0" data-i18n="hostDialog.nodeLocal">Bu sunucu (Local)</option>
+            </select>
+            <small data-i18n="hostDialog.nodeHelp">VPS Edge seçilirse host, seçilen edge node üzerindeki nginx'e uygulanır; sertifika ve access list dosyaları node'a senkronlanır.</small>
           </label>
 
           <label>

@@ -165,6 +165,21 @@ func (s *fakeStore) UpdateProxyHost(ctx context.Context, h model.ProxyHost) (mod
 func (s *fakeStore) DeleteProxyHost(ctx context.Context, id int64) error {
 	return errors.New("not implemented")
 }
+func (s *fakeStore) ListEdgeNodes(ctx context.Context) ([]model.EdgeNode, error) {
+	return nil, errors.New("not implemented")
+}
+func (s *fakeStore) EdgeNodeByID(ctx context.Context, id int64) (model.EdgeNode, error) {
+	return model.EdgeNode{}, errors.New("not implemented")
+}
+func (s *fakeStore) CreateEdgeNode(ctx context.Context, n model.EdgeNode) (model.EdgeNode, error) {
+	return n, errors.New("not implemented")
+}
+func (s *fakeStore) UpdateEdgeNode(ctx context.Context, n model.EdgeNode) error {
+	return errors.New("not implemented")
+}
+func (s *fakeStore) DeleteEdgeNode(ctx context.Context, id int64) error {
+	return errors.New("not implemented")
+}
 func (s *fakeStore) GetSetting(ctx context.Context, key string) (string, error) {
 	return "", errors.New("not implemented")
 }

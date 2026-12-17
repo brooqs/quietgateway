@@ -28,6 +28,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/mesh"
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/nginx"
+	"github.com/brooqs/quietgateway/internal/nodehub"
 	"github.com/brooqs/quietgateway/internal/npmimport"
 	"github.com/brooqs/quietgateway/internal/password"
 	"github.com/brooqs/quietgateway/internal/proxyhost"
@@ -61,6 +62,7 @@ type Options struct {
 	WAN               *wan.Service
 	Headscale         *headscale.Service
 	Mesh              *mesh.Service
+	NodeHub           *nodehub.Service
 }
 
 // Server exposes the embedded API and web UI.
@@ -87,6 +89,7 @@ type Server struct {
 	wan                 *wan.Service
 	headscale           *headscale.Service
 	mesh                *mesh.Service
+	nodeHub             *nodehub.Service
 }
 
 // New creates an HTTP server.
@@ -135,6 +138,7 @@ func New(options Options) *Server {
 		wan:                 options.WAN,
 		headscale:           options.Headscale,
 		mesh:                options.Mesh,
+		nodeHub:             options.NodeHub,
 	}
 }
 
@@ -201,6 +205,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/headscale/policy/subnet-rule", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleSubnetRule))))
 	mux.HandleFunc("GET /api/headscale/local", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleLocalStatus)))
 	mux.HandleFunc("POST /api/headscale/local/advertise", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleAdvertiseRoutes))))
+	mux.HandleFunc("GET /api/edge-nodes", s.requireAuth(s.requirePasswordChanged(s.handleListEdgeNodes)))
+	mux.HandleFunc("POST /api/edge-nodes", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCreateEdgeNode))))
+	mux.HandleFunc("DELETE /api/edge-nodes/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteEdgeNode))))
+	mux.HandleFunc("POST /api/edge-nodes/{id}/test", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleTestEdgeNode))))
+	mux.HandleFunc("POST /api/edge-nodes/{id}/sync", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleSyncEdgeNode))))
+
 	mux.HandleFunc("GET /api/headscale/status", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleStatus)))
 	mux.HandleFunc("PUT /api/headscale/config", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleUpdateConfig))))
 	mux.HandleFunc("GET /api/headscale/overview", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleOverview)))
@@ -456,6 +466,7 @@ func (s *Server) handleGetProxyHost(w http.ResponseWriter, r *http.Request) {
 }
 
 type proxyHostRequest struct {
+	NodeID           *int64               `json:"nodeId"`
 	Name             string               `json:"name"`
 	DomainNames      []string             `json:"domainNames"`
 	ForwardScheme    string               `json:"forwardScheme"`
@@ -507,7 +518,16 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 		value := *request.AccessListID
 		accessListID = &value
 	}
+	nodeID := int64(0)
+	if request.NodeID != nil {
+		if *request.NodeID < 0 {
+			writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "nodeId must not be negative")
+			return
+		}
+		nodeID = *request.NodeID
+	}
 	host := model.ProxyHost{
+		NodeID:           nodeID,
 		Name:             request.Name,
 		DomainNames:      request.DomainNames,
 		ForwardScheme:    request.ForwardScheme,
@@ -537,6 +557,10 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 		s.writeHostCertificateError(w, err)
 		return
 	}
+	if err := s.validateHostNode(r.Context(), &host); err != nil {
+		s.writeHostCertificateError(w, err)
+		return
+	}
 	if err := s.validateNginxCandidate(r.Context(), host); err != nil {
 		writeAPIError(w, http.StatusUnprocessableEntity, "nginx_validation_error", err.Error())
 		return
@@ -547,7 +571,7 @@ func (s *Server) handleCreateProxyHost(w http.ResponseWriter, r *http.Request) {
 		s.storeError(w, "create proxy host", err)
 		return
 	}
-	warning := s.applyNginx(r.Context())
+	warning := combineWarnings(s.applyNginx(r.Context()), s.syncEdgeNodes(r.Context(), created.NodeID))
 	writeJSON(w, http.StatusCreated, map[string]any{"host": created, "warning": warning})
 }
 
@@ -617,8 +641,17 @@ func (s *Server) handleUpdateProxyHost(w http.ResponseWriter, r *http.Request) {
 		value := *existing.AccessListID
 		accessListID = &value
 	}
+	nodeID := existing.NodeID
+	if request.NodeID != nil {
+		if *request.NodeID < 0 {
+			writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "nodeId must not be negative")
+			return
+		}
+		nodeID = *request.NodeID
+	}
 	host := model.ProxyHost{
 		ID:               id,
+		NodeID:           nodeID,
 		Name:             request.Name,
 		DomainNames:      request.DomainNames,
 		ForwardScheme:    request.ForwardScheme,
@@ -644,6 +677,10 @@ func (s *Server) handleUpdateProxyHost(w http.ResponseWriter, r *http.Request) {
 		s.writeHostCertificateError(w, err)
 		return
 	}
+	if err := s.validateHostNode(r.Context(), &host); err != nil {
+		s.writeHostCertificateError(w, err)
+		return
+	}
 	if err := s.validateNginxCandidate(r.Context(), host); err != nil {
 		writeAPIError(w, http.StatusUnprocessableEntity, "nginx_validation_error", err.Error())
 		return
@@ -654,7 +691,10 @@ func (s *Server) handleUpdateProxyHost(w http.ResponseWriter, r *http.Request) {
 		s.storeError(w, "update proxy host", err)
 		return
 	}
-	warning := s.applyNginx(r.Context())
+	warning := combineWarnings(
+		s.applyNginx(r.Context()),
+		s.syncEdgeNodes(r.Context(), existing.NodeID, updated.NodeID),
+	)
 	writeJSON(w, http.StatusOK, map[string]any{"host": updated, "warning": warning})
 }
 
@@ -666,11 +706,19 @@ func (s *Server) handleDeleteProxyHost(w http.ResponseWriter, r *http.Request) {
 	s.mutationMu.Lock()
 	defer s.mutationMu.Unlock()
 
+	existing, err := s.store.ProxyHostByID(r.Context(), id)
+	if err != nil {
+		s.storeError(w, "get proxy host", err)
+		return
+	}
 	if err := s.store.DeleteProxyHost(r.Context(), id); err != nil {
 		s.storeError(w, "delete proxy host", err)
 		return
 	}
-	warning := s.applyNginx(r.Context())
+	warning := combineWarnings(
+		s.applyNginx(r.Context()),
+		s.syncEdgeNodes(r.Context(), existing.NodeID),
+	)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "warning": warning})
 }
 
@@ -834,6 +882,9 @@ func (s *Server) handleRenewCertificate(w http.ResponseWriter, r *http.Request) 
 		warning = s.applyNginx(r.Context())
 		s.mutationMu.Unlock()
 	}
+	hosts, _ := s.store.ListProxyHosts(r.Context())
+	nodeWarning := s.syncEdgeNodes(r.Context(), extractHostNodeIDs(hosts, &renewed.ID, nil)...)
+	warning = combineWarnings(warning, nodeWarning)
 	writeJSON(w, http.StatusOK, map[string]any{"certificate": renewed, "warning": warning})
 }
 
@@ -911,6 +962,9 @@ func (s *Server) RenewCertificates(ctx context.Context) error {
 		}
 		renewed++
 		s.logger.Info("certificate renewed", "id", updated.ID, "not_after", updated.NotAfter)
+		if hosts, listErr := s.store.ListProxyHosts(ctx); listErr == nil {
+			s.syncEdgeNodes(ctx, extractHostNodeIDs(hosts, &updated.ID, nil)...)
+		}
 	}
 	if renewed > 0 && s.nginx != nil && s.nginx.Enabled() {
 		s.mutationMu.Lock()
@@ -1143,7 +1197,11 @@ func (s *Server) handleUpdateAccessList(w http.ResponseWriter, r *http.Request) 
 		s.internalError(w, "write access list auth file", err)
 		return
 	}
-	warning := s.applyNginx(r.Context())
+	hosts, _ := s.store.ListProxyHosts(r.Context())
+	warning := combineWarnings(
+		s.applyNginx(r.Context()),
+		s.syncEdgeNodes(r.Context(), extractHostNodeIDs(hosts, nil, &updated.ID)...),
+	)
 	writeJSON(w, http.StatusOK, map[string]any{"accessList": updated, "warning": warning})
 }
 
@@ -1541,7 +1599,7 @@ func (s *Server) handleNginxReload(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "list proxy hosts for nginx", err)
 		return
 	}
-	if err := s.nginx.Apply(r.Context(), hosts); err != nil {
+	if err := s.nginx.Apply(r.Context(), localProxyHosts(hosts)); err != nil {
 		s.logger.Error("reload nginx", "error", err)
 		writeAPIError(w, http.StatusBadGateway, "nginx_error", err.Error())
 		return
@@ -1549,17 +1607,48 @@ func (s *Server) handleNginxReload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (s *Server) validateHostNode(ctx context.Context, host *model.ProxyHost) error {
+	if host.NodeID == 0 {
+		return nil
+	}
+	if host.NodeID < 0 {
+		return &proxyhost.ValidationError{Field: "nodeId", Message: "assigned edge node is invalid"}
+	}
+	if _, err := s.store.EdgeNodeByID(ctx, host.NodeID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return &proxyhost.ValidationError{Field: "nodeId", Message: "assigned edge node was not found"}
+		}
+		return fmt.Errorf("load assigned edge node: %w", err)
+	}
+	return nil
+}
+
+func combineWarnings(warnings ...string) string {
+	parts := make([]string, 0, len(warnings))
+	for _, warning := range warnings {
+		if strings.TrimSpace(warning) != "" {
+			parts = append(parts, warning)
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
 func (s *Server) validateNginxCandidate(ctx context.Context, candidate model.ProxyHost) error {
 	if s.nginx == nil || !s.nginx.Enabled() {
+		return nil
+	}
+	// Remote edge hosts are validated and applied on the node itself.
+	if candidate.NodeID != 0 {
 		return nil
 	}
 	validationCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	hosts, err := s.store.ListProxyHosts(validationCtx)
+	allHosts, err := s.store.ListProxyHosts(validationCtx)
 	if err != nil {
 		return fmt.Errorf("list proxy hosts for nginx validation: %w", err)
 	}
+	hosts := localProxyHosts(allHosts)
 	replaced := false
 	for index := range hosts {
 		if candidate.ID != 0 && hosts[index].ID == candidate.ID {
@@ -1584,12 +1673,12 @@ func (s *Server) applyNginx(ctx context.Context) string {
 	applyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 
-	hosts, err := s.store.ListProxyHosts(applyCtx)
+	allHosts, err := s.store.ListProxyHosts(applyCtx)
 	if err != nil {
 		s.logger.Error("list proxy hosts for nginx apply", "error", err)
 		return "The proxy host was saved; however, the Nginx configuration could not be generated."
 	}
-	if err := s.nginx.Apply(applyCtx, hosts); err != nil {
+	if err := s.nginx.Apply(applyCtx, localProxyHosts(allHosts)); err != nil {
 		s.logger.Error("apply nginx configuration", "error", err)
 		return "Saved; however, the Nginx configuration could not be applied: " + err.Error()
 	}

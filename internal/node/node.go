@@ -209,6 +209,7 @@ func (a *Agent) handleApply(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"applied":       true,
+		"version":       a.version,
 		"hosts":         len(hosts),
 		"lastAppliedAt": now,
 		"nginx":         nginxStatus,

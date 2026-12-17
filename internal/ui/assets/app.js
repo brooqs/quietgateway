@@ -39,6 +39,7 @@
     headscalePolicy: null,
     headscalePolicyOpen: false,
     meshStatus: null,
+    edgeNodes: [],
   };
 
   const elements = {
@@ -311,6 +312,19 @@
     forwardPort: document.querySelector("#forwardPort"),
     websocketEnabled: document.querySelector("#websocketEnabled"),
     hostCertificate: document.querySelector("#hostCertificate"),
+    hostNode: document.querySelector("#hostNode"),
+    edgeNodesButton: document.querySelector("#edgeNodesButton"),
+    edgeNodesDialog: document.querySelector("#edgeNodesDialog"),
+    closeEdgeNodesDialogButton: document.querySelector("#closeEdgeNodesDialogButton"),
+    edgeNodeForm: document.querySelector("#edgeNodeForm"),
+    edgeNodeName: document.querySelector("#edgeNodeName"),
+    edgeNodeURL: document.querySelector("#edgeNodeURL"),
+    edgeNodeAdd: document.querySelector("#edgeNodeAdd"),
+    edgeNodeError: document.querySelector("#edgeNodeError"),
+    edgeNodeTokenPanel: document.querySelector("#edgeNodeTokenPanel"),
+    edgeNodeToken: document.querySelector("#edgeNodeToken"),
+    edgeNodeTokenCopy: document.querySelector("#edgeNodeTokenCopy"),
+    edgeNodesList: document.querySelector("#edgeNodesList"),
     forceSSL: document.querySelector("#forceSSL"),
     hostEnabled: document.querySelector("#hostEnabled"),
     addHeaderButton: document.querySelector("#addHeaderButton"),
@@ -481,6 +495,7 @@
     renderHosts();
     renderCertificates();
     renderAccessLists();
+    renderEdgeNodes();
     if (state.headscaleStatus) renderHeadscale();
     if (state.settings) {
       renderSettingsTokenUI();
@@ -616,6 +631,7 @@
     state.headscalePolicy = null;
     state.headscalePolicyOpen = false;
     state.meshStatus = null;
+    state.edgeNodes = [];
     state.activeSection = "hosts";
     state.passwordChangeRequired = false;
     elements.dashboardView.hidden = true;
@@ -628,6 +644,7 @@
     if (elements.passwordDialog.open) elements.passwordDialog.close();
     if (elements.hsNodeDialog.open) elements.hsNodeDialog.close();
     if (elements.hsRegisterDialog.open) elements.hsRegisterDialog.close();
+    if (elements.edgeNodesDialog.open) elements.edgeNodesDialog.close();
     resetImportDialog();
     resetAccessListDialog();
     elements.passwordForm.reset();
@@ -689,7 +706,7 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan(), loadHeadscale()]);
+    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan(), loadHeadscale(), loadEdgeNodes()]);
   }
 
   function setLoginError(message) {
@@ -1820,6 +1837,202 @@
     if (!hasCertificate) elements.forceSSL.checked = false;
   }
 
+  async function loadEdgeNodes() {
+    try {
+      const payload = await api("/api/edge-nodes");
+      state.edgeNodes = Array.isArray(payload.nodes) ? payload.nodes : [];
+      renderEdgeNodes();
+      if (elements.hostDialog.open) {
+        const selected = Number(elements.hostNode.value) || 0;
+        populateHostNodeOptions(selected);
+      }
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      if (error.status !== 503) showToast(error.message, "error");
+    }
+  }
+
+  function setEdgeNodeError(message) {
+    elements.edgeNodeError.textContent = message || "";
+    elements.edgeNodeError.hidden = !message;
+  }
+
+  function populateHostNodeOptions(selectedID) {
+    elements.hostNode.replaceChildren();
+    const local = document.createElement("option");
+    local.value = "0";
+    local.textContent = t("hostDialog.nodeLocal");
+    elements.hostNode.appendChild(local);
+    for (const node of state.edgeNodes || []) {
+      const option = document.createElement("option");
+      option.value = String(node.id);
+      option.textContent = `${node.name} (${node.url})`;
+      elements.hostNode.appendChild(option);
+    }
+    elements.hostNode.value = String(selectedID || 0);
+    if (elements.hostNode.value !== String(selectedID || 0)) {
+      elements.hostNode.value = "0";
+    }
+  }
+
+  function renderEdgeNodes() {
+    const nodes = state.edgeNodes || [];
+    elements.edgeNodesList.replaceChildren();
+    if (nodes.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = t("edge.noNodes");
+      elements.edgeNodesList.appendChild(empty);
+      return;
+    }
+    for (const node of nodes) {
+      const row = document.createElement("div");
+      row.className = "hs-policy-row";
+      const name = document.createElement("strong");
+      name.textContent = node.name;
+      const value = document.createElement("span");
+      value.className = "hs-policy-value";
+      const parts = [node.url];
+      if (node.version) parts.push(node.version);
+      if (node.lastSeenAt) parts.push(formatHsTime(node.lastSeenAt));
+      if (node.lastError) parts.push(node.lastError);
+      value.textContent = parts.join(" · ");
+      const test = document.createElement("button");
+      test.type = "button";
+      test.className = "button button--ghost button--small";
+      test.textContent = t("edge.test");
+      test.addEventListener("click", () => testEdgeNode(node));
+      const sync = document.createElement("button");
+      sync.type = "button";
+      sync.className = "button button--ghost button--small";
+      sync.textContent = t("edge.sync");
+      sync.addEventListener("click", () => syncEdgeNode(node));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button--ghost button--small";
+      remove.textContent = t("hs.delete");
+      remove.addEventListener("click", () => deleteEdgeNode(node));
+      row.append(name, value, test, sync, remove);
+      elements.edgeNodesList.appendChild(row);
+    }
+  }
+
+  function openEdgeNodesDialog() {
+    setEdgeNodeError("");
+    elements.edgeNodeTokenPanel.hidden = true;
+    elements.edgeNodeToken.value = "";
+    elements.edgeNodesDialog.showModal();
+    loadEdgeNodes();
+  }
+
+  function closeEdgeNodesDialog() {
+    if (elements.edgeNodesDialog.open) elements.edgeNodesDialog.close();
+    elements.edgeNodeToken.value = "";
+    elements.edgeNodeTokenPanel.hidden = true;
+  }
+
+  async function createEdgeNode(event) {
+    event.preventDefault();
+    setEdgeNodeError("");
+    const name = elements.edgeNodeName.value.trim();
+    const url = elements.edgeNodeURL.value.trim();
+    if (!name || !url) {
+      setEdgeNodeError(t("edge.fieldsRequired"));
+      return;
+    }
+    elements.edgeNodeAdd.disabled = true;
+    try {
+      const payload = await api("/api/edge-nodes", {
+        method: "POST",
+        body: JSON.stringify({ name, url }),
+      });
+      elements.edgeNodeName.value = "";
+      elements.edgeNodeURL.value = "";
+      if (payload.token) {
+        elements.edgeNodeToken.value = payload.token;
+        elements.edgeNodeTokenPanel.hidden = false;
+      }
+      await loadEdgeNodes();
+      showToast(t("edge.createdToast", { name }), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setEdgeNodeError(error.message);
+    } finally {
+      elements.edgeNodeAdd.disabled = false;
+    }
+  }
+
+  async function testEdgeNode(node) {
+    try {
+      const payload = await api(`/api/edge-nodes/${node.id}/test`, { method: "POST", body: "" });
+      if (payload.node) {
+        const index = state.edgeNodes.findIndex((item) => item.id === node.id);
+        if (index >= 0) state.edgeNodes[index] = payload.node;
+      }
+      renderEdgeNodes();
+      showToast(t("edge.testOkToast", { name: node.name }), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+      await loadEdgeNodes();
+    }
+  }
+
+  async function syncEdgeNode(node) {
+    try {
+      const payload = await api(`/api/edge-nodes/${node.id}/sync`, { method: "POST", body: "" });
+      if (payload.node) {
+        const index = state.edgeNodes.findIndex((item) => item.id === node.id);
+        if (index >= 0) state.edgeNodes[index] = payload.node;
+      }
+      renderEdgeNodes();
+      showToast(t("edge.syncedToast", { name: node.name }), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+      await loadEdgeNodes();
+    }
+  }
+
+  async function deleteEdgeNode(node) {
+    if (!window.confirm(t("edge.deleteConfirm", { name: node.name }))) return;
+    try {
+      await api(`/api/edge-nodes/${node.id}`, { method: "DELETE", body: "" });
+      await loadEdgeNodes();
+      showToast(t("edge.deletedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setEdgeNodeError(error.message);
+    }
+  }
+
+  async function copyEdgeNodeToken() {
+    const text = elements.edgeNodeToken.value;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      elements.edgeNodeToken.select();
+      document.execCommand("copy");
+    }
+    showToast(t("hs.copiedToast"), "success");
+  }
+
   function populateHostCertificateOptions(selectedID) {
     elements.hostCertificate.replaceChildren();
     const none = document.createElement("option");
@@ -1880,6 +2093,7 @@
         addCustomHeaderRow(header);
       }
     }
+    populateHostNodeOptions(host?.nodeId || 0);
     populateHostCertificateOptions(host?.certificateId || 0);
     populateHostAccessListOptions(host?.accessListId || 0);
     elements.forceSSL.checked = Boolean(host?.forceSSL);
@@ -1917,6 +2131,7 @@
       accessListId: Number(elements.hostAccessList.value) || 0,
       advancedConfig: elements.advancedConfig.value.trim(),
       customHeaders: collectCustomHeaders(),
+      nodeId: Number(elements.hostNode.value) || 0,
     };
 
     try {
@@ -3480,6 +3695,13 @@
   elements.importFile.addEventListener("change", () => setImportError(""));
   elements.addHostButton.addEventListener("click", () => openHostDialog());
   elements.addFirstHostButton.addEventListener("click", () => openHostDialog());
+  elements.edgeNodesButton.addEventListener("click", openEdgeNodesDialog);
+  elements.closeEdgeNodesDialogButton.addEventListener("click", closeEdgeNodesDialog);
+  elements.edgeNodeForm.addEventListener("submit", createEdgeNode);
+  elements.edgeNodeTokenCopy.addEventListener("click", copyEdgeNodeToken);
+  elements.edgeNodesDialog.addEventListener("click", (event) => {
+    if (event.target === elements.edgeNodesDialog) closeEdgeNodesDialog();
+  });
   elements.addHeaderButton.addEventListener("click", () => addCustomHeaderRow());
   elements.hostForm.addEventListener("submit", saveHost);
   elements.closeHostDialogButton.addEventListener("click", closeHostDialog);
