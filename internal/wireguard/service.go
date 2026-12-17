@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/store"
@@ -106,6 +107,62 @@ func (s *Service) SaveConfig(ctx context.Context, cfg model.WireGuardConfig) (mo
 		return model.WireGuardConfig{}, fmt.Errorf("persist config: %w", err)
 	}
 	return cfg, nil
+}
+
+// RestoreOnBoot re-applies an enabled WireGuard server configuration at
+// startup. Kernel interfaces do not survive a reboot; this recreates the
+// managed interface and peers without flipping the persisted enabled flag
+// on transient failures. It retries briefly while the host boots.
+func (s *Service) RestoreOnBoot(ctx context.Context) {
+	cfg, err := s.store.GetWireGuardConfig(ctx)
+	if err != nil {
+		s.logger.Warn("wireguard boot restore: read config", "error", err)
+		return
+	}
+	if !cfg.Enabled {
+		return
+	}
+	for attempt := 1; attempt <= 24; attempt++ {
+		if ctx.Err() != nil {
+			return
+		}
+		if err := s.restoreNow(ctx); err == nil {
+			s.logger.Info("wireguard interface restored", "interface", cfg.InterfaceName)
+			return
+		} else {
+			s.logger.Warn("wireguard boot restore attempt failed", "attempt", attempt, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+// restoreNow applies the persisted enabled configuration once.
+func (s *Service) restoreNow(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cfg, err := s.store.GetWireGuardConfig(ctx)
+	if err != nil {
+		return fmt.Errorf("read config: %w", err)
+	}
+	if !cfg.Enabled {
+		return nil
+	}
+	privateKey, err := s.ensureServerPrivateKey(ctx, &cfg)
+	if err != nil {
+		return err
+	}
+	peers, err := s.store.ListWireGuardPeers(ctx)
+	if err != nil {
+		return fmt.Errorf("list peers: %w", err)
+	}
+	if err := s.backend.Apply(ctx, cfg, privateKey, enabledPeers(peers)); err != nil {
+		return fmt.Errorf("apply wireguard interface: %w", err)
+	}
+	return nil
 }
 
 // Peers lists peers and enriches them with live status when the interface

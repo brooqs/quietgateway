@@ -144,6 +144,9 @@ func run() error {
 			wireGuardService = wireguard.NewService(database, backend, cfg.DataDir, logger)
 		}
 	}
+	if wireGuardService != nil {
+		go wireGuardService.RestoreOnBoot(ctx)
+	}
 
 	// The nftables firewall manager is also Linux-only. The reconciler
 	// enforces pending rollback deadlines even after restarts.

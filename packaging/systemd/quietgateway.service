@@ -6,6 +6,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# pppd is spawned for the managed WAN uplink; keep it alive across panel
+# restarts and upgrades (it is restarted by AutoConnect only when absent).
+KillMode=process
 User=root
 Group=root
 EnvironmentFile=-/etc/quietgateway/quietgateway.env
