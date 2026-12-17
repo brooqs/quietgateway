@@ -809,6 +809,54 @@
       </div>
     </dialog>
 
+    <dialog id="edgeDeployDialog" class="dialog dialog--wide">
+      <form id="edgeDeployForm" class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow" data-i18n="edgeDeploy.eyebrow">SSH · otomatik kurulum</p>
+            <h2 id="edgeDeployTitle" data-i18n="edgeDeploy.title">VPS'e node kur</h2>
+          </div>
+          <button id="closeEdgeDeployDialogButton" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
+        </div>
+        <p class="muted" data-i18n="edgeDeploy.help">QG bu VPS'e SSH ile bağlanır; QuietGateway binary'sini node modunda kurar, token'ı ve node.env dosyasını yazar, nginx yoksa kurar ve servisi başlatıp test eder. SSH bilgileri kaydedilmez.</p>
+        <div class="form-grid">
+          <label>
+            <span data-i18n="edgeDeploy.host">SSH host</span>
+            <input id="edgeDeployHost" type="text" maxlength="255" placeholder="79.143.185.8" autocomplete="off" required>
+          </label>
+          <label>
+            <span data-i18n="edgeDeploy.port">SSH port</span>
+            <input id="edgeDeployPort" type="number" min="1" max="65535" value="22">
+          </label>
+          <label>
+            <span data-i18n="edgeDeploy.user">SSH kullanıcı</span>
+            <input id="edgeDeployUser" type="text" maxlength="100" value="root" autocomplete="off" required>
+          </label>
+          <label>
+            <span data-i18n="edgeDeploy.password">SSH parola</span>
+            <input id="edgeDeployPassword" type="password" maxlength="512" autocomplete="new-password">
+          </label>
+          <label class="form-grid__full">
+            <span data-i18n="edgeDeploy.privateKey">SSH private key (parola yerine)</span>
+            <textarea id="edgeDeployPrivateKey" rows="4" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+          </label>
+          <label class="form-grid__full">
+            <span data-i18n="edgeDeploy.fingerprint">Host key fingerprint (opsiyonel)</span>
+            <input id="edgeDeployFingerprint" type="text" maxlength="128" placeholder="SHA256:..." autocomplete="off">
+          </label>
+          <label class="checkbox-inline form-grid__full">
+            <input id="edgeDeployAcceptKey" type="checkbox">
+            <span data-i18n="edgeDeploy.acceptKey">Yeni SSH host key'ini kabul et (ilk bağlantıda fingerprint'i doğrulayın)</span>
+          </label>
+        </div>
+        <p id="edgeDeployError" class="form-error" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="cancelEdgeDeployButton" class="button button--ghost" type="button" data-i18n="hs.cancel">Vazgeç</button>
+          <button id="submitEdgeDeployButton" class="button button--primary" type="submit" data-i18n="edgeDeploy.submit">Kur ve test et</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="hostDialog" class="dialog">
       <form id="hostForm" class="dialog__body">
         <div class="dialog__header">

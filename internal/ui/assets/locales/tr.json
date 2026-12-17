@@ -607,6 +607,21 @@
     "customCert.saving": "Yükleniyor...",
     "customCert.fieldsRequired": "Ad ve sertifika PEM'i zorunludur; anahtar ayrı dosyada değilse aynı PEM içinde olmalıdır.",
     "customCert.uploaded": "Custom sertifika yüklendi.",
-    "customCert.certFileHelp": "Cloudflare iki dosya verirse sertifikayı buraya, anahtarı aşağıya ekleyin. Tek dosyada ikisi varsa yalnızca bunu yükleyin."
+    "customCert.certFileHelp": "Cloudflare iki dosya verirse sertifikayı buraya, anahtarı aşağıya ekleyin. Tek dosyada ikisi varsa yalnızca bunu yükleyin.",
+    "edge.deployButton": "SSH Kur",
+    "edgeDeploy.eyebrow": "SSH · otomatik kurulum",
+    "edgeDeploy.title": "VPS'e node kur",
+    "edgeDeploy.titleFor": "VPS'e node kur: {name}",
+    "edgeDeploy.help": "QG bu VPS'e SSH ile bağlanır; QuietGateway binary'sini node modunda kurar, token'ı ve node.env dosyasını yazar, nginx yoksa kurar ve servisi başlatıp test eder. SSH bilgileri kaydedilmez.",
+    "edgeDeploy.host": "SSH host",
+    "edgeDeploy.port": "SSH port",
+    "edgeDeploy.user": "SSH kullanıcı",
+    "edgeDeploy.password": "SSH parola",
+    "edgeDeploy.privateKey": "SSH private key (parola yerine)",
+    "edgeDeploy.fingerprint": "Host key fingerprint (opsiyonel)",
+    "edgeDeploy.acceptKey": "Yeni SSH host key'ini kabul et (ilk bağlantıda fingerprint'i doğrulayın)",
+    "edgeDeploy.submit": "Kur ve test et",
+    "edgeDeploy.deploying": "Kuruluyor...",
+    "edgeDeploy.deployedToast": "Edge node kuruldu ve test edildi: {name}"
   }
 }

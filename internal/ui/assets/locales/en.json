@@ -607,6 +607,21 @@
     "customCert.saving": "Uploading...",
     "customCert.fieldsRequired": "Name and certificate PEM are required; the key must be supplied separately or inside the same PEM.",
     "customCert.uploaded": "Custom certificate uploaded.",
-    "customCert.certFileHelp": "When Cloudflare gives two files, load the certificate here and the key below. If both are in one file, upload only that file."
+    "customCert.certFileHelp": "When Cloudflare gives two files, load the certificate here and the key below. If both are in one file, upload only that file.",
+    "edge.deployButton": "Deploy via SSH",
+    "edgeDeploy.eyebrow": "SSH · automated setup",
+    "edgeDeploy.title": "Deploy node on VPS",
+    "edgeDeploy.titleFor": "Deploy node on VPS: {name}",
+    "edgeDeploy.help": "QuietGateway connects to the VPS over SSH, installs its binary in node mode, writes the token and node.env, installs nginx if missing, starts the service and tests it. SSH credentials are never stored.",
+    "edgeDeploy.host": "SSH host",
+    "edgeDeploy.port": "SSH port",
+    "edgeDeploy.user": "SSH user",
+    "edgeDeploy.password": "SSH password",
+    "edgeDeploy.privateKey": "SSH private key (instead of password)",
+    "edgeDeploy.fingerprint": "Host key fingerprint (optional)",
+    "edgeDeploy.acceptKey": "Accept new SSH host key (verify the fingerprint on first connect)",
+    "edgeDeploy.submit": "Deploy and test",
+    "edgeDeploy.deploying": "Deploying...",
+    "edgeDeploy.deployedToast": "Edge node deployed and verified: {name}"
   }
 }

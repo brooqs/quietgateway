@@ -125,6 +125,27 @@ func (s *Server) handleSyncEdgeNode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"node": node})
 }
 
+func (s *Server) handleDeployEdgeNode(w http.ResponseWriter, r *http.Request) {
+	if !s.edgeNodesAvailable(w) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var request nodehub.DeployRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	node, err := s.nodeHub.Deploy(r.Context(), id, request)
+	if err != nil {
+		s.writeEdgeNodeError(w, "deploy edge node", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"node": node})
+}
+
 // localProxyHosts filters out hosts assigned to remote edge nodes.
 func localProxyHosts(hosts []model.ProxyHost) []model.ProxyHost {
 	local := make([]model.ProxyHost, 0, len(hosts))

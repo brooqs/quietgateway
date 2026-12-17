@@ -337,6 +337,20 @@
     edgeNodeToken: document.querySelector("#edgeNodeToken"),
     edgeNodeTokenCopy: document.querySelector("#edgeNodeTokenCopy"),
     edgeNodesList: document.querySelector("#edgeNodesList"),
+    edgeDeployDialog: document.querySelector("#edgeDeployDialog"),
+    edgeDeployForm: document.querySelector("#edgeDeployForm"),
+    edgeDeployTitle: document.querySelector("#edgeDeployTitle"),
+    closeEdgeDeployDialogButton: document.querySelector("#closeEdgeDeployDialogButton"),
+    cancelEdgeDeployButton: document.querySelector("#cancelEdgeDeployButton"),
+    edgeDeployHost: document.querySelector("#edgeDeployHost"),
+    edgeDeployPort: document.querySelector("#edgeDeployPort"),
+    edgeDeployUser: document.querySelector("#edgeDeployUser"),
+    edgeDeployPassword: document.querySelector("#edgeDeployPassword"),
+    edgeDeployPrivateKey: document.querySelector("#edgeDeployPrivateKey"),
+    edgeDeployFingerprint: document.querySelector("#edgeDeployFingerprint"),
+    edgeDeployAcceptKey: document.querySelector("#edgeDeployAcceptKey"),
+    edgeDeployError: document.querySelector("#edgeDeployError"),
+    submitEdgeDeployButton: document.querySelector("#submitEdgeDeployButton"),
     forceSSL: document.querySelector("#forceSSL"),
     hostEnabled: document.querySelector("#hostEnabled"),
     addHeaderButton: document.querySelector("#addHeaderButton"),
@@ -644,6 +658,7 @@
     state.headscalePolicyOpen = false;
     state.meshStatus = null;
     state.edgeNodes = [];
+    state.edgeDeployNode = null;
     state.activeSection = "hosts";
     state.passwordChangeRequired = false;
     elements.dashboardView.hidden = true;
@@ -658,6 +673,7 @@
     if (elements.hsRegisterDialog.open) elements.hsRegisterDialog.close();
     if (elements.edgeNodesDialog.open) elements.edgeNodesDialog.close();
     if (elements.customCertDialog.open) elements.customCertDialog.close();
+    if (elements.edgeDeployDialog.open) elements.edgeDeployDialog.close();
     resetImportDialog();
     resetAccessListDialog();
     elements.passwordForm.reset();
@@ -1984,12 +2000,17 @@
       sync.className = "button button--ghost button--small";
       sync.textContent = t("edge.sync");
       sync.addEventListener("click", () => syncEdgeNode(node));
+      const deploy = document.createElement("button");
+      deploy.type = "button";
+      deploy.className = "button button--ghost button--small";
+      deploy.textContent = t("edge.deployButton");
+      deploy.addEventListener("click", () => openEdgeDeployDialog(node));
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "button button--ghost button--small";
       remove.textContent = t("hs.delete");
       remove.addEventListener("click", () => deleteEdgeNode(node));
-      row.append(name, value, test, sync, remove);
+      row.append(name, value, test, sync, deploy, remove);
       elements.edgeNodesList.appendChild(row);
     }
   }
@@ -2006,6 +2027,63 @@
     if (elements.edgeNodesDialog.open) elements.edgeNodesDialog.close();
     elements.edgeNodeToken.value = "";
     elements.edgeNodeTokenPanel.hidden = true;
+  }
+
+  function setEdgeDeployError(message) {
+    elements.edgeDeployError.textContent = message || "";
+    elements.edgeDeployError.hidden = !message;
+  }
+
+  function openEdgeDeployDialog(node) {
+    state.edgeDeployNode = node;
+    elements.edgeDeployForm.reset();
+    elements.edgeDeployPort.value = "22";
+    elements.edgeDeployUser.value = "root";
+    elements.edgeDeployTitle.textContent = t("edgeDeploy.titleFor", { name: node.name });
+    setEdgeDeployError("");
+    elements.edgeDeployDialog.showModal();
+    window.setTimeout(() => elements.edgeDeployHost.focus(), 0);
+  }
+
+  function closeEdgeDeployDialog() {
+    if (elements.edgeDeployDialog.open) elements.edgeDeployDialog.close();
+    elements.edgeDeployForm.reset();
+    state.edgeDeployNode = null;
+  }
+
+  async function submitEdgeDeploy(event) {
+    event.preventDefault();
+    const node = state.edgeDeployNode;
+    if (!node) return;
+    setEdgeDeployError("");
+    elements.submitEdgeDeployButton.disabled = true;
+    elements.submitEdgeDeployButton.textContent = t("edgeDeploy.deploying");
+    try {
+      const payload = await api(`/api/edge-nodes/${node.id}/deploy`, {
+        method: "POST",
+        body: JSON.stringify({
+          host: elements.edgeDeployHost.value.trim(),
+          port: Number(elements.edgeDeployPort.value) || 22,
+          user: elements.edgeDeployUser.value.trim(),
+          password: elements.edgeDeployPassword.value,
+          privateKey: elements.edgeDeployPrivateKey.value,
+          hostKeyFingerprint: elements.edgeDeployFingerprint.value.trim(),
+          acceptNewHostKey: elements.edgeDeployAcceptKey.checked,
+        }),
+      });
+      closeEdgeDeployDialog();
+      await loadEdgeNodes();
+      showToast(t("edgeDeploy.deployedToast", { name: node.name }), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setEdgeDeployError(error.message);
+    } finally {
+      elements.submitEdgeDeployButton.disabled = false;
+      elements.submitEdgeDeployButton.textContent = t("edgeDeploy.submit");
+    }
   }
 
   async function createEdgeNode(event) {
@@ -3775,6 +3853,12 @@
   elements.edgeNodeTokenCopy.addEventListener("click", copyEdgeNodeToken);
   elements.edgeNodesDialog.addEventListener("click", (event) => {
     if (event.target === elements.edgeNodesDialog) closeEdgeNodesDialog();
+  });
+  elements.edgeDeployForm.addEventListener("submit", submitEdgeDeploy);
+  elements.closeEdgeDeployDialogButton.addEventListener("click", closeEdgeDeployDialog);
+  elements.cancelEdgeDeployButton.addEventListener("click", closeEdgeDeployDialog);
+  elements.edgeDeployDialog.addEventListener("click", (event) => {
+    if (event.target === elements.edgeDeployDialog) closeEdgeDeployDialog();
   });
   elements.addHeaderButton.addEventListener("click", () => addCustomHeaderRow());
   elements.hostForm.addEventListener("submit", saveHost);
