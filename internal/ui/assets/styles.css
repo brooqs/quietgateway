@@ -435,3 +435,12 @@ tbody tr:hover { background: #fafbff; }
   opacity: 0.8;
   text-align: center;
 }
+
+/* Headscale */
+.hs-users-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.hs-user-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.hs-user-row strong { flex: 1; font-family: var(--mono); font-size: 0.86rem; }
+.hs-user-row small { color: var(--text-muted); font-size: 0.72rem; }
+.hs-nodes-card { margin-top: 18px; }
+.hs-route-tag { display: inline-block; margin: 1px 4px 1px 0; padding: 1px 6px; border-radius: 6px; background: var(--surface-muted); font-family: var(--mono); font-size: 0.72rem; }
+.hs-route-tag--approved { color: var(--primary); background: var(--primary-soft, rgba(15, 157, 110, 0.12)); }

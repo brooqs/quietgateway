@@ -29,6 +29,13 @@
     wanConfig: null,
     wanStatus: null,
     wanInterfaces: [],
+    headscaleStatus: null,
+    headscaleOverview: null,
+    headscaleNodes: [],
+    headscaleUsers: [],
+    headscaleEditingNode: null,
+    headscaleConfigOpen: false,
+    headscaleRegisterResult: null,
   };
 
   const elements = {
@@ -51,6 +58,69 @@
     navWireGuard: document.querySelector("#navWireGuard"),
     navFirewall: document.querySelector("#navFirewall"),
     navWan: document.querySelector("#navWan"),
+    navHeadscale: document.querySelector("#navHeadscale"),
+    headscaleSection: document.querySelector("#headscaleSection"),
+    hsConfigToggleButton: document.querySelector("#hsConfigToggleButton"),
+    hsRegisterButton: document.querySelector("#hsRegisterButton"),
+    hsConfigPanel: document.querySelector("#hsConfigPanel"),
+    hsConfigForm: document.querySelector("#hsConfigForm"),
+    hsApiUrl: document.querySelector("#hsApiUrl"),
+    hsLoginServer: document.querySelector("#hsLoginServer"),
+    hsApiKey: document.querySelector("#hsApiKey"),
+    hsApiKeyHint: document.querySelector("#hsApiKeyHint"),
+    hsClearApiKey: document.querySelector("#hsClearApiKey"),
+    hsConfigError: document.querySelector("#hsConfigError"),
+    hsConfigSave: document.querySelector("#hsConfigSave"),
+    hsDisconnected: document.querySelector("#hsDisconnected"),
+    hsDisconnectedError: document.querySelector("#hsDisconnectedError"),
+    hsContent: document.querySelector("#hsContent"),
+    hsVersion: document.querySelector("#hsVersion"),
+    hsApiUrlSummary: document.querySelector("#hsApiUrlSummary"),
+    hsUserCount: document.querySelector("#hsUserCount"),
+    hsNodeCount: document.querySelector("#hsNodeCount"),
+    hsOnlineCount: document.querySelector("#hsOnlineCount"),
+    hsLastSeen: document.querySelector("#hsLastSeen"),
+    hsRefreshButton: document.querySelector("#hsRefreshButton"),
+    hsUserForm: document.querySelector("#hsUserForm"),
+    hsUserName: document.querySelector("#hsUserName"),
+    hsUserAdd: document.querySelector("#hsUserAdd"),
+    hsUsersList: document.querySelector("#hsUsersList"),
+    hsNodesEmpty: document.querySelector("#hsNodesEmpty"),
+    hsNodesBody: document.querySelector("#hsNodesBody"),
+    hsNodeDialog: document.querySelector("#hsNodeDialog"),
+    hsNodeDialogTitle: document.querySelector("#hsNodeDialogTitle"),
+    hsNodeCloseIcon: document.querySelector("#hsNodeCloseIcon"),
+    hsNodeId: document.querySelector("#hsNodeId"),
+    hsNodeUser: document.querySelector("#hsNodeUser"),
+    hsNodeAddresses: document.querySelector("#hsNodeAddresses"),
+    hsNodeLastSeen: document.querySelector("#hsNodeLastSeen"),
+    hsNodeKeys: document.querySelector("#hsNodeKeys"),
+    hsNodeAvailableRoutes: document.querySelector("#hsNodeAvailableRoutes"),
+    hsNodeApprovedRoutes: document.querySelector("#hsNodeApprovedRoutes"),
+    hsNodeRenameForm: document.querySelector("#hsNodeRenameForm"),
+    hsNodeName: document.querySelector("#hsNodeName"),
+    hsNodeRenameButton: document.querySelector("#hsNodeRenameButton"),
+    hsNodeRoutesForm: document.querySelector("#hsNodeRoutesForm"),
+    hsNodeRoutes: document.querySelector("#hsNodeRoutes"),
+    hsNodeRoutesSave: document.querySelector("#hsNodeRoutesSave"),
+    hsNodeError: document.querySelector("#hsNodeError"),
+    hsNodeDeleteButton: document.querySelector("#hsNodeDeleteButton"),
+    hsNodeCloseButton: document.querySelector("#hsNodeCloseButton"),
+    hsRegisterDialog: document.querySelector("#hsRegisterDialog"),
+    hsRegisterCloseIcon: document.querySelector("#hsRegisterCloseIcon"),
+    hsRegisterForm: document.querySelector("#hsRegisterForm"),
+    hsRegisterUser: document.querySelector("#hsRegisterUser"),
+    hsRegisterExpiration: document.querySelector("#hsRegisterExpiration"),
+    hsRegisterReusable: document.querySelector("#hsRegisterReusable"),
+    hsRegisterEphemeral: document.querySelector("#hsRegisterEphemeral"),
+    hsRegisterError: document.querySelector("#hsRegisterError"),
+    hsRegisterCancel: document.querySelector("#hsRegisterCancel"),
+    hsRegisterSubmit: document.querySelector("#hsRegisterSubmit"),
+    hsRegisterResult: document.querySelector("#hsRegisterResult"),
+    hsRegisterCommand: document.querySelector("#hsRegisterCommand"),
+    hsRegisterKey: document.querySelector("#hsRegisterKey"),
+    hsRegisterCopy: document.querySelector("#hsRegisterCopy"),
+    hsRegisterDone: document.querySelector("#hsRegisterDone"),
     userVersion: document.querySelector("#userVersion"),
     pageTitle: document.querySelector("#pageTitle"),
     hostsSection: document.querySelector("#hostsSection"),
@@ -380,6 +450,7 @@
     renderHosts();
     renderCertificates();
     renderAccessLists();
+    if (state.headscaleStatus) renderHeadscale();
     if (state.settings) {
       renderSettingsTokenUI();
       renderSettingsSystem();
@@ -504,6 +575,13 @@
     state.wireGuardConfig = null;
     state.wireGuardPeers = [];
     state.wireGuardSupported = false;
+    state.headscaleStatus = null;
+    state.headscaleOverview = null;
+    state.headscaleNodes = [];
+    state.headscaleUsers = [];
+    state.headscaleEditingNode = null;
+    state.headscaleConfigOpen = false;
+    state.headscaleRegisterResult = null;
     state.activeSection = "hosts";
     state.passwordChangeRequired = false;
     elements.dashboardView.hidden = true;
@@ -514,6 +592,8 @@
     if (elements.importDialog.open) elements.importDialog.close();
     if (elements.accessListDialog.open) elements.accessListDialog.close();
     if (elements.passwordDialog.open) elements.passwordDialog.close();
+    if (elements.hsNodeDialog.open) elements.hsNodeDialog.close();
+    if (elements.hsRegisterDialog.open) elements.hsRegisterDialog.close();
     resetImportDialog();
     resetAccessListDialog();
     elements.passwordForm.reset();
@@ -524,7 +604,7 @@
   }
 
   function showSection(section) {
-    const available = ["hosts", "certificates", "accessLists", "wireguard", "firewall", "wan", "settings"];
+    const available = ["hosts", "certificates", "accessLists", "wireguard", "firewall", "wan", "headscale", "settings"];
     state.activeSection = available.includes(section) ? section : "hosts";
     const showingHosts = state.activeSection === "hosts";
     const showingCertificates = state.activeSection === "certificates";
@@ -532,6 +612,7 @@
     const showingWireGuard = state.activeSection === "wireguard";
     const showingFirewall = state.activeSection === "firewall";
     const showingWan = state.activeSection === "wan";
+    const showingHeadscale = state.activeSection === "headscale";
     const showingSettings = state.activeSection === "settings";
     elements.hostsSection.hidden = !showingHosts;
     elements.certificatesSection.hidden = !showingCertificates;
@@ -539,6 +620,7 @@
     elements.wireguardSection.hidden = !showingWireGuard;
     elements.firewallSection.hidden = !showingFirewall;
     elements.wanSection.hidden = !showingWan;
+    elements.headscaleSection.hidden = !showingHeadscale;
     elements.settingsSection.hidden = !showingSettings;
     elements.navHosts.classList.toggle("nav__item--active", showingHosts);
     elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
@@ -546,6 +628,7 @@
     elements.navWireGuard.classList.toggle("nav__item--active", showingWireGuard);
     elements.navFirewall.classList.toggle("nav__item--active", showingFirewall);
     elements.navWan.classList.toggle("nav__item--active", showingWan);
+    elements.navHeadscale.classList.toggle("nav__item--active", showingHeadscale);
     elements.navSettings.classList.toggle("nav__item--active", showingSettings);
     elements.pageTitle.textContent = showingCertificates
       ? t("topbar.pageCertificates")
@@ -557,7 +640,9 @@
             ? t("topbar.pageFirewall")
             : (showingWan
               ? t("topbar.pageWan")
-              : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts"))))));
+              : (showingHeadscale
+                ? t("topbar.pageHeadscale")
+                : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts")))))));
   }
 
   function showDashboard() {
@@ -570,7 +655,7 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan()]);
+    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan(), loadHeadscale()]);
   }
 
   function setLoginError(message) {
@@ -2482,6 +2567,494 @@
     }
   }
 
+  async function loadHeadscale() {
+    try {
+      const payload = await api("/api/headscale/status");
+      state.headscaleStatus = payload.status || null;
+      const status = state.headscaleStatus;
+      if (!status || !status.configured) {
+        state.headscaleOverview = null;
+        state.headscaleNodes = [];
+        state.headscaleUsers = [];
+        renderHeadscale();
+        return;
+      }
+      if (!status.connected) {
+        state.headscaleOverview = null;
+        state.headscaleNodes = [];
+        state.headscaleUsers = [];
+        renderHeadscale();
+        return;
+      }
+      const [overviewPayload, nodesPayload, usersPayload] = await Promise.all([
+        api("/api/headscale/overview"),
+        api("/api/headscale/nodes"),
+        api("/api/headscale/users"),
+      ]);
+      state.headscaleOverview = overviewPayload.overview || null;
+      state.headscaleNodes = Array.isArray(nodesPayload.nodes) ? nodesPayload.nodes : [];
+      state.headscaleUsers = Array.isArray(usersPayload.users) ? usersPayload.users : [];
+      renderHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  function formatHsTime(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString(state.locale === "tr" ? "tr-TR" : "en-US");
+  }
+
+  function openHeadscaleConfig() {
+    state.headscaleConfigOpen = true;
+    const config = (state.headscaleStatus && state.headscaleStatus.config) || {};
+    elements.hsApiUrl.value = config.apiUrl || "";
+    elements.hsLoginServer.value = config.loginServer || "";
+    elements.hsApiKey.value = "";
+    elements.hsClearApiKey.checked = false;
+    setHsConfigError("");
+    elements.hsConfigPanel.hidden = false;
+    elements.hsConfigError.hidden = true;
+  }
+
+  function closeHeadscaleConfig() {
+    state.headscaleConfigOpen = false;
+    elements.hsConfigPanel.hidden = true;
+    setHsConfigError("");
+  }
+
+  function setHsConfigError(message) {
+    elements.hsConfigError.textContent = message || "";
+    elements.hsConfigError.hidden = !message;
+  }
+
+  function setHsNodeError(message) {
+    elements.hsNodeError.textContent = message || "";
+    elements.hsNodeError.hidden = !message;
+  }
+
+  function setHsRegisterError(message) {
+    elements.hsRegisterError.textContent = message || "";
+    elements.hsRegisterError.hidden = !message;
+  }
+
+  function renderHeadscale() {
+    const status = state.headscaleStatus;
+    const configured = Boolean(status && status.configured);
+    const connected = Boolean(status && status.connected);
+    const config = (status && status.config) || {};
+    if (!configured) {
+      if (!state.headscaleConfigOpen) openHeadscaleConfig();
+    }
+    elements.hsConfigPanel.hidden = !state.headscaleConfigOpen;
+    elements.hsRegisterButton.hidden = !connected;
+    elements.hsDisconnected.hidden = !configured || connected || state.headscaleConfigOpen;
+    elements.hsContent.hidden = !connected;
+    if (configured && status && status.error) {
+      elements.hsDisconnectedError.textContent = status.error;
+    } else {
+      elements.hsDisconnectedError.textContent = "";
+    }
+    elements.hsApiKeyHint.textContent = t(config.apiKeyConfigured ? "hs.apiKeyHelpKeep" : "hs.apiKeyHelpNew");
+    if (!connected) return;
+
+    const overview = state.headscaleOverview || {};
+    const version = overview.version || (status && status.version) || {};
+    elements.hsVersion.textContent = version.version
+      ? `${version.version} (${(version.commit || "").slice(0, 8)})`
+      : "—";
+    elements.hsApiUrlSummary.textContent = config.apiUrl || "—";
+    elements.hsUserCount.textContent = String(overview.userCount ?? state.headscaleUsers.length);
+    elements.hsNodeCount.textContent = String(overview.nodeCount ?? state.headscaleNodes.length);
+    elements.hsOnlineCount.textContent = `${overview.onlineNodes ?? 0} / ${overview.nodeCount ?? state.headscaleNodes.length}`;
+    elements.hsLastSeen.textContent = overview.lastSeen
+      ? `${overview.lastSeenNode || ""} · ${formatHsTime(overview.lastSeen)}`
+      : "—";
+
+    renderHeadscaleUsers();
+    renderHeadscaleNodes();
+  }
+
+  function renderHeadscaleUsers() {
+    const users = state.headscaleUsers || [];
+    elements.hsUsersList.replaceChildren();
+    if (users.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = t("hs.noUsers");
+      elements.hsUsersList.appendChild(empty);
+      return;
+    }
+    for (const user of users) {
+      const row = document.createElement("div");
+      row.className = "hs-user-row";
+      const name = document.createElement("strong");
+      name.textContent = user.name;
+      const created = document.createElement("small");
+      created.textContent = formatHsTime(user.createdAt);
+      const rename = document.createElement("button");
+      rename.type = "button";
+      rename.className = "button button--ghost button--small";
+      rename.textContent = t("hs.rename");
+      rename.addEventListener("click", () => renameHeadscaleUser(user));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button--ghost button--small";
+      remove.textContent = t("hs.delete");
+      remove.addEventListener("click", () => deleteHeadscaleUser(user));
+      row.append(name, created, rename, remove);
+      elements.hsUsersList.appendChild(row);
+    }
+  }
+
+  function renderHeadscaleNodes() {
+    const nodes = state.headscaleNodes || [];
+    elements.hsNodesBody.replaceChildren();
+    elements.hsNodesEmpty.hidden = nodes.length > 0;
+    for (const node of nodes) {
+      const row = document.createElement("tr");
+      const nameCell = document.createElement("td");
+      const strong = document.createElement("strong");
+      strong.textContent = node.givenName || node.name || node.id;
+      nameCell.appendChild(strong);
+      if (node.hostname && node.hostname !== strong.textContent) {
+        const host = document.createElement("div");
+        host.className = "muted";
+        host.textContent = node.hostname;
+        nameCell.appendChild(host);
+      }
+      const userCell = document.createElement("td");
+      userCell.textContent = (node.user && node.user.name) || "—";
+      const ipCell = document.createElement("td");
+      ipCell.textContent = (node.ipAddresses || []).join(", ") || "—";
+      const statusCell = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = `status ${node.online ? "status--success" : "status--loading"}`;
+      badge.textContent = node.online ? t("hs.online") : t("hs.offline");
+      statusCell.appendChild(badge);
+      const seenCell = document.createElement("td");
+      seenCell.textContent = node.online ? t("hs.online") : formatHsTime(node.lastSeen);
+      const routesCell = document.createElement("td");
+      const approved = node.approvedRoutes || [];
+      if (approved.length === 0) {
+        routesCell.textContent = "—";
+      } else {
+        for (const route of approved) {
+          const tag = document.createElement("span");
+          tag.className = "hs-route-tag hs-route-tag--approved";
+          tag.textContent = route;
+          routesCell.appendChild(tag);
+        }
+      }
+      const actionsCell = document.createElement("td");
+      const openButton = document.createElement("button");
+      openButton.type = "button";
+      openButton.className = "button button--secondary button--small";
+      openButton.textContent = t("hs.inspect");
+      openButton.addEventListener("click", () => openHeadscaleNode(node.id));
+      actionsCell.appendChild(openButton);
+      row.append(nameCell, userCell, ipCell, statusCell, seenCell, routesCell, actionsCell);
+      elements.hsNodesBody.appendChild(row);
+    }
+  }
+
+  async function saveHeadscaleConfig(event) {
+    event.preventDefault();
+    setHsConfigError("");
+    elements.hsConfigSave.disabled = true;
+    try {
+      const payload = await api("/api/headscale/config", {
+        method: "PUT",
+        body: JSON.stringify({
+          apiUrl: elements.hsApiUrl.value.trim(),
+          loginServer: elements.hsLoginServer.value.trim(),
+          apiKey: elements.hsApiKey.value.trim(),
+          clearApiKey: elements.hsClearApiKey.checked,
+        }),
+      });
+      state.headscaleStatus = payload.status || null;
+      state.headscaleConfigOpen = false;
+      elements.hsConfigPanel.hidden = true;
+      showToast(t("hs.savedToast"), "success");
+      await loadHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsConfigError(error.message);
+    } finally {
+      elements.hsConfigSave.disabled = false;
+    }
+  }
+
+  async function reloadHeadscale() {
+    await loadHeadscale();
+  }
+
+  async function createHeadscaleUser(event) {
+    event.preventDefault();
+    const name = elements.hsUserName.value.trim();
+    if (!name) {
+      showToast(t("hs.userNameRequired"), "error");
+      return;
+    }
+    elements.hsUserAdd.disabled = true;
+    try {
+      await api("/api/headscale/users", { method: "POST", body: JSON.stringify({ name }) });
+      elements.hsUserName.value = "";
+      showToast(t("hs.userCreatedToast", { name }), "success");
+      await reloadHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    } finally {
+      elements.hsUserAdd.disabled = false;
+    }
+  }
+
+  async function renameHeadscaleUser(user) {
+    const next = window.prompt(t("hs.renameUserPrompt", { name: user.name }), user.name);
+    if (next === null) return;
+    const trimmed = next.trim();
+    if (!trimmed || trimmed === user.name) return;
+    try {
+      await api(`/api/headscale/users/${encodeURIComponent(user.name)}/rename`, {
+        method: "POST",
+        body: JSON.stringify({ name: trimmed }),
+      });
+      showToast(t("hs.userRenamedToast"), "success");
+      await reloadHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  async function deleteHeadscaleUser(user) {
+    if (!window.confirm(t("hs.deleteUserConfirm", { name: user.name }))) return;
+    try {
+      await api(`/api/headscale/users/${encodeURIComponent(user.name)}`, { method: "DELETE", body: "" });
+      showToast(t("hs.userDeletedToast"), "success");
+      await reloadHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  function populateHeadscaleNodeDialog(node) {
+    state.headscaleEditingNode = node;
+    elements.hsNodeDialogTitle.textContent = `${t("hs.nodeTitle")}: ${node.givenName || node.name || node.id}`;
+    elements.hsNodeId.textContent = node.id || "—";
+    elements.hsNodeUser.textContent = (node.user && node.user.name) || "—";
+    elements.hsNodeAddresses.textContent = (node.ipAddresses || []).join(", ") || "—";
+    elements.hsNodeLastSeen.textContent = node.online
+      ? `${t("hs.online")} · ${formatHsTime(node.lastSeen)}`
+      : formatHsTime(node.lastSeen);
+    const keys = [
+      node.machineKeyPrefix ? `mkey: ${node.machineKeyPrefix}` : "",
+      node.nodeKeyPrefix ? `nodekey: ${node.nodeKeyPrefix}` : "",
+      node.discoKeyPrefix ? `disco: ${node.discoKeyPrefix}` : "",
+    ].filter(Boolean);
+    elements.hsNodeKeys.textContent = keys.join(" · ") || "—";
+    elements.hsNodeAvailableRoutes.textContent = (node.availableRoutes || []).join(", ") || "—";
+    elements.hsNodeApprovedRoutes.textContent = (node.approvedRoutes || []).join(", ") || "—";
+    elements.hsNodeName.value = node.givenName || node.name || "";
+    const routeSet = new Set([...(node.approvedRoutes || []), ...(node.availableRoutes || [])]);
+    elements.hsNodeRoutes.value = Array.from(routeSet).join("\n");
+    setHsNodeError("");
+  }
+
+  async function openHeadscaleNode(id) {
+    try {
+      const payload = await api(`/api/headscale/nodes/${encodeURIComponent(id)}`);
+      populateHeadscaleNodeDialog(payload.node);
+      elements.hsNodeDialog.showModal();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  function closeHeadscaleNode() {
+    if (elements.hsNodeDialog.open) elements.hsNodeDialog.close();
+    state.headscaleEditingNode = null;
+  }
+
+  async function renameHeadscaleNode(event) {
+    event.preventDefault();
+    const node = state.headscaleEditingNode;
+    if (!node) return;
+    const name = elements.hsNodeName.value.trim();
+    if (!name) {
+      setHsNodeError(t("hs.nodeNameRequired"));
+      return;
+    }
+    setHsNodeError("");
+    elements.hsNodeRenameButton.disabled = true;
+    try {
+      const payload = await api(`/api/headscale/nodes/${encodeURIComponent(node.id)}/rename`, {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      populateHeadscaleNodeDialog(payload.node);
+      showToast(t("hs.nodeRenamedToast"), "success");
+      await reloadHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsNodeError(error.message);
+    } finally {
+      elements.hsNodeRenameButton.disabled = false;
+    }
+  }
+
+  async function saveHeadscaleRoutes(event) {
+    event.preventDefault();
+    const node = state.headscaleEditingNode;
+    if (!node) return;
+    const routes = elements.hsNodeRoutes.value
+      .split(/[\n,]+/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    setHsNodeError("");
+    elements.hsNodeRoutesSave.disabled = true;
+    try {
+      const payload = await api(`/api/headscale/nodes/${encodeURIComponent(node.id)}/routes`, {
+        method: "POST",
+        body: JSON.stringify({ routes }),
+      });
+      populateHeadscaleNodeDialog(payload.node);
+      showToast(t("hs.routesSavedToast"), "success");
+      await reloadHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsNodeError(error.message);
+    } finally {
+      elements.hsNodeRoutesSave.disabled = false;
+    }
+  }
+
+  async function deleteHeadscaleNode() {
+    const node = state.headscaleEditingNode;
+    if (!node) return;
+    const label = node.givenName || node.name || node.id;
+    if (!window.confirm(t("hs.deleteNodeConfirm", { name: label }))) return;
+    elements.hsNodeDeleteButton.disabled = true;
+    try {
+      await api(`/api/headscale/nodes/${encodeURIComponent(node.id)}`, { method: "DELETE", body: "" });
+      closeHeadscaleNode();
+      showToast(t("hs.nodeDeletedToast"), "success");
+      await reloadHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsNodeError(error.message);
+    } finally {
+      elements.hsNodeDeleteButton.disabled = false;
+    }
+  }
+
+  function openHeadscaleRegister() {
+    const users = state.headscaleUsers || [];
+    elements.hsRegisterUser.replaceChildren();
+    for (const user of users) {
+      const option = document.createElement("option");
+      option.value = user.name;
+      option.textContent = user.name;
+      elements.hsRegisterUser.appendChild(option);
+    }
+    elements.hsRegisterExpiration.value = "24h";
+    elements.hsRegisterReusable.checked = false;
+    elements.hsRegisterEphemeral.checked = false;
+    elements.hsRegisterForm.hidden = false;
+    elements.hsRegisterResult.hidden = true;
+    elements.hsRegisterCommand.value = "";
+    elements.hsRegisterKey.value = "";
+    setHsRegisterError("");
+    elements.hsRegisterDialog.showModal();
+  }
+
+  function closeHeadscaleRegister() {
+    if (elements.hsRegisterDialog.open) elements.hsRegisterDialog.close();
+    elements.hsRegisterKey.value = "";
+    elements.hsRegisterCommand.value = "";
+    state.headscaleRegisterResult = null;
+  }
+
+  async function submitHeadscaleRegister(event) {
+    event.preventDefault();
+    setHsRegisterError("");
+    const user = elements.hsRegisterUser.value;
+    if (!user) {
+      setHsRegisterError(t("hs.userRequired"));
+      return;
+    }
+    elements.hsRegisterSubmit.disabled = true;
+    try {
+      const payload = await api("/api/headscale/register", {
+        method: "POST",
+        body: JSON.stringify({
+          user,
+          reusable: elements.hsRegisterReusable.checked,
+          ephemeral: elements.hsRegisterEphemeral.checked,
+          expiration: elements.hsRegisterExpiration.value,
+        }),
+      });
+      state.headscaleRegisterResult = payload;
+      elements.hsRegisterCommand.value = payload.command || "";
+      elements.hsRegisterKey.value = payload.key || "";
+      elements.hsRegisterForm.hidden = true;
+      elements.hsRegisterResult.hidden = false;
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsRegisterError(error.message);
+    } finally {
+      elements.hsRegisterSubmit.disabled = false;
+    }
+  }
+
+  async function copyHeadscaleCommand() {
+    const text = elements.hsRegisterCommand.value;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      elements.hsRegisterCommand.select();
+      document.execCommand("copy");
+    }
+    showToast(t("hs.copiedToast"), "success");
+  }
+
   elements.loginLanguageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.languageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.loginForm.addEventListener("submit", handleLogin);
@@ -2495,6 +3068,7 @@
   elements.navWireGuard.addEventListener("click", () => showSection("wireguard"));
   elements.navFirewall.addEventListener("click", () => showSection("firewall"));
   elements.navWan.addEventListener("click", () => showSection("wan"));
+  elements.navHeadscale.addEventListener("click", () => showSection("headscale"));
   elements.navSettings.addEventListener("click", () => showSection("settings"));
   elements.settingsForm.addEventListener("submit", saveSettings);
   elements.settingsClearCloudflareToken.addEventListener("change", syncSettingsClearToken);
@@ -2551,6 +3125,34 @@
   elements.wanForm.addEventListener("submit", saveWanConfig);
   elements.wanUp.addEventListener("click", wanConnect);
   elements.wanDown.addEventListener("click", wanDisconnect);
+  elements.hsConfigToggleButton.addEventListener("click", () => {
+    if (state.headscaleConfigOpen) {
+      closeHeadscaleConfig();
+    } else {
+      openHeadscaleConfig();
+    }
+    renderHeadscale();
+  });
+  elements.hsConfigForm.addEventListener("submit", saveHeadscaleConfig);
+  elements.hsRefreshButton.addEventListener("click", loadHeadscale);
+  elements.hsUserForm.addEventListener("submit", createHeadscaleUser);
+  elements.hsNodeRenameForm.addEventListener("submit", renameHeadscaleNode);
+  elements.hsNodeRoutesForm.addEventListener("submit", saveHeadscaleRoutes);
+  elements.hsNodeDeleteButton.addEventListener("click", deleteHeadscaleNode);
+  elements.hsNodeCloseButton.addEventListener("click", closeHeadscaleNode);
+  elements.hsNodeCloseIcon.addEventListener("click", closeHeadscaleNode);
+  elements.hsRegisterButton.addEventListener("click", openHeadscaleRegister);
+  elements.hsRegisterForm.addEventListener("submit", submitHeadscaleRegister);
+  elements.hsRegisterCancel.addEventListener("click", closeHeadscaleRegister);
+  elements.hsRegisterCloseIcon.addEventListener("click", closeHeadscaleRegister);
+  elements.hsRegisterDone.addEventListener("click", closeHeadscaleRegister);
+  elements.hsRegisterCopy.addEventListener("click", copyHeadscaleCommand);
+  elements.hsNodeDialog.addEventListener("click", (event) => {
+    if (event.target === elements.hsNodeDialog) closeHeadscaleNode();
+  });
+  elements.hsRegisterDialog.addEventListener("click", (event) => {
+    if (event.target === elements.hsRegisterDialog) closeHeadscaleRegister();
+  });
 
   elements.passwordDialog.addEventListener("cancel", (event) => {
     if (state.passwordChangeRequired) event.preventDefault();

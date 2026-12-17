@@ -19,6 +19,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/certificate"
 	"github.com/brooqs/quietgateway/internal/config"
 	"github.com/brooqs/quietgateway/internal/firewall"
+	"github.com/brooqs/quietgateway/internal/headscale"
 	"github.com/brooqs/quietgateway/internal/nginx"
 	"github.com/brooqs/quietgateway/internal/npmimport"
 	"github.com/brooqs/quietgateway/internal/password"
@@ -178,6 +179,8 @@ func run() error {
 		go wanService.AutoConnect(ctx)
 	}
 
+	headscaleService := headscale.NewService(database, cfg.DataDir, logger)
+
 	appServer := server.New(server.Options{
 		Store:             database,
 		Nginx:             nginxManager,
@@ -193,6 +196,7 @@ func run() error {
 		WireGuard:         wireGuardService,
 		Firewall:          firewallManager,
 		WAN:               wanService,
+		Headscale:         headscaleService,
 	})
 	startCertificateRenewal(ctx, appServer, logger)
 

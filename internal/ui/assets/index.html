@@ -68,6 +68,9 @@
           <button id="navWan" class="nav__item" type="button" data-section="wan">
             <span aria-hidden="true">⇄</span><span data-i18n="nav.wan">WAN</span>
           </button>
+          <button id="navHeadscale" class="nav__item" type="button" data-section="headscale">
+            <span aria-hidden="true">❖</span><span data-i18n="nav.headscale">Headscale</span>
+          </button>
           <button id="navSettings" class="nav__item" type="button" data-section="settings">
             <span aria-hidden="true">⚙</span><span data-i18n="nav.settings">Ayarlar</span>
           </button>
@@ -578,6 +581,113 @@
             </div>
           </div>
         </section>
+
+        <section id="headscaleSection" class="content" aria-labelledby="pageTitle" hidden>
+          <div class="section-heading">
+            <div>
+              <h2 data-i18n="hs.heading">Headscale</h2>
+              <p class="muted" data-i18n="hs.description">Headscale mesh'inizi yönetin: node'lar, rotalar, kullanıcılar ve kayıt anahtarları.</p>
+            </div>
+            <div class="section-actions">
+              <button id="hsConfigToggleButton" class="button button--secondary" type="button" data-i18n="hs.connection">Bağlantı</button>
+              <button id="hsRegisterButton" class="button button--primary" type="button" data-i18n="hs.registerNode" hidden>+ Node Kaydet</button>
+            </div>
+          </div>
+
+          <div id="hsConfigPanel" class="panel settings-card" hidden>
+            <h3 data-i18n="hs.configTitle">Headscale bağlantısı</h3>
+            <p class="muted" data-i18n="hs.configHelp">API URL'yi gateway'in erişebileceği adres olarak girin (tercihen tailnet adresi). API key yalnızca sunucuda 0600 izinle saklanır ve bir daha gösterilmez.</p>
+            <form id="hsConfigForm" class="stack-form">
+              <label>
+                <span data-i18n="hs.apiUrl">API URL</span>
+                <input id="hsApiUrl" type="url" maxlength="512" placeholder="http://100.64.0.6:8443" autocomplete="off">
+              </label>
+              <label>
+                <span data-i18n="hs.loginServer">Login server</span>
+                <input id="hsLoginServer" type="url" maxlength="512" placeholder="https://headscale.example.com" autocomplete="off">
+                <small data-i18n="hs.loginServerHelp">İstemcilerin `tailscale up --login-server` için kullanacağı HTTPS adresi.</small>
+              </label>
+              <label>
+                <span data-i18n="hs.apiKey">API key</span>
+                <input id="hsApiKey" type="password" maxlength="512" placeholder="hskey-api-..." autocomplete="new-password">
+                <small id="hsApiKeyHint" data-i18n="hs.apiKeyHelp">Kayıtlı API key'i korumak için boş bırakın.</small>
+              </label>
+              <label class="checkbox-inline">
+                <input id="hsClearApiKey" type="checkbox">
+                <span data-i18n="hs.clearApiKey">Kayıtlı API key'i sil</span>
+              </label>
+              <p id="hsConfigError" class="form-error" role="alert" hidden></p>
+              <div class="dialog__actions dialog__actions--start">
+                <button id="hsConfigSave" class="button button--primary" type="submit" data-i18n="hs.save">Kaydet ve bağlan</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="hsDisconnected" class="panel empty-state" hidden>
+            <span class="empty-state__icon" aria-hidden="true">⚠</span>
+            <h3 data-i18n="hs.disconnectedTitle">Headscale'e bağlanılamadı</h3>
+            <p id="hsDisconnectedError" class="muted"></p>
+          </div>
+
+          <div id="hsContent" hidden>
+            <div class="settings-grid">
+              <div class="panel settings-card">
+                <h3 data-i18n="hs.overviewTitle">Genel bakış</h3>
+                <dl class="settings-list">
+                  <div><dt data-i18n="hs.version">Headscale sürümü</dt><dd id="hsVersion">—</dd></div>
+                  <div><dt data-i18n="hs.apiUrlSummary">API URL</dt><dd id="hsApiUrlSummary">—</dd></div>
+                  <div><dt data-i18n="hs.usersCount">Kullanıcı</dt><dd id="hsUserCount">—</dd></div>
+                  <div><dt data-i18n="hs.nodesCount">Node</dt><dd id="hsNodeCount">—</dd></div>
+                  <div><dt data-i18n="hs.onlineCount">Çevrimiçi</dt><dd id="hsOnlineCount">—</dd></div>
+                  <div><dt data-i18n="hs.lastSeen">Son görülme</dt><dd id="hsLastSeen">—</dd></div>
+                </dl>
+                <div class="dialog__actions dialog__actions--start">
+                  <button id="hsRefreshButton" class="button button--secondary" type="button" data-i18n="hs.refresh">Yenile</button>
+                </div>
+              </div>
+
+              <div class="panel settings-card">
+                <h3 data-i18n="hs.usersTitle">Kullanıcılar</h3>
+                <form id="hsUserForm" class="stack-form">
+                  <label>
+                    <span data-i18n="hs.newUser">Yeni kullanıcı</span>
+                    <input id="hsUserName" type="text" maxlength="63" pattern="[A-Za-z0-9._-]+" autocomplete="off" placeholder="alice">
+                  </label>
+                  <div class="dialog__actions dialog__actions--start">
+                    <button id="hsUserAdd" class="button button--secondary" type="submit" data-i18n="hs.addUser">Kullanıcı ekle</button>
+                  </div>
+                </form>
+                <div id="hsUsersList" class="hs-users-list"></div>
+              </div>
+            </div>
+
+            <div class="panel settings-card hs-nodes-card">
+              <div class="section-heading">
+                <div>
+                  <h3 data-i18n="hs.nodesTitle">Node'lar</h3>
+                  <p class="muted" data-i18n="hs.nodesHelp">Bir node'a tıklayarak adını değiştirin, rotalarını onaylayın veya node'u silin.</p>
+                </div>
+              </div>
+              <div id="hsNodesEmpty" class="muted" hidden data-i18n="hs.noNodes">Henüz node yok.</div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-i18n="hs.colName">Ad</th>
+                      <th data-i18n="hs.colUser">Kullanıcı</th>
+                      <th data-i18n="hs.colAddress">IP</th>
+                      <th data-i18n="hs.colStatus">Durum</th>
+                      <th data-i18n="hs.colLastSeen">Son görülme</th>
+                      <th data-i18n="hs.colRoutes">Rotalar</th>
+                      <th data-i18n="hs.colActions">İşlemler</th>
+                    </tr>
+                  </thead>
+                  <tbody id="hsNodesBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
 
@@ -873,6 +983,106 @@
           <button id="savePasswordButton" class="button button--primary" type="submit" data-i18n="password.save">Parolayı değiştir</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="hsNodeDialog" class="dialog dialog--wide">
+      <div class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow" data-i18n="hs.nodeEyebrow">Headscale node</p>
+            <h2 id="hsNodeDialogTitle" data-i18n="hs.nodeTitle">Node</h2>
+          </div>
+          <button id="hsNodeCloseIcon" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
+        </div>
+        <dl class="settings-list">
+          <div><dt data-i18n="hs.nodeId">Node ID</dt><dd id="hsNodeId">—</dd></div>
+          <div><dt data-i18n="hs.nodeUser">Kullanıcı</dt><dd id="hsNodeUser">—</dd></div>
+          <div><dt data-i18n="hs.nodeAddresses">IP adresleri</dt><dd id="hsNodeAddresses">—</dd></div>
+          <div><dt data-i18n="hs.nodeLastSeen">Son görülme</dt><dd id="hsNodeLastSeen">—</dd></div>
+          <div><dt data-i18n="hs.nodeKeys">Anahtar önekleri</dt><dd id="hsNodeKeys">—</dd></div>
+          <div><dt data-i18n="hs.nodeAvailableRoutes">Kullanılabilir rotalar</dt><dd id="hsNodeAvailableRoutes">—</dd></div>
+          <div><dt data-i18n="hs.nodeApprovedRoutes">Onaylı rotalar</dt><dd id="hsNodeApprovedRoutes">—</dd></div>
+        </dl>
+        <form id="hsNodeRenameForm" class="stack-form">
+          <label>
+            <span data-i18n="hs.nodeName">Ad</span>
+            <input id="hsNodeName" type="text" maxlength="63" autocomplete="off">
+          </label>
+          <div class="dialog__actions dialog__actions--start">
+            <button id="hsNodeRenameButton" class="button button--secondary" type="submit" data-i18n="hs.renameNode">Adı kaydet</button>
+          </div>
+        </form>
+        <form id="hsNodeRoutesForm" class="stack-form">
+          <label>
+            <span data-i18n="hs.nodeRoutes">Onaylanacak rotalar (CIDR, satır başına)</span>
+            <textarea id="hsNodeRoutes" rows="3" placeholder="172.16.128.0/24" spellcheck="false"></textarea>
+            <small data-i18n="hs.nodeRoutesHelp">Subnet router'ın ilan ettiği rotalar burada görünür; onaylamak için kaydedin.</small>
+          </label>
+          <div class="dialog__actions dialog__actions--start">
+            <button id="hsNodeRoutesSave" class="button button--secondary" type="submit" data-i18n="hs.saveRoutes">Rotaları kaydet</button>
+          </div>
+        </form>
+        <p id="hsNodeError" class="form-error" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="hsNodeDeleteButton" class="button button--ghost" type="button" data-i18n="hs.deleteNode">Node'u sil</button>
+          <button id="hsNodeCloseButton" class="button button--primary" type="button" data-i18n="hs.close">Kapat</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="hsRegisterDialog" class="dialog">
+      <div class="dialog__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow" data-i18n="hs.registerEyebrow">Mesh'e yeni cihaz</p>
+            <h2 data-i18n="hs.registerTitle">Node kaydet</h2>
+          </div>
+          <button id="hsRegisterCloseIcon" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
+        </div>
+        <form id="hsRegisterForm" class="stack-form">
+          <label>
+            <span data-i18n="hs.registerUser">Kullanıcı</span>
+            <select id="hsRegisterUser"></select>
+          </label>
+          <label>
+            <span data-i18n="hs.registerExpiration">Geçerlilik</span>
+            <select id="hsRegisterExpiration">
+              <option value="1h" data-i18n="hs.exp1h">1 saat</option>
+              <option value="24h" data-i18n="hs.exp24h">24 saat</option>
+              <option value="168h" data-i18n="hs.exp7d">7 gün</option>
+              <option value="720h" data-i18n="hs.exp30d">30 gün</option>
+            </select>
+          </label>
+          <label class="checkbox-inline">
+            <input id="hsRegisterReusable" type="checkbox">
+            <span data-i18n="hs.registerReusable">Tekrar kullanılabilir</span>
+          </label>
+          <label class="checkbox-inline">
+            <input id="hsRegisterEphemeral" type="checkbox">
+            <span data-i18n="hs.registerEphemeral">Geçici node (ephemeral)</span>
+          </label>
+          <p id="hsRegisterError" class="form-error" role="alert" hidden></p>
+          <div class="dialog__actions">
+            <button id="hsRegisterCancel" class="button button--ghost" type="button" data-i18n="hs.cancel">Vazgeç</button>
+            <button id="hsRegisterSubmit" class="button button--primary" type="submit" data-i18n="hs.mintKey">Key oluştur</button>
+          </div>
+        </form>
+        <div id="hsRegisterResult" hidden>
+          <div class="notice notice--warning" data-i18n="hs.registerWarning">Bu anahtar yalnızca bir kez gösterilir. Şimdi kopyalayın.</div>
+          <label>
+            <span data-i18n="hs.registerCommand">Komut</span>
+            <textarea id="hsRegisterCommand" readonly rows="3" spellcheck="false"></textarea>
+          </label>
+          <label>
+            <span data-i18n="hs.registerKey">Preauth key</span>
+            <input id="hsRegisterKey" type="text" readonly>
+          </label>
+          <div class="dialog__actions">
+            <button id="hsRegisterCopy" class="button button--secondary" type="button" data-i18n="hs.copy">Kopyala</button>
+            <button id="hsRegisterDone" class="button button--primary" type="button" data-i18n="hs.close">Kapat</button>
+          </div>
+        </div>
+      </div>
     </dialog>
 
     <dialog id="wgPeerConfigDialog" class="dialog dialog--wide">

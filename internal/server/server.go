@@ -24,6 +24,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/accesslist"
 	"github.com/brooqs/quietgateway/internal/certificate"
 	"github.com/brooqs/quietgateway/internal/firewall"
+	"github.com/brooqs/quietgateway/internal/headscale"
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/nginx"
 	"github.com/brooqs/quietgateway/internal/npmimport"
@@ -57,6 +58,7 @@ type Options struct {
 	WireGuard         *wireguard.Service
 	Firewall          *firewall.Manager
 	WAN               *wan.Service
+	Headscale         *headscale.Service
 }
 
 // Server exposes the embedded API and web UI.
@@ -81,6 +83,7 @@ type Server struct {
 	wireGuard           *wireguard.Service
 	firewall            *firewall.Manager
 	wan                 *wan.Service
+	headscale           *headscale.Service
 }
 
 // New creates an HTTP server.
@@ -127,6 +130,7 @@ func New(options Options) *Server {
 		wireGuard:           options.WireGuard,
 		firewall:            options.Firewall,
 		wan:                 options.WAN,
+		headscale:           options.Headscale,
 	}
 }
 
@@ -185,6 +189,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/wan/up", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWANUp))))
 	mux.HandleFunc("POST /api/wan/down", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWANDown))))
 	mux.HandleFunc("GET /api/wan/status", s.requireAuth(s.requirePasswordChanged(s.handleWANStatus)))
+
+	mux.HandleFunc("GET /api/headscale/status", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleStatus)))
+	mux.HandleFunc("PUT /api/headscale/config", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleUpdateConfig))))
+	mux.HandleFunc("GET /api/headscale/overview", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleOverview)))
+	mux.HandleFunc("GET /api/headscale/nodes", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleListNodes)))
+	mux.HandleFunc("GET /api/headscale/nodes/{id}", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleGetNode)))
+	mux.HandleFunc("POST /api/headscale/nodes/{id}/rename", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleRenameNode))))
+	mux.HandleFunc("DELETE /api/headscale/nodes/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleDeleteNode))))
+	mux.HandleFunc("POST /api/headscale/nodes/{id}/routes", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleApproveRoutes))))
+	mux.HandleFunc("GET /api/headscale/users", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleListUsers)))
+	mux.HandleFunc("POST /api/headscale/users", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleCreateUser))))
+	mux.HandleFunc("POST /api/headscale/users/{name}/rename", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleRenameUser))))
+	mux.HandleFunc("DELETE /api/headscale/users/{name}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleDeleteUser))))
+	mux.HandleFunc("POST /api/headscale/register", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleRegisterNode))))
+	mux.HandleFunc("GET /api/headscale/preauthkeys", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleListPreAuthKeys)))
+	mux.HandleFunc("DELETE /api/headscale/preauthkeys/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleExpirePreAuthKey))))
 
 	embeddedUI := ui.Handler(s.version)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
