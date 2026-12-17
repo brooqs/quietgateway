@@ -32,7 +32,7 @@ func TestWireGuardConfigDefaultsAndUpsert(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get config before save: %v", err)
 	}
-	if cfg.InterfaceName != "quietgateway0" || cfg.SubnetCIDR != "10.253.0.0/24" || cfg.MTU != 1420 {
+	if cfg.InterfaceName != "quietgateway0" || cfg.ListenPort != 21820 || cfg.SubnetCIDR != "10.253.0.0/24" || cfg.MTU != 1420 {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 	if cfg.Enabled {

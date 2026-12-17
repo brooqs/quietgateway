@@ -18,6 +18,9 @@ const (
 	// DefaultInterfaceName is the managed interface; an existing wg0 or
 	// other interface is never touched.
 	DefaultInterfaceName = "quietgateway0"
+	// DefaultListenPort is the default UDP listen port; it sits outside the
+	// usual ephemeral port range so outbound sockets cannot claim it first.
+	DefaultListenPort = 21820
 	// DefaultSubnet is the default tunnel network.
 	DefaultSubnet = "10.253.0.0/24"
 	// DefaultMTU matches the wg-quick default for typical setups.

@@ -86,6 +86,7 @@ func TestWireGuardAPIFlow(t *testing.T) {
 	var configPayload struct {
 		Config struct {
 			InterfaceName string `json:"interfaceName"`
+			ListenPort    int    `json:"listenPort"`
 			Enabled       bool   `json:"enabled"`
 			PublicKey     string `json:"publicKey"`
 			ServerAddress string `json:"serverAddress"`
@@ -97,6 +98,9 @@ func TestWireGuardAPIFlow(t *testing.T) {
 	}
 	if configPayload.Config.InterfaceName != "quietgateway0" || configPayload.Config.Enabled {
 		t.Fatalf("unexpected defaults: %+v", configPayload.Config)
+	}
+	if configPayload.Config.ListenPort != 21820 {
+		t.Fatalf("default listen port must be 21820, got %d", configPayload.Config.ListenPort)
 	}
 	if !configPayload.PlatformSupported {
 		t.Fatal("fake backend must report platform support")
@@ -275,6 +279,34 @@ func TestWireGuardAPIRequiresService(t *testing.T) {
 	response, body := doJSONRequest(t, client, http.MethodGet, httpServer.URL+"/api/wireguard/config", "")
 	if response.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503 without wireguard service, got %d body=%s", response.StatusCode, body)
+	}
+}
+
+func TestWireGuardEnableWithOmittedListenPort(t *testing.T) {
+	baseURL, client, _, _ := setupWireGuardTestServer(t)
+
+	// The UI sends listenPort 0 when the field is blank; the handler must
+	// fall back to the default port instead of failing validation.
+	response, body := doJSONRequest(t, client, http.MethodPut, baseURL+"/api/wireguard/config", `{
+		"enabled": true,
+		"listenPort": 0,
+		"subnetCidr": "10.253.0.0/24",
+		"mtu": 1420
+	}`)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("enable without listenPort: status=%d body=%s", response.StatusCode, body)
+	}
+	var payload struct {
+		Config struct {
+			Enabled    bool `json:"enabled"`
+			ListenPort int  `json:"listenPort"`
+		} `json:"config"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !payload.Config.Enabled || payload.Config.ListenPort != 21820 {
+		t.Fatalf("expected enabled with default port, got %+v", payload.Config)
 	}
 }
 

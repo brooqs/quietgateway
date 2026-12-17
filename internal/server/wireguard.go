@@ -77,10 +77,14 @@ func (s *Server) handleWireGuardPutConfig(w http.ResponseWriter, r *http.Request
 	if request.Enabled != nil {
 		enabled = *request.Enabled
 	}
+	listenPort := coalesceInt(request.ListenPort, existing.ListenPort)
+	if listenPort <= 0 {
+		listenPort = wireguard.DefaultListenPort
+	}
 	cfg := model.WireGuardConfig{
 		Enabled:         enabled,
 		InterfaceName:   coalesceString(request.InterfaceName, existing.InterfaceName),
-		ListenPort:      coalesceInt(request.ListenPort, existing.ListenPort),
+		ListenPort:      listenPort,
 		SubnetCIDR:      coalesceString(request.SubnetCIDR, existing.SubnetCIDR),
 		MTU:             coalesceInt(request.MTU, existing.MTU),
 		DNS:             coalesceString(request.DNS, existing.DNS),

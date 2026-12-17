@@ -20,6 +20,7 @@ func DefaultWireGuardConfig() model.WireGuardConfig {
 	return model.WireGuardConfig{
 		Enabled:       false,
 		InterfaceName: wireguard.DefaultInterfaceName,
+		ListenPort:    wireguard.DefaultListenPort,
 		SubnetCIDR:    wireguard.DefaultSubnet,
 		MTU:           wireguard.DefaultMTU,
 	}
@@ -51,6 +52,11 @@ FROM wireguard_config WHERE id = 1`
 		return model.WireGuardConfig{}, fmt.Errorf("get wireguard config: %w", err)
 	}
 	cfg.Enabled = enabled == 1
+	// Legacy rows written before the default port existed may carry 0; fall
+	// back to the default so the form and validation stay usable.
+	if cfg.ListenPort == 0 {
+		cfg.ListenPort = wireguard.DefaultListenPort
+	}
 	cfg.AllowedNetworks, err = decodeAllowedNetworks(allowedNetworks)
 	if err != nil {
 		return model.WireGuardConfig{}, fmt.Errorf("decode wireguard allowed networks: %w", err)
