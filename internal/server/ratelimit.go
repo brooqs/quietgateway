@@ -199,5 +199,5 @@ func writeRateLimitResponse(w http.ResponseWriter, retryAfter time.Duration) {
 		seconds = 1
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(seconds))
-	writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "Çok fazla başarısız giriş denemesi yapıldı. Lütfen daha sonra tekrar deneyin.")
+	writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "Too many failed login attempts. Please try again later.")
 }

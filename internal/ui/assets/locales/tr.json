@@ -338,7 +338,7 @@
     "wg.download": ".conf indir",
     "wg.savedConfirm": "Kaydettim, kapat",
     "errors.wireguard_unavailable": "WireGuard bu platformda veya bu kurulumda kullanılamıyor.",
-    "errors.wireguard_validation": "WireGuard yapılandırması geçersiz.",
+    "errors.wireguard_validation": "WireGuard doğrulaması başarısız: {detail}",
     "errors.wireguard_conflict": "Bu peer mevcut bir peer ile çakışıyor.",
     "nav.firewall": "Firewall",
     "topbar.pageFirewall": "Firewall",
@@ -416,6 +416,17 @@
     "errors.wan_unavailable": "WAN yönetimi bu platformda veya bu kurulumda kullanılamıyor.",
     "wan.ethernetHelp": "PPPoE'nin çalışacağı ağ arayüzü (ör. ens19).",
     "wan.ifaceUp": "açık",
-    "wan.ifaceDown": "kapalı"
+    "wan.ifaceDown": "kapalı",
+    "errors.certificate_issue_failed": "Sertifika işlemi başarısız; ayrıntılar için sunucu günlüklerini ve sertifikanın son hata kaydını kontrol edin.",
+    "errors.firewall_validation": "Firewall doğrulaması başarısız: {detail}",
+    "errors.invalid_json": "Geçersiz JSON: {detail}",
+    "errors.validation_error": "Doğrulama hatası: {detail}",
+    "errors.nginx_validation_error": "Nginx doğrulama hatası: {detail}",
+    "errors.nginx_error": "Nginx hatası: {detail}",
+    "errors.import_error": "İçe aktarma hatası: {detail}",
+    "errors.wan_validation": "WAN doğrulaması başarısız: {detail}",
+    "wan.durationDays": "{days}g {hours}s",
+    "wan.durationHours": "{hours}s {minutes}dk",
+    "wan.durationMinutes": "{minutes}dk {seconds}sn"
   }
 }

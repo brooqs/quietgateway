@@ -486,7 +486,7 @@
       let message = error.message || t("errors.requestFailed", { status: response.status });
       if (Object.prototype.hasOwnProperty.call(state.messages, translationKey)
         || Object.prototype.hasOwnProperty.call(state.fallbackMessages, translationKey)) {
-        message = t(translationKey);
+        message = t(translationKey, { detail: error.message || "" });
       }
       throw new APIError(message, response.status, code);
     }
@@ -2392,9 +2392,9 @@
     const days = Math.floor(total / 86400);
     const hours = Math.floor((total % 86400) / 3600);
     const minutes = Math.floor((total % 3600) / 60);
-    if (days > 0) return `${days}g ${hours}s`;
-    if (hours > 0) return `${hours}s ${minutes}dk`;
-    return `${minutes}dk ${total % 60}sn`;
+    if (days > 0) return t("wan.durationDays", { days, hours });
+    if (hours > 0) return t("wan.durationHours", { hours, minutes });
+    return t("wan.durationMinutes", { minutes, seconds: total % 60 });
   }
 
   function setWanFormError(message) {

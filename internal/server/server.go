@@ -189,7 +189,7 @@ func (s *Server) Handler() http.Handler {
 	embeddedUI := ui.Handler(s.version)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
-			writeAPIError(w, http.StatusNotFound, "not_found", "API endpoint bulunamadı.")
+			writeAPIError(w, http.StatusNotFound, "not_found", "API endpoint not found.")
 			return
 		}
 		embeddedUI.ServeHTTP(w, r)
@@ -222,7 +222,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	email, validEmail := normalizeLoginEmail(request.Email)
 	request.Email = email
 	if !validEmail || request.Password == "" {
-		writeAPIError(w, http.StatusBadRequest, "validation_error", "Geçerli bir e-posta ve parola zorunludur.")
+		writeAPIError(w, http.StatusBadRequest, "validation_error", "A valid email and password are required.")
 		return
 	}
 
@@ -265,7 +265,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			s.loginAccountLimiter.failure(accountKey, time.Now())
 		}
 		// Do not reveal whether the email exists.
-		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", "E-posta veya parola hatalı.")
+		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", "Incorrect email or password.")
 		return
 	}
 
@@ -276,7 +276,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			s.loginAccountLimiter.cancel(accountKey, time.Now())
 		}
 		s.logger.Error("create session token", "error", err)
-		writeAPIError(w, http.StatusInternalServerError, "internal_error", "Oturum oluşturulamadı.")
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", "The session could not be created.")
 		return
 	}
 	expiresAt := time.Now().Add(s.sessionTTL)
@@ -286,7 +286,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			if accountReserved {
 				s.loginAccountLimiter.failure(accountKey, time.Now())
 			}
-			writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", "E-posta veya parola hatalı.")
+			writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", "Incorrect email or password.")
 			return
 		}
 		s.loginIPLimiter.cancel(ipKey, time.Now())
@@ -338,7 +338,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !password.Verify(user.PasswordHash, request.CurrentPassword) {
-		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "Mevcut parola hatalı.")
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "The current password is incorrect.")
 		return
 	}
 	if err := validateNewPassword(request.NewPassword); err != nil {
@@ -346,7 +346,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if request.CurrentPassword == request.NewPassword {
-		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "Yeni parola mevcut paroladan farklı olmalıdır.")
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "The new password must differ from the current password.")
 		return
 	}
 
@@ -357,13 +357,13 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || cookie.Value == "" {
-		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Oturum bulunamadı.")
+		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Session not found.")
 		return
 	}
 	newToken, err := newSessionToken()
 	if err != nil {
 		s.logger.Error("create rotated session token", "error", err)
-		writeAPIError(w, http.StatusInternalServerError, "internal_error", "Oturum oluşturulamadı.")
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", "The session could not be created.")
 		return
 	}
 	expiresAt := time.Now().Add(s.sessionTTL)
@@ -392,7 +392,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 func validateNewPassword(value string) error {
 	if err := password.Validate(value); err != nil {
 		if errors.Is(err, password.ErrTooShort) {
-			return errors.New("Yeni parola en az 12 karakter olmalıdır.")
+			return errors.New("The new password must be at least 12 characters.")
 		}
 		if errors.Is(err, password.ErrTooLong) {
 			return errors.New("Yeni parola en fazla 128 karakter olabilir.")
@@ -710,11 +710,11 @@ func (s *Server) handleCreateCertificate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !s.acmeConfigured() {
-		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış. QUIETGATEWAY_CLOUDFLARE_API_TOKEN değişkenini ayarlayın.")
+		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS validation is not configured. Set QUIETGATEWAY_CLOUDFLARE_API_TOKEN.")
 		return
 	}
 	if s.dataDir == "" {
-		writeAPIError(w, http.StatusInternalServerError, "certificate_storage_unavailable", "Sertifika veri dizini yapılandırılmamış.")
+		writeAPIError(w, http.StatusInternalServerError, "certificate_storage_unavailable", "Certificate data directory is not configured.")
 		return
 	}
 
@@ -756,7 +756,7 @@ func (s *Server) handleDeleteCertificate(w http.ResponseWriter, r *http.Request)
 	}
 	if err := s.store.DeleteCertificate(r.Context(), id); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			writeAPIError(w, http.StatusConflict, "certificate_in_use", "Sertifika bir proxy host tarafından kullanılıyor; önce host atamasını kaldırın.")
+			writeAPIError(w, http.StatusConflict, "certificate_in_use", "The certificate is used by a proxy host; remove the host assignment first.")
 			return
 		}
 		s.storeError(w, "delete certificate", err)
@@ -776,11 +776,11 @@ func (s *Server) handleRenewCertificate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !s.acmeConfigured() {
-		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış.")
+		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS validation is not configured.")
 		return
 	}
 	if s.dataDir == "" {
-		writeAPIError(w, http.StatusInternalServerError, "certificate_storage_unavailable", "Sertifika veri dizini yapılandırılmamış.")
+		writeAPIError(w, http.StatusInternalServerError, "certificate_storage_unavailable", "Certificate data directory is not configured.")
 		return
 	}
 
@@ -894,7 +894,7 @@ func (s *Server) RenewCertificates(ctx context.Context) error {
 
 func (s *Server) writeCertificateIssueError(w http.ResponseWriter, err error) {
 	if errors.Is(err, certificate.ErrProviderNotConfigured) {
-		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS doğrulaması yapılandırılmamış.")
+		writeAPIError(w, http.StatusServiceUnavailable, "acme_not_configured", "Cloudflare ACME DNS validation is not configured.")
 		return
 	}
 	// The full provider error (paths, account addresses, URLs) stays in the
@@ -902,7 +902,7 @@ func (s *Server) writeCertificateIssueError(w http.ResponseWriter, err error) {
 	// certificate record keeps the redacted detail via
 	// recordCertificateFailure so the panel still shows what went wrong.
 	s.logger.Warn("certificate issuance failed", "error", err)
-	writeAPIError(w, http.StatusBadGateway, "certificate_issue_failed", "Sertifika işlemi başarısız; ayrıntılar için sunucu günlüklerini ve sertifikanın son hata kaydını kontrol edin.")
+	writeAPIError(w, http.StatusBadGateway, "certificate_issue_failed", "Certificate issuance failed; check the server logs and the certificate's last error for details.")
 }
 
 // certificateErrorMessage turns an issuance failure into a client-facing
@@ -1295,11 +1295,11 @@ func receiveImportUpload(w http.ResponseWriter, r *http.Request, requireHosts bo
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportUploadSize+(2<<20))
 	reader, err := r.MultipartReader()
 	if err != nil {
-		return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Dosya yükleme isteği multipart/form-data olmalıdır.", err: err}
+		return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "File upload requests must use multipart/form-data.", err: err}
 	}
 	file, err := os.CreateTemp("", "quietgateway-import-*.sqlite")
 	if err != nil {
-		return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "Geçici dosya oluşturulamadı.", err: err}
+		return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "The temporary file could not be created.", err: err}
 	}
 	filePath := file.Name()
 	success := false
@@ -1324,7 +1324,7 @@ func receiveImportUpload(w http.ResponseWriter, r *http.Request, requireHosts bo
 		case "file":
 			if haveFile {
 				_ = part.Close()
-				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Yalnızca bir veritabanı dosyası yüklenebilir."}
+				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Only one database file may be uploaded."}
 			}
 			written, copyErr := io.Copy(file, io.LimitReader(part, maxImportUploadSize+1))
 			_ = part.Close()
@@ -1332,16 +1332,16 @@ func receiveImportUpload(w http.ResponseWriter, r *http.Request, requireHosts bo
 				return importUpload{}, importReadError(copyErr)
 			}
 			if written == 0 {
-				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Yüklenen veritabanı dosyası boş."}
+				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "The uploaded database file is empty."}
 			}
 			if written > maxImportUploadSize {
-				return importUpload{}, &importUploadError{status: http.StatusRequestEntityTooLarge, code: "request_too_large", message: "Veritabanı dosyası izin verilen boyutu aşıyor."}
+				return importUpload{}, &importUploadError{status: http.StatusRequestEntityTooLarge, code: "request_too_large", message: "The database file exceeds the allowed size."}
 			}
 			if err := file.Sync(); err != nil {
-				return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "Geçici dosya kaydedilemedi.", err: err}
+				return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "The temporary file could not be saved.", err: err}
 			}
 			if err := file.Close(); err != nil {
-				return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "Geçici dosya kapatılamadı.", err: err}
+				return importUpload{}, &importUploadError{status: http.StatusInternalServerError, code: "import_storage_failed", message: "The temporary file could not be closed.", err: err}
 			}
 			haveFile = true
 		case "hostIds":
@@ -1351,16 +1351,16 @@ func receiveImportUpload(w http.ResponseWriter, r *http.Request, requireHosts bo
 				return importUpload{}, importReadError(readErr)
 			}
 			if len(data) > 1<<20 {
-				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Seçilen host listesi izin verilen boyutu aşıyor."}
+				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "The selected host list exceeds the allowed size."}
 			}
 			var parsed []int64
 			if err := json.Unmarshal(data, &parsed); err != nil {
-				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Seçilen host listesi geçersiz.", err: err}
+				return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "The selected host list is invalid.", err: err}
 			}
 			seen := make(map[int64]bool, len(parsed))
 			for _, id := range parsed {
 				if id <= 0 {
-					return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Seçilen host numarası geçersiz."}
+					return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "A selected host number is invalid."}
 				}
 				if seen[id] {
 					continue
@@ -1373,10 +1373,10 @@ func receiveImportUpload(w http.ResponseWriter, r *http.Request, requireHosts bo
 		}
 	}
 	if !haveFile {
-		return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Yüklenecek Nginx Proxy Manager veritabanı dosyası bulunamadı."}
+		return importUpload{}, &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "No Nginx Proxy Manager database file was provided."}
 	}
 	if requireHosts && len(hostIDs) == 0 {
-		return importUpload{}, &importUploadError{status: http.StatusUnprocessableEntity, code: "validation_error", message: "İçe aktarılacak en az bir proxy host seçmelisiniz."}
+		return importUpload{}, &importUploadError{status: http.StatusUnprocessableEntity, code: "validation_error", message: "Select at least one proxy host to import."}
 	}
 	success = true
 	return importUpload{
@@ -1389,9 +1389,9 @@ func receiveImportUpload(w http.ResponseWriter, r *http.Request, requireHosts bo
 func importReadError(err error) error {
 	var maxBytesError *http.MaxBytesError
 	if errors.As(err, &maxBytesError) {
-		return &importUploadError{status: http.StatusRequestEntityTooLarge, code: "request_too_large", message: "Yükleme isteği izin verilen boyutu aşıyor."}
+		return &importUploadError{status: http.StatusRequestEntityTooLarge, code: "request_too_large", message: "The upload exceeds the allowed size."}
 	}
-	return &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "Yükleme isteği okunamadı.", err: err}
+	return &importUploadError{status: http.StatusBadRequest, code: "invalid_import_request", message: "The upload could not be read.", err: err}
 }
 
 func writeImportUploadError(w http.ResponseWriter, err error) {
@@ -1445,7 +1445,7 @@ func (s *Server) handlePreviewNPMImport(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleCommitNPMImport(w http.ResponseWriter, r *http.Request) {
 	if s.dataDir == "" {
-		writeAPIError(w, http.StatusInternalServerError, "import_storage_failed", "Sertifika veri dizini yapılandırılmamış.")
+		writeAPIError(w, http.StatusInternalServerError, "import_storage_failed", "Certificate data directory is not configured.")
 		return
 	}
 	upload, err := receiveImportUpload(w, r, true)
@@ -1494,7 +1494,7 @@ func (s *Server) handleNginxStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleNginxReload(w http.ResponseWriter, r *http.Request) {
 	if s.nginx == nil || !s.nginx.Enabled() {
-		writeAPIError(w, http.StatusBadRequest, "nginx_disabled", "Nginx yönetimi kapalı.")
+		writeAPIError(w, http.StatusBadRequest, "nginx_disabled", "Nginx management is disabled.")
 		return
 	}
 
@@ -1556,11 +1556,11 @@ func (s *Server) applyNginx(ctx context.Context) string {
 	hosts, err := s.store.ListProxyHosts(applyCtx)
 	if err != nil {
 		s.logger.Error("list proxy hosts for nginx apply", "error", err)
-		return "Proxy host kaydedildi; ancak Nginx yapılandırması üretilemedi."
+		return "The proxy host was saved; however, the Nginx configuration could not be generated."
 	}
 	if err := s.nginx.Apply(applyCtx, hosts); err != nil {
 		s.logger.Error("apply nginx configuration", "error", err)
-		return "Kayıt tamamlandı; ancak Nginx yapılandırması uygulanamadı: " + err.Error()
+		return "Saved; however, the Nginx configuration could not be applied: " + err.Error()
 	}
 	return ""
 }
@@ -1569,7 +1569,7 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(sessionCookieName)
 		if err != nil || cookie.Value == "" {
-			writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Oturum açmanız gerekiyor.")
+			writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Please sign in.")
 			return
 		}
 
@@ -1577,7 +1577,7 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		if err != nil {
 			if !errors.Is(err, store.ErrNotFound) {
 				s.logger.Error("resolve session", "error", err)
-				writeAPIError(w, http.StatusInternalServerError, "internal_error", "Oturum doğrulanamadı.")
+				writeAPIError(w, http.StatusInternalServerError, "internal_error", "Session could not be verified.")
 				return
 			}
 			s.clearSessionCookie(w)
@@ -1594,11 +1594,11 @@ func (s *Server) requirePasswordChanged(next http.HandlerFunc) http.HandlerFunc 
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := userFromContext(r.Context())
 		if !ok {
-			writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Oturum açmanız gerekiyor.")
+			writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Please sign in.")
 			return
 		}
 		if user.MustChangePassword {
-			writeAPIError(w, http.StatusPreconditionRequired, "password_change_required", "Devam etmeden önce parolanızı değiştirmelisiniz.")
+			writeAPIError(w, http.StatusPreconditionRequired, "password_change_required", "You must change your password before continuing.")
 			return
 		}
 		next(w, r)
@@ -1611,7 +1611,7 @@ func (s *Server) withStateChange(next http.HandlerFunc) http.HandlerFunc {
 		if origin != "" {
 			parsed, err := url.Parse(origin)
 			if err != nil || !strings.EqualFold(parsed.Host, r.Host) {
-				writeAPIError(w, http.StatusForbidden, "invalid_origin", "İstek kaynağı doğrulanamadı.")
+				writeAPIError(w, http.StatusForbidden, "invalid_origin", "The request origin could not be verified.")
 				return
 			}
 		}
@@ -1696,7 +1696,7 @@ func (s *Server) recoverPanic(next http.Handler) http.Handler {
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				s.logger.Error("panic recovered", "error", recovered)
-				writeAPIError(w, http.StatusInternalServerError, "internal_error", "Beklenmeyen bir hata oluştu.")
+				writeAPIError(w, http.StatusInternalServerError, "internal_error", "An unexpected error occurred.")
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -1706,9 +1706,9 @@ func (s *Server) recoverPanic(next http.Handler) http.Handler {
 func (s *Server) storeError(w http.ResponseWriter, operation string, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeAPIError(w, http.StatusNotFound, "not_found", "Kayıt bulunamadı.")
+		writeAPIError(w, http.StatusNotFound, "not_found", "Record not found.")
 	case errors.Is(err, store.ErrConflict):
-		writeAPIError(w, http.StatusConflict, "conflict", "Bu domain başka bir proxy host tarafından kullanılıyor.")
+		writeAPIError(w, http.StatusConflict, "conflict", "This domain is already used by another proxy host.")
 	default:
 		s.internalError(w, operation, err)
 	}
@@ -1716,7 +1716,7 @@ func (s *Server) storeError(w http.ResponseWriter, operation string, err error) 
 
 func (s *Server) internalError(w http.ResponseWriter, operation string, err error) {
 	s.logger.Error(operation, "error", err)
-	writeAPIError(w, http.StatusInternalServerError, "internal_error", "İşlem tamamlanamadı.")
+	writeAPIError(w, http.StatusInternalServerError, "internal_error", "The operation could not be completed.")
 }
 
 type userContextKey struct{}
@@ -1730,7 +1730,7 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	value := r.PathValue("id")
 	id, err := strconv.ParseInt(value, 10, 64)
 	if err != nil || id <= 0 {
-		writeAPIError(w, http.StatusBadRequest, "invalid_id", "Geçersiz kayıt numarası.")
+		writeAPIError(w, http.StatusBadRequest, "invalid_id", "Invalid record ID.")
 		return 0, false
 	}
 	return id, true
@@ -1743,12 +1743,12 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) error {
 
 	if err := decoder.Decode(destination); err != nil {
 		if errors.Is(err, io.EOF) {
-			return errors.New("JSON gövdesi boş olamaz")
+			return errors.New("JSON body must not be empty")
 		}
-		return fmt.Errorf("geçersiz JSON: %w", err)
+		return fmt.Errorf("invalid JSON: %w", err)
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return errors.New("JSON gövdesinde yalnızca bir nesne bulunabilir")
+		return errors.New("JSON body may contain only one object")
 	}
 	return nil
 }
@@ -1756,7 +1756,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) error {
 func writeDecodeError(w http.ResponseWriter, err error) {
 	var maxBytesError *http.MaxBytesError
 	if errors.As(err, &maxBytesError) {
-		writeAPIError(w, http.StatusRequestEntityTooLarge, "request_too_large", "İstek gövdesi izin verilen boyutu aşıyor.")
+		writeAPIError(w, http.StatusRequestEntityTooLarge, "request_too_large", "The request body exceeds the allowed size.")
 		return
 	}
 	writeAPIError(w, http.StatusBadRequest, "invalid_json", err.Error())

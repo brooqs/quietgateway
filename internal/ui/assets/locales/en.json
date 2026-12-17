@@ -338,7 +338,7 @@
     "wg.download": "Download .conf",
     "wg.savedConfirm": "Saved, close",
     "errors.wireguard_unavailable": "WireGuard is not available on this platform or instance.",
-    "errors.wireguard_validation": "The WireGuard configuration is invalid.",
+    "errors.wireguard_validation": "WireGuard validation failed: {detail}",
     "errors.wireguard_conflict": "This peer conflicts with an existing peer.",
     "nav.firewall": "Firewall",
     "topbar.pageFirewall": "Firewall",
@@ -416,6 +416,17 @@
     "errors.wan_unavailable": "WAN management is not available on this platform or instance.",
     "wan.ethernetHelp": "The network interface that carries PPPoE (e.g. ens19).",
     "wan.ifaceUp": "up",
-    "wan.ifaceDown": "down"
+    "wan.ifaceDown": "down",
+    "errors.certificate_issue_failed": "Certificate issuance failed; check the server logs and the certificate's last error for details.",
+    "errors.firewall_validation": "Firewall validation failed: {detail}",
+    "errors.invalid_json": "Invalid JSON: {detail}",
+    "errors.validation_error": "Validation error: {detail}",
+    "errors.nginx_validation_error": "Nginx validation error: {detail}",
+    "errors.nginx_error": "Nginx error: {detail}",
+    "errors.import_error": "Import error: {detail}",
+    "errors.wan_validation": "WAN validation failed: {detail}",
+    "wan.durationDays": "{days}d {hours}h",
+    "wan.durationHours": "{hours}h {minutes}m",
+    "wan.durationMinutes": "{minutes}m {seconds}s"
   }
 }
