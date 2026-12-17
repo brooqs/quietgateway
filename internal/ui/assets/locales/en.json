@@ -413,6 +413,9 @@
     "wan.connectedToast": "PPPoE connection established.",
     "wan.disconnectedToast": "PPPoE connection closed.",
     "wan.disconnectConfirm": "The PPPoE connection will be closed; this machine may lose internet access. Continue?",
-    "errors.wan_unavailable": "WAN management is not available on this platform or instance."
+    "errors.wan_unavailable": "WAN management is not available on this platform or instance.",
+    "wan.ethernetHelp": "The network interface that carries PPPoE (e.g. ens19).",
+    "wan.ifaceUp": "up",
+    "wan.ifaceDown": "down"
   }
 }

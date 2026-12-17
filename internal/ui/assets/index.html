@@ -540,7 +540,10 @@
                 </label>
                 <label>
                   <span data-i18n="wan.ethernet">Ethernet arayüzü</span>
-                  <input id="wanEthernet" type="text" maxlength="15" placeholder="ens19">
+                  <select id="wanEthernet" name="ethernetInterface">
+                    <option value="">—</option>
+                  </select>
+                  <small data-i18n="wan.ethernetHelp">PPPoE'nin çalışacağı ağ arayüzü (ör. ens19).</small>
                 </label>
                 <label>
                   <span data-i18n="wan.ppp">PPP arayüzü</span>

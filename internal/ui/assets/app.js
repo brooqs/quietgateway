@@ -28,6 +28,7 @@
     firewallStatus: null,
     wanConfig: null,
     wanStatus: null,
+    wanInterfaces: [],
   };
 
   const elements = {
@@ -2318,6 +2319,7 @@
       const payload = await api("/api/wan/config");
       state.wanConfig = payload.config || null;
       state.wanStatus = payload.status || null;
+      state.wanInterfaces = Array.isArray(payload.interfaces) ? payload.interfaces : [];
       renderWan();
     } catch (error) {
       if (error.status === 401) {
@@ -2342,7 +2344,7 @@
     if (!supported) return;
 
     elements.wanEnabled.checked = Boolean(cfg.enabled);
-    elements.wanEthernet.value = cfg.ethernetInterface || "";
+    renderWanInterfaces(cfg.ethernetInterface || "");
     elements.wanPPP.value = cfg.pppInterface || "";
     elements.wanUsername.value = cfg.username || "";
     elements.wanPassword.value = "";
@@ -2355,6 +2357,34 @@
     elements.wanUptime.textContent = status.connected ? formatWanUptime(status.uptimeSeconds || 0) : "—";
     elements.wanPasswordState.textContent = status.passwordSet ? t("wan.passwordYes") : t("wan.passwordNo");
     setWanFormError("");
+  }
+
+  function renderWanInterfaces(selected) {
+    const select = elements.wanEthernet;
+    select.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "—";
+    select.appendChild(placeholder);
+    const seen = new Set([""]);
+    for (const iface of state.wanInterfaces) {
+      const option = document.createElement("option");
+      option.value = iface.name;
+      const parts = [iface.name, iface.up ? t("wan.ifaceUp") : t("wan.ifaceDown")];
+      if (Array.isArray(iface.addresses) && iface.addresses.length > 0) {
+        parts.push(iface.addresses.join(", "));
+      }
+      option.textContent = parts.join(" · ");
+      select.appendChild(option);
+      seen.add(iface.name);
+    }
+    if (selected && !seen.has(selected)) {
+      const legacy = document.createElement("option");
+      legacy.value = selected;
+      legacy.textContent = selected;
+      select.appendChild(legacy);
+    }
+    select.value = selected;
   }
 
   function formatWanUptime(seconds) {

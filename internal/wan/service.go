@@ -85,6 +85,21 @@ func (s *Service) Config(ctx context.Context) (model.WANConfig, error) {
 	return cfg, nil
 }
 
+// Interfaces lists candidate ethernet interfaces for the WAN form.
+func (s *Service) Interfaces() ([]InterfaceInfo, error) {
+	if s.backend == nil {
+		return []InterfaceInfo{}, nil
+	}
+	interfaces, err := s.backend.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	if interfaces == nil {
+		interfaces = []InterfaceInfo{}
+	}
+	return interfaces, nil
+}
+
 // Status returns the live WAN status.
 func (s *Service) Status(ctx context.Context) (Status, error) {
 	cfg, err := s.store.GetWANConfig(ctx)

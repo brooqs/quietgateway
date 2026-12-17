@@ -180,10 +180,19 @@ type Status struct {
 	PlatformSupported bool   `json:"platformSupported"`
 }
 
+// InterfaceInfo describes one host network interface for the WAN form.
+type InterfaceInfo struct {
+	Name      string   `json:"name"`
+	Up        bool     `json:"up"`
+	Addresses []string `json:"addresses,omitempty"`
+}
+
 // Backend applies a WAN configuration on the platform and reports link
 // state. The fake backend keeps the logic testable without pppd.
 type Backend interface {
 	Available() error
+	// Interfaces lists candidate ethernet interfaces for the WAN form.
+	Interfaces() ([]InterfaceInfo, error)
 	// Apply writes the pppd peer configuration and chap-secrets block.
 	Apply(cfg model.WANConfig, password string) error
 	// Up starts the pppd call for the managed peer.

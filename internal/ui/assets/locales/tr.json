@@ -413,6 +413,9 @@
     "wan.connectedToast": "PPPoE bağlantısı kuruldu.",
     "wan.disconnectedToast": "PPPoE bağlantısı kesildi.",
     "wan.disconnectConfirm": "PPPoE bağlantısı kesilecek; bu makinenin interneti durabilir. Devam edilsin mi?",
-    "errors.wan_unavailable": "WAN yönetimi bu platformda veya bu kurulumda kullanılamıyor."
+    "errors.wan_unavailable": "WAN yönetimi bu platformda veya bu kurulumda kullanılamıyor.",
+    "wan.ethernetHelp": "PPPoE'nin çalışacağı ağ arayüzü (ör. ens19).",
+    "wan.ifaceUp": "açık",
+    "wan.ifaceDown": "kapalı"
   }
 }

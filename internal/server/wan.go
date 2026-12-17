@@ -33,7 +33,12 @@ func (s *Server) handleWANGetConfig(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "get wan status", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"config": cfg, "status": status})
+	interfaces, err := s.wan.Interfaces()
+	if err != nil {
+		s.logger.Warn("list wan interfaces", "error", err)
+		interfaces = []wan.InterfaceInfo{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"config": cfg, "status": status, "interfaces": interfaces})
 }
 
 func (s *Server) handleWANPutConfig(w http.ResponseWriter, r *http.Request) {

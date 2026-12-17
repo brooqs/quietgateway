@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -55,6 +56,35 @@ func (b *LinuxBackend) peerPath() string {
 
 func (b *LinuxBackend) chapSecretsPath() string {
 	return filepath.Join(b.PPPDir, "chap-secrets")
+}
+
+// Interfaces lists non-loopback host interfaces sorted by name so the
+// form can offer a select instead of free text.
+func (b *LinuxBackend) Interfaces() ([]InterfaceInfo, error) {
+	all, err := net.Interfaces()
+	if err != nil {
+		return nil, fmt.Errorf("list interfaces: %w", err)
+	}
+	result := make([]InterfaceInfo, 0, len(all))
+	for _, iface := range all {
+		if iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		info := InterfaceInfo{
+			Name: iface.Name,
+			Up:   iface.Flags&net.FlagUp != 0,
+		}
+		if addrs, err := iface.Addrs(); err == nil {
+			for _, addr := range addrs {
+				if ipNet, ok := addr.(*net.IPNet); ok {
+					info.Addresses = append(info.Addresses, ipNet.IP.String())
+				}
+			}
+		}
+		result = append(result, info)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
+	return result, nil
 }
 
 // Apply writes the peers file and updates the managed chap-secrets block.

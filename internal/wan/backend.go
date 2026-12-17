@@ -80,6 +80,14 @@ func (f *FakeBackend) State(ctx context.Context, cfg model.WANConfig) (State, er
 	return f.state, nil
 }
 
+// Interfaces lists candidate ethernet interfaces for the WAN form.
+func (f *FakeBackend) Interfaces() ([]InterfaceInfo, error) {
+	return []InterfaceInfo{
+		{Name: "ens18", Up: true, Addresses: []string{"172.16.128.1/24"}},
+		{Name: "ens19", Up: true},
+	}, nil
+}
+
 // Snapshot exposes recorded calls for assertions.
 func (f *FakeBackend) Snapshot() (applied, ups, downs int, lastPass string, lastCfg *model.WANConfig) {
 	f.mu.Lock()
