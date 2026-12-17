@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vishvananda/netlink"
+
 	"github.com/brooqs/quietgateway/internal/model"
 )
 
@@ -127,15 +129,44 @@ func (b *LinuxBackend) Apply(cfg model.WANConfig, password string) error {
 	return nil
 }
 
-// Up starts the pppd call for the managed peer.
+// Up starts the pppd call for the managed peer. It is idempotent: when the
+// managed peer is already running it returns nil, and when another pppd
+// owns the PPP interface it refuses to start a competing session.
 func (b *LinuxBackend) Up(ctx context.Context, cfg model.WANConfig, password string) error {
 	if err := b.Available(); err != nil {
 		return err
+	}
+	if managedPeerRunning() {
+		return nil
+	}
+	if pid := pppInterfacePID(cfg.PPPInterface); pid > 0 && isPPPDProcess(pid) {
+		return fmt.Errorf("PPP interface %s is already managed by another pppd (pid %d)", cfg.PPPInterface, pid)
+	}
+	if cfg.EthernetInterface != "" {
+		if err := ensureEthernetUp(cfg.EthernetInterface); err != nil {
+			return err
+		}
 	}
 	if _, err := exec.LookPath(b.PonPath); err == nil {
 		return runFixed(ctx, b.PonPath, PeerName)
 	}
 	return runFixed(ctx, b.PPPDCallPath, "call", PeerName)
+}
+
+// ensureEthernetUp brings the PPPoE NIC up; after a reboot the interface
+// may still be administratively down because it has no ifupdown stanza.
+func ensureEthernetUp(name string) error {
+	link, err := netlink.LinkByName(name)
+	if err != nil {
+		return fmt.Errorf("find ethernet interface %s: %w", name, err)
+	}
+	if link.Attrs() != nil && link.Attrs().Flags&net.FlagUp != 0 {
+		return nil
+	}
+	if err := netlink.LinkSetUp(link); err != nil {
+		return fmt.Errorf("bring ethernet interface %s up: %w", name, err)
+	}
+	return nil
 }
 
 // Down stops the pppd call.

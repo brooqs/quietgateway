@@ -297,7 +297,9 @@ func (m *Manager) reconcile(ctx context.Context) error {
 
 // RecoverOnBoot evaluates the persisted state at startup: an expired
 // unconfirmed secure transition is rolled back, a live one restarts the
-// in-process rollback timer.
+// in-process rollback timer, and a previously configured firewall
+// re-applies its persisted ruleset because nftables state does not
+// survive a reboot.
 func (m *Manager) RecoverOnBoot(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -305,13 +307,28 @@ func (m *Manager) RecoverOnBoot(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if state.Mode != string(ModeVPN) || !state.SecurePending || state.PendingDeadline == nil {
-		return nil
-	}
-	if m.now().After(*state.PendingDeadline) {
+	pendingVPN := state.Mode == string(ModeVPN) && state.SecurePending && state.PendingDeadline != nil
+	if pendingVPN && m.now().After(*state.PendingDeadline) {
 		return m.revertLocked(ctx, &state)
 	}
-	m.startRollbackTimerLocked(*state.PendingDeadline)
+	// CreatedAt is zero only when no firewall state row exists yet (fresh
+	// install): never apply a ruleset the administrator has not configured.
+	if !state.CreatedAt.IsZero() {
+		input, err := m.buildInput(ctx, &state)
+		if err != nil {
+			return err
+		}
+		ruleset, err := RenderRuleset(input)
+		if err != nil {
+			return err
+		}
+		if err := m.exec.Apply(ctx, ruleset); err != nil {
+			return fmt.Errorf("restore firewall ruleset on boot: %w", err)
+		}
+	}
+	if pendingVPN {
+		m.startRollbackTimerLocked(*state.PendingDeadline)
+	}
 	return nil
 }
 

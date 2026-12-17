@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/store"
@@ -175,6 +176,40 @@ func (s *Service) SaveConfig(ctx context.Context, cfg model.WANConfig, newPasswo
 		return model.WANConfig{}, Status{}, err
 	}
 	return saved, status, nil
+}
+
+// AutoConnect brings the WAN link up at startup when it was left enabled.
+// It retries with a short delay so a booting host has time to bring the
+// uplink interface up; it returns as soon as pppd has been started.
+func (s *Service) AutoConnect(ctx context.Context) {
+	cfg, err := s.store.GetWANConfig(ctx)
+	if err != nil {
+		s.logger.Warn("wan autoconnect: read config", "error", err)
+		return
+	}
+	if !cfg.Enabled {
+		return
+	}
+	if !s.HasPassword() {
+		s.logger.Warn("wan autoconnect: enabled but no stored password")
+		return
+	}
+	for attempt := 1; attempt <= 24; attempt++ {
+		if ctx.Err() != nil {
+			return
+		}
+		if _, err := s.Up(ctx); err == nil {
+			s.logger.Info("wan autoconnect started", "interface", cfg.PPPInterface, "ethernet", cfg.EthernetInterface)
+			return
+		} else {
+			s.logger.Warn("wan autoconnect attempt failed", "attempt", attempt, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
 }
 
 // Up starts the PPPoE link with the saved configuration.

@@ -80,6 +80,12 @@ func TestRenderPeerFile(t *testing.T) {
 		"mru 1492",
 		"unit 0",
 		"defaultroute",
+		"replacedefaultroute",
+		"persist",
+		"lcp-echo-interval 20",
+		"lcp-echo-failure 3",
+		"holdoff 10",
+		"maxfail 0",
 		`rp_pppoe_service "my service"`,
 	} {
 		if !strings.Contains(rendered, expected) {
@@ -90,6 +96,27 @@ func TestRenderPeerFile(t *testing.T) {
 	rendered, _ = RenderPeerFile(cfg)
 	if !strings.Contains(rendered, "nodefaultroute") {
 		t.Fatal("nodefaultroute expected when DefaultRoute is false")
+	}
+	if strings.Contains(rendered, "replacedefaultroute") {
+		t.Fatal("replacedefaultroute must not be present when DefaultRoute is false")
+	}
+}
+
+func TestManagedPPPDCommandDetection(t *testing.T) {
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"/usr/sbin/pppd", "call", "quietgateway-wan"}, true},
+		{[]string{"pppd", "call", "quietgateway-wan", "nodetach"}, true},
+		{[]string{"/usr/sbin/pppd", "call", "dsl-provider"}, false},
+		{[]string{"/usr/sbin/pppd"}, false},
+		{[]string{"/usr/bin/ping", "call", "quietgateway-wan"}, false},
+	}
+	for _, tc := range cases {
+		if got := isManagedPPPDCommand(tc.args); got != tc.want {
+			t.Fatalf("isManagedPPPDCommand(%v) = %v, want %v", tc.args, got, tc.want)
+		}
 	}
 }
 
@@ -198,6 +225,37 @@ func TestServiceUpRequiresPasswordAndHonoursError(t *testing.T) {
 	backend.SetUpError(context.DeadlineExceeded)
 	if _, err := service.Up(ctx); err == nil {
 		t.Fatal("Up must surface backend error")
+	}
+}
+
+func TestAutoConnectStartsEnabledLink(t *testing.T) {
+	service, backend, _ := newService(t)
+	ctx := context.Background()
+
+	cfg := validConfig()
+	cfg.Enabled = false
+	if _, _, err := service.SaveConfig(ctx, cfg, "secretpw"); err != nil {
+		t.Fatalf("save disabled config: %v", err)
+	}
+	enabled := validConfig()
+	enabled.Enabled = true
+	if err := service.store.SaveWANConfig(ctx, enabled); err != nil {
+		t.Fatalf("save enabled config: %v", err)
+	}
+	service.AutoConnect(ctx)
+	_, ups, _, lastPass, _ := backend.Snapshot()
+	if ups != 1 || lastPass != "secretpw" {
+		t.Fatalf("autoconnect must start once with stored password: ups=%d pass=%q", ups, lastPass)
+	}
+
+	// Disabled config must not start anything.
+	disabledService, disabledBackend, _ := newService(t)
+	if _, _, err := disabledService.SaveConfig(ctx, cfg, "secretpw"); err != nil {
+		t.Fatalf("save disabled config: %v", err)
+	}
+	disabledService.AutoConnect(ctx)
+	if _, ups, _, _, _ := disabledBackend.Snapshot(); ups != 0 {
+		t.Fatalf("disabled config must not autoconnect, ups=%d", ups)
 	}
 }
 

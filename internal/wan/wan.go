@@ -111,9 +111,17 @@ func RenderPeerFile(cfg model.WANConfig) (string, error) {
 	fmt.Fprintf(&b, "unit %s\n", pppUnit(cfg.PPPInterface))
 	if cfg.DefaultRoute {
 		b.WriteString("defaultroute\n")
+		b.WriteString("replacedefaultroute\n")
 	} else {
 		b.WriteString("nodefaultroute\n")
 	}
+	// Keep the link alive across ISP drops and renegotiation without a
+	// manual reconnect from the panel.
+	b.WriteString("persist\n")
+	b.WriteString("lcp-echo-interval 20\n")
+	b.WriteString("lcp-echo-failure 3\n")
+	b.WriteString("holdoff 10\n")
+	b.WriteString("maxfail 0\n")
 	if cfg.ServiceName != "" {
 		fmt.Fprintf(&b, "rp_pppoe_service \"%s\"\n", escapeQuoted(cfg.ServiceName))
 	}

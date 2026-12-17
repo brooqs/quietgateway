@@ -171,6 +171,9 @@ func run() error {
 			wanService = wan.NewService(database, wanBackend, cfg.DataDir, logger)
 		}
 	}
+	if wanService != nil {
+		go wanService.AutoConnect(ctx)
+	}
 
 	appServer := server.New(server.Options{
 		Store:             database,

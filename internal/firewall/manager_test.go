@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -310,6 +311,49 @@ func TestVPNTransitionRollsBackWhenUnconfirmed(t *testing.T) {
 	applied, _, _ := exec.snapshot()
 	if applied < 2 {
 		t.Fatalf("rollback must re-apply the local ruleset, applies=%d", applied)
+	}
+}
+
+func TestRecoverOnBootReappliesPersistedRuleset(t *testing.T) {
+	manager, exec, store, _ := newTestManager(t)
+	ctx := context.Background()
+
+	// A fresh install (no saved state) must not apply anything at boot.
+	if err := manager.RecoverOnBoot(ctx); err != nil {
+		t.Fatalf("recover fresh install: %v", err)
+	}
+	if applied, _, _ := exec.snapshot(); applied != 0 {
+		t.Fatalf("fresh install must not apply ruleset, applied=%d", applied)
+	}
+
+	// Persisted local gateway state must be re-applied after a reboot.
+	now := time.Now().UTC()
+	configured := model.FirewallState{
+		Mode:              "local",
+		SSHPort:           22,
+		AllowedNetworks:   []string{"172.16.128.0/24"},
+		AllowedInterfaces: []string{"ens18", "tailscale0"},
+		NATInterface:      "ppp0",
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}
+	if err := store.SaveFirewallState(ctx, configured); err != nil {
+		t.Fatalf("save state: %v", err)
+	}
+	if err := manager.RecoverOnBoot(ctx); err != nil {
+		t.Fatalf("recover configured state: %v", err)
+	}
+	applied, _, _ := exec.snapshot()
+	if applied != 1 {
+		t.Fatalf("configured firewall must re-apply once on boot, applied=%d", applied)
+	}
+	exec.mu.Lock()
+	ruleset := exec.applied[0]
+	exec.mu.Unlock()
+	for _, expected := range []string{`iifname "ens18" accept`, "172.16.128.0/24", `oifname "ppp0" masquerade`} {
+		if !strings.Contains(ruleset, expected) {
+			t.Fatalf("restored ruleset missing %q:\n%s", expected, ruleset)
+		}
 	}
 }
 
