@@ -630,6 +630,32 @@
           </div>
 
           <div id="hsContent" hidden>
+            <div class="panel settings-card hs-wizard">
+              <h3 data-i18n="hs.wizardTitle">Mesh kurulum sihirbazı</h3>
+              <p class="muted" data-i18n="hs.wizardHelp">İki kurulum modelinden birini seçin. Her iki modelde de Headscale merkezi VPS'te çalışır; fark, QuietGateway'nin nerede çalıştığı ve lab ağını tünele kimin yayınladığıdır.</p>
+              <div class="hs-modes">
+                <div class="hs-mode">
+                  <h4 data-i18n="hs.modeLabTitle">1. Lab ağ geçidi (CGNAT arkası)</h4>
+                  <p class="muted" data-i18n="hs.modeLabText">QuietGateway lab'ınızda çalışır. Lab subnet'ini Tailscale üzerinden yayınlar ve Headscale'deki rotayı otomatik onaylar; dışarıdan gelen trafik VPS üzerinden bu subnet'e ulaşır.</p>
+                  <label>
+                    <span data-i18n="hs.labSubnet">Lab subnet (CIDR)</span>
+                    <input id="hsLabSubnet" type="text" value="172.16.128.0/24" maxlength="64" autocomplete="off">
+                  </label>
+                  <div class="dialog__actions dialog__actions--start">
+                    <button id="hsAdvertiseButton" class="button button--primary" type="button" data-i18n="hs.advertise">Subnet'i yayınla ve onayla</button>
+                  </div>
+                  <p id="hsLocalStatus" class="muted hs-local-status"></p>
+                </div>
+                <div class="hs-mode">
+                  <h4 data-i18n="hs.modeVpsTitle">2. VPS merkez (normal router)</h4>
+                  <p class="muted" data-i18n="hs.modeVpsText">QuietGateway VPS'te çalışır; lab tarafında yalnızca bir client gerekir. Preauth key üretin, komuta lab subnet'ini ekleyin ve lab cihazında çalıştırın; ardından node detayından rotayı onaylayın.</p>
+                  <div class="dialog__actions dialog__actions--start">
+                    <button id="hsModeRegisterButton" class="button button--secondary" type="button" data-i18n="hs.modeVpsButton">Node kaydet / komut üret</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div class="settings-grid">
               <div class="panel settings-card">
                 <h3 data-i18n="hs.overviewTitle">Genel bakış</h3>
@@ -1060,6 +1086,11 @@
           <label class="checkbox-inline">
             <input id="hsRegisterEphemeral" type="checkbox">
             <span data-i18n="hs.registerEphemeral">Geçici node (ephemeral)</span>
+          </label>
+          <label>
+            <span data-i18n="hs.registerRoutes">Lab subnet (opsiyonel)</span>
+            <input id="hsRegisterRoutes" type="text" maxlength="128" placeholder="172.16.128.0/24" autocomplete="off">
+            <small data-i18n="hs.registerRoutesHelp">Doldurulursa komuta --advertise-routes eklenir; cihaz subnet router olarak katılır.</small>
           </label>
           <p id="hsRegisterError" class="form-error" role="alert" hidden></p>
           <div class="dialog__actions">

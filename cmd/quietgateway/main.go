@@ -20,6 +20,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/config"
 	"github.com/brooqs/quietgateway/internal/firewall"
 	"github.com/brooqs/quietgateway/internal/headscale"
+	"github.com/brooqs/quietgateway/internal/mesh"
 	"github.com/brooqs/quietgateway/internal/nginx"
 	"github.com/brooqs/quietgateway/internal/npmimport"
 	"github.com/brooqs/quietgateway/internal/password"
@@ -180,6 +181,7 @@ func run() error {
 	}
 
 	headscaleService := headscale.NewService(database, cfg.DataDir, logger)
+	meshService := mesh.NewService()
 
 	appServer := server.New(server.Options{
 		Store:             database,
@@ -197,6 +199,7 @@ func run() error {
 		Firewall:          firewallManager,
 		WAN:               wanService,
 		Headscale:         headscaleService,
+		Mesh:              meshService,
 	})
 	startCertificateRenewal(ctx, appServer, logger)
 

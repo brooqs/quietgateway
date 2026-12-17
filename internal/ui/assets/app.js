@@ -36,6 +36,7 @@
     headscaleEditingNode: null,
     headscaleConfigOpen: false,
     headscaleRegisterResult: null,
+    meshStatus: null,
   };
 
   const elements = {
@@ -113,6 +114,7 @@
     hsRegisterExpiration: document.querySelector("#hsRegisterExpiration"),
     hsRegisterReusable: document.querySelector("#hsRegisterReusable"),
     hsRegisterEphemeral: document.querySelector("#hsRegisterEphemeral"),
+    hsRegisterRoutes: document.querySelector("#hsRegisterRoutes"),
     hsRegisterError: document.querySelector("#hsRegisterError"),
     hsRegisterCancel: document.querySelector("#hsRegisterCancel"),
     hsRegisterSubmit: document.querySelector("#hsRegisterSubmit"),
@@ -121,6 +123,10 @@
     hsRegisterKey: document.querySelector("#hsRegisterKey"),
     hsRegisterCopy: document.querySelector("#hsRegisterCopy"),
     hsRegisterDone: document.querySelector("#hsRegisterDone"),
+    hsLabSubnet: document.querySelector("#hsLabSubnet"),
+    hsAdvertiseButton: document.querySelector("#hsAdvertiseButton"),
+    hsLocalStatus: document.querySelector("#hsLocalStatus"),
+    hsModeRegisterButton: document.querySelector("#hsModeRegisterButton"),
     userVersion: document.querySelector("#userVersion"),
     pageTitle: document.querySelector("#pageTitle"),
     hostsSection: document.querySelector("#hostsSection"),
@@ -582,6 +588,7 @@
     state.headscaleEditingNode = null;
     state.headscaleConfigOpen = false;
     state.headscaleRegisterResult = null;
+    state.meshStatus = null;
     state.activeSection = "hosts";
     state.passwordChangeRequired = false;
     elements.dashboardView.hidden = true;
@@ -2576,6 +2583,7 @@
         state.headscaleOverview = null;
         state.headscaleNodes = [];
         state.headscaleUsers = [];
+        state.meshStatus = null;
         renderHeadscale();
         return;
       }
@@ -2583,17 +2591,20 @@
         state.headscaleOverview = null;
         state.headscaleNodes = [];
         state.headscaleUsers = [];
+        state.meshStatus = null;
         renderHeadscale();
         return;
       }
-      const [overviewPayload, nodesPayload, usersPayload] = await Promise.all([
+      const [overviewPayload, nodesPayload, usersPayload, localPayload] = await Promise.all([
         api("/api/headscale/overview"),
         api("/api/headscale/nodes"),
         api("/api/headscale/users"),
+        api("/api/headscale/local"),
       ]);
       state.headscaleOverview = overviewPayload.overview || null;
       state.headscaleNodes = Array.isArray(nodesPayload.nodes) ? nodesPayload.nodes : [];
       state.headscaleUsers = Array.isArray(usersPayload.users) ? usersPayload.users : [];
+      state.meshStatus = localPayload.status || null;
       renderHeadscale();
     } catch (error) {
       if (error.status === 401) {
@@ -2679,6 +2690,66 @@
 
     renderHeadscaleUsers();
     renderHeadscaleNodes();
+    renderLocalMeshStatus();
+  }
+
+  function renderLocalMeshStatus() {
+    const local = state.meshStatus;
+    if (!local || !local.installed) {
+      elements.hsLocalStatus.textContent = t("hs.localMissing");
+      elements.hsAdvertiseButton.disabled = true;
+      return;
+    }
+    elements.hsAdvertiseButton.disabled = false;
+    const ips = Array.isArray(local.tailscaleIps) ? local.tailscaleIps.join(", ") : "";
+    const routes = Array.isArray(local.advertisedRoutes) && local.advertisedRoutes.length > 0
+      ? local.advertisedRoutes.join(", ")
+      : "—";
+    const stateLabel = local.connected ? t("hs.localConnected") : t("hs.localDisconnected");
+    elements.hsLocalStatus.textContent = t("hs.localStatus", {
+      hostname: local.hostname || "—",
+      ips: ips || "—",
+      state: stateLabel,
+      routes,
+    });
+  }
+
+  async function advertiseLocalRoutes() {
+    const raw = elements.hsLabSubnet.value
+      .split(/[\n,]+/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (raw.length === 0) {
+      showToast(t("hs.subnetRequired"), "error");
+      return;
+    }
+    elements.hsAdvertiseButton.disabled = true;
+    try {
+      const payload = await api("/api/headscale/local/advertise", {
+        method: "POST",
+        body: JSON.stringify({ routes: raw }),
+      });
+      state.meshStatus = payload.mesh || state.meshStatus;
+      if (payload.node) {
+        const index = state.headscaleNodes.findIndex((node) => node.id === payload.node.id);
+        if (index >= 0) state.headscaleNodes[index] = payload.node;
+      }
+      renderHeadscale();
+      if (payload.node) {
+        showToast(t("hs.advertisedToast", { routes: (payload.routes || raw).join(", ") }), "success");
+      } else {
+        showToast(t("hs.advertisedNoNodeToast"), "error");
+      }
+      await reloadHeadscale();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    } finally {
+      renderLocalMeshStatus();
+    }
   }
 
   function renderHeadscaleUsers() {
@@ -2993,6 +3064,7 @@
     elements.hsRegisterExpiration.value = "24h";
     elements.hsRegisterReusable.checked = false;
     elements.hsRegisterEphemeral.checked = false;
+    elements.hsRegisterRoutes.value = "";
     elements.hsRegisterForm.hidden = false;
     elements.hsRegisterResult.hidden = true;
     elements.hsRegisterCommand.value = "";
@@ -3018,6 +3090,10 @@
     }
     elements.hsRegisterSubmit.disabled = true;
     try {
+      const routes = elements.hsRegisterRoutes.value
+        .split(/[\n,]+/)
+        .map((value) => value.trim())
+        .filter(Boolean);
       const payload = await api("/api/headscale/register", {
         method: "POST",
         body: JSON.stringify({
@@ -3025,6 +3101,7 @@
           reusable: elements.hsRegisterReusable.checked,
           ephemeral: elements.hsRegisterEphemeral.checked,
           expiration: elements.hsRegisterExpiration.value,
+          routes,
         }),
       });
       state.headscaleRegisterResult = payload;
@@ -3147,6 +3224,8 @@
   elements.hsRegisterCloseIcon.addEventListener("click", closeHeadscaleRegister);
   elements.hsRegisterDone.addEventListener("click", closeHeadscaleRegister);
   elements.hsRegisterCopy.addEventListener("click", copyHeadscaleCommand);
+  elements.hsModeRegisterButton.addEventListener("click", openHeadscaleRegister);
+  elements.hsAdvertiseButton.addEventListener("click", advertiseLocalRoutes);
   elements.hsNodeDialog.addEventListener("click", (event) => {
     if (event.target === elements.hsNodeDialog) closeHeadscaleNode();
   });

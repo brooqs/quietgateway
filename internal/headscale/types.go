@@ -177,9 +177,10 @@ type Overview struct {
 
 // RegisterResult is returned after minting a preauth key for a new node.
 type RegisterResult struct {
-	Key     string `json:"key"`
-	Command string `json:"command"`
-	User    string `json:"user"`
+	Key     string   `json:"key"`
+	Command string   `json:"command"`
+	User    string   `json:"user"`
+	Routes  []string `json:"routes"`
 }
 
 func keyPrefix(value string) string {

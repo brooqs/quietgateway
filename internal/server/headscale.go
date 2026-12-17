@@ -1,12 +1,15 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/brooqs/quietgateway/internal/headscale"
+	"github.com/brooqs/quietgateway/internal/mesh"
 )
 
 type headscaleConfigRequest struct {
@@ -25,10 +28,15 @@ type headscaleRoutesRequest struct {
 }
 
 type headscaleRegisterRequest struct {
-	User       string `json:"user"`
-	Reusable   bool   `json:"reusable"`
-	Ephemeral  bool   `json:"ephemeral"`
-	Expiration string `json:"expiration"`
+	User       string   `json:"user"`
+	Reusable   bool     `json:"reusable"`
+	Ephemeral  bool     `json:"ephemeral"`
+	Expiration string   `json:"expiration"`
+	Routes     []string `json:"routes"`
+}
+
+type headscaleAdvertiseRequest struct {
+	Routes []string `json:"routes"`
 }
 
 func (s *Server) headscaleAvailable(w http.ResponseWriter) bool {
@@ -254,12 +262,142 @@ func (s *Server) handleHeadscaleRegisterNode(w http.ResponseWriter, r *http.Requ
 		s.writeHeadscaleError(w, "register headscale node", err)
 		return
 	}
-	result, err := s.headscale.RegisterNode(r.Context(), request.User, request.Reusable, request.Ephemeral, lifetime)
+	result, err := s.headscale.RegisterNode(r.Context(), request.User, request.Reusable, request.Ephemeral, lifetime, request.Routes)
 	if err != nil {
 		s.writeHeadscaleError(w, "register headscale node", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, result)
+}
+
+func (s *Server) handleHeadscaleLocalStatus(w http.ResponseWriter, r *http.Request) {
+	if !s.headscaleAvailable(w) {
+		return
+	}
+	status := mesh.Status{Installed: false, TailscaleIPs: []string{}, AdvertisedRoutes: []string{}}
+	if s.mesh != nil {
+		status = s.mesh.Status(r.Context())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": status})
+}
+
+func (s *Server) handleHeadscaleAdvertiseRoutes(w http.ResponseWriter, r *http.Request) {
+	if !s.headscaleAvailable(w) {
+		return
+	}
+	if s.mesh == nil || !s.mesh.Available() {
+		s.writeHeadscaleError(w, "advertise local routes", &headscale.ValidationError{Message: "tailscale is not installed on this host"})
+		return
+	}
+	var request headscaleAdvertiseRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	routes, err := mesh.ValidateRoutes(request.Routes)
+	if err != nil {
+		s.writeHeadscaleError(w, "advertise local routes", &headscale.ValidationError{Message: err.Error()})
+		return
+	}
+	if err := s.mesh.SetAdvertiseRoutes(r.Context(), routes); err != nil {
+		s.writeHeadscaleError(w, "advertise local routes", &headscale.ValidationError{Message: err.Error()})
+		return
+	}
+	localStatus := s.mesh.Status(r.Context())
+	approved, err := s.autoApproveLocalRoutes(r.Context(), localStatus.TailscaleIPs, routes)
+	if err != nil {
+		s.writeHeadscaleError(w, "approve local routes", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"mesh": localStatus, "node": approved, "routes": routes})
+}
+
+// autoApproveLocalRoutes finds the Headscale node matching one of the local
+// tailscale IPs, waits briefly for the advertised routes to reach the
+// control server and approves the union of existing and requested routes.
+func (s *Server) autoApproveLocalRoutes(ctx context.Context, localIPs, routes []string) (*headscale.NodeView, error) {
+	ipSet := map[string]bool{}
+	for _, ip := range localIPs {
+		ipSet[ip] = true
+	}
+	if len(ipSet) == 0 {
+		return nil, nil
+	}
+	findNode := func() (*headscale.NodeView, bool) {
+		nodes, err := s.headscale.Nodes(ctx)
+		if err != nil {
+			return nil, false
+		}
+		for i := range nodes {
+			for _, ip := range nodes[i].IPAddresses {
+				if ipSet[ip] {
+					return &nodes[i], true
+				}
+			}
+		}
+		return nil, false
+	}
+	node, found := findNode()
+	if !found {
+		return nil, nil
+	}
+	routeSet := map[string]bool{}
+	for _, route := range routes {
+		routeSet[route] = true
+	}
+	approvedSet := map[string]bool{}
+	for _, route := range node.ApprovedRoutes {
+		approvedSet[route] = true
+	}
+	availableSet := map[string]bool{}
+	for _, route := range node.AvailableRoutes {
+		availableSet[route] = true
+	}
+	for attempt := 0; attempt < 12; attempt++ {
+		allAvailable := true
+		for route := range routeSet {
+			if !availableSet[route] {
+				allAvailable = false
+				break
+			}
+		}
+		if allAvailable || attempt == 11 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+		refreshed, ok := findNode()
+		if !ok {
+			continue
+		}
+		node = refreshed
+		availableSet = map[string]bool{}
+		for _, route := range node.AvailableRoutes {
+			availableSet[route] = true
+		}
+		approvedSet = map[string]bool{}
+		for _, route := range node.ApprovedRoutes {
+			approvedSet[route] = true
+		}
+	}
+	merged := make([]string, 0, len(approvedSet)+len(routeSet))
+	for route := range approvedSet {
+		merged = append(merged, route)
+	}
+	for route := range routeSet {
+		if !approvedSet[route] {
+			merged = append(merged, route)
+		}
+	}
+	sort.Strings(merged)
+	updated, err := s.headscale.ApproveRoutes(ctx, node.ID, merged)
+	if err != nil {
+		return nil, err
+	}
+	return &updated, nil
 }
 
 func parseHeadscaleLifetime(value string) (time.Duration, error) {

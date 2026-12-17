@@ -25,6 +25,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/certificate"
 	"github.com/brooqs/quietgateway/internal/firewall"
 	"github.com/brooqs/quietgateway/internal/headscale"
+	"github.com/brooqs/quietgateway/internal/mesh"
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/nginx"
 	"github.com/brooqs/quietgateway/internal/npmimport"
@@ -59,6 +60,7 @@ type Options struct {
 	Firewall          *firewall.Manager
 	WAN               *wan.Service
 	Headscale         *headscale.Service
+	Mesh              *mesh.Service
 }
 
 // Server exposes the embedded API and web UI.
@@ -84,6 +86,7 @@ type Server struct {
 	firewall            *firewall.Manager
 	wan                 *wan.Service
 	headscale           *headscale.Service
+	mesh                *mesh.Service
 }
 
 // New creates an HTTP server.
@@ -131,6 +134,7 @@ func New(options Options) *Server {
 		firewall:            options.Firewall,
 		wan:                 options.WAN,
 		headscale:           options.Headscale,
+		mesh:                options.Mesh,
 	}
 }
 
@@ -190,6 +194,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/wan/down", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWANDown))))
 	mux.HandleFunc("GET /api/wan/status", s.requireAuth(s.requirePasswordChanged(s.handleWANStatus)))
 
+	mux.HandleFunc("GET /api/headscale/local", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleLocalStatus)))
+	mux.HandleFunc("POST /api/headscale/local/advertise", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleAdvertiseRoutes))))
 	mux.HandleFunc("GET /api/headscale/status", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleStatus)))
 	mux.HandleFunc("PUT /api/headscale/config", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleUpdateConfig))))
 	mux.HandleFunc("GET /api/headscale/overview", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleOverview)))

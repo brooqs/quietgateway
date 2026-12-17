@@ -237,16 +237,19 @@ func TestRegisterNodeMintsKeyAndCommand(t *testing.T) {
 	if _, err := service.UpdateConfig(ctx, fake.server.URL, "https://mesh.example.com", "hskey-api-good-key", false); err != nil {
 		t.Fatalf("update config: %v", err)
 	}
-	result, err := service.RegisterNode(ctx, "default", true, false, 24*time.Hour)
+	result, err := service.RegisterNode(ctx, "default", true, false, 24*time.Hour, []string{"172.16.128.0/24"})
 	if err != nil {
 		t.Fatalf("register node: %v", err)
 	}
 	if result.Key != "hskey-auth-NEWKEY" {
 		t.Fatalf("unexpected key: %+v", result)
 	}
-	wantCommand := "tailscale up --login-server https://mesh.example.com --authkey hskey-auth-NEWKEY"
+	wantCommand := "tailscale up --login-server https://mesh.example.com --authkey hskey-auth-NEWKEY --advertise-routes=172.16.128.0/24"
 	if result.Command != wantCommand {
 		t.Fatalf("command = %q, want %q", result.Command, wantCommand)
+	}
+	if len(result.Routes) != 1 || result.Routes[0] != "172.16.128.0/24" {
+		t.Fatalf("unexpected routes: %+v", result.Routes)
 	}
 	var sent map[string]any
 	if err := json.Unmarshal([]byte(fake.body), &sent); err != nil {

@@ -525,6 +525,24 @@
     "errors.headscale_validation": "Headscale doğrulaması başarısız: {detail}",
     "errors.headscale_upstream": "Headscale API hatası: {detail}",
     "errors.headscale_not_found": "Headscale kaydı bulunamadı: {detail}",
-    "errors.headscale_conflict": "Headscale çakışması: {detail}"
+    "errors.headscale_conflict": "Headscale çakışması: {detail}",
+    "hs.wizardTitle": "Mesh kurulum sihirbazı",
+    "hs.wizardHelp": "İki kurulum modelinden birini seçin. Her iki modelde de Headscale merkezi VPS'te çalışır; fark, QuietGateway'nin nerede çalıştığı ve lab ağını tünele kimin yayınladığıdır.",
+    "hs.modeLabTitle": "1. Lab ağ geçidi (CGNAT arkası)",
+    "hs.modeLabText": "QuietGateway lab'ınızda çalışır. Lab subnet'ini Tailscale üzerinden yayınlar ve Headscale'deki rotayı otomatik onaylar; dışarıdan gelen trafik VPS üzerinden bu subnet'e ulaşır.",
+    "hs.labSubnet": "Lab subnet (CIDR)",
+    "hs.advertise": "Subnet'i yayınla ve onayla",
+    "hs.advertisedToast": "Subnet yayınlandı ve rota onaylandı: {routes}",
+    "hs.advertisedNoNodeToast": "Subnet yayınlandı; node henüz Headscale'de görünmüyor. Nodes sekmesinden rotayı onaylayın.",
+    "hs.subnetRequired": "En az bir subnet CIDR girin.",
+    "hs.localStatus": "Yerel Tailscale: {hostname} · {ips} · {state} · yayınlanan: {routes}",
+    "hs.localConnected": "bağlı",
+    "hs.localDisconnected": "bağlı değil",
+    "hs.localMissing": "Bu sunucuda tailscale istemcisi bulunamadı; lab ağ geçidi modu için tailscale kurun.",
+    "hs.modeVpsTitle": "2. VPS merkez (normal router)",
+    "hs.modeVpsText": "QuietGateway VPS'te çalışır; lab tarafında yalnızca bir client gerekir. Preauth key üretin, komuta lab subnet'ini ekleyin ve lab cihazında çalıştırın; ardından node detayından rotayı onaylayın.",
+    "hs.modeVpsButton": "Node kaydet / komut üret",
+    "hs.registerRoutes": "Lab subnet (opsiyonel)",
+    "hs.registerRoutesHelp": "Doldurulursa komuta --advertise-routes eklenir; cihaz subnet router olarak katılır."
   }
 }

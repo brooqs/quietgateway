@@ -444,3 +444,11 @@ tbody tr:hover { background: #fafbff; }
 .hs-nodes-card { margin-top: 18px; }
 .hs-route-tag { display: inline-block; margin: 1px 4px 1px 0; padding: 1px 6px; border-radius: 6px; background: var(--surface-muted); font-family: var(--mono); font-size: 0.72rem; }
 .hs-route-tag--approved { color: var(--primary); background: var(--primary-soft, rgba(15, 157, 110, 0.12)); }
+.hs-wizard { margin-bottom: 18px; }
+.hs-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
+.hs-mode { border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
+.hs-mode h4 { margin: 0; font-size: 0.95rem; }
+.hs-mode p { margin: 0; font-size: 0.84rem; }
+.hs-mode .dialog__actions { margin-top: auto; }
+.hs-local-status { font-family: var(--mono); font-size: 0.76rem; }
+@media (max-width: 820px) { .hs-modes { grid-template-columns: 1fr; } }

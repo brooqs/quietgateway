@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -364,23 +365,46 @@ func (s *Service) DeleteNode(ctx context.Context, id string) error {
 	return client.DeleteNode(ctx, id)
 }
 
+// normalizeRoutes validates and normalizes an optional list of IPv4 CIDRs.
+func normalizeRoutes(routes []string, required bool) ([]string, error) {
+	cleaned := make([]string, 0, len(routes))
+	seen := map[string]bool{}
+	for _, route := range routes {
+		route = strings.TrimSpace(route)
+		if route == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(route)
+		if err != nil {
+			return nil, validationErrorf("route %q is not a valid CIDR", route)
+		}
+		if !prefix.Addr().Is4() {
+			return nil, validationErrorf("route %q must be an IPv4 CIDR", route)
+		}
+		normalized := prefix.Masked().String()
+		if strings.HasSuffix(normalized, "/0") {
+			return nil, validationErrorf("route %q is not allowed", route)
+		}
+		if seen[normalized] {
+			continue
+		}
+		seen[normalized] = true
+		cleaned = append(cleaned, normalized)
+	}
+	if required && len(cleaned) == 0 {
+		return nil, validationErrorf("at least one subnet route is required")
+	}
+	return cleaned, nil
+}
+
 // ApproveRoutes replaces the approved subnet routes for a node.
 func (s *Service) ApproveRoutes(ctx context.Context, id string, routes []string) (NodeView, error) {
 	if strings.TrimSpace(id) == "" {
 		return NodeView{}, validationErrorf("node id is required")
 	}
-	cleaned := make([]string, 0, len(routes))
-	seen := map[string]bool{}
-	for _, route := range routes {
-		route = strings.TrimSpace(route)
-		if route == "" || seen[route] {
-			continue
-		}
-		if !strings.Contains(route, "/") {
-			return NodeView{}, validationErrorf("route %q must be a CIDR", route)
-		}
-		seen[route] = true
-		cleaned = append(cleaned, route)
+	cleaned, err := normalizeRoutes(routes, false)
+	if err != nil {
+		return NodeView{}, err
 	}
 	client, _, err := s.requireClient(ctx)
 	if err != nil {
@@ -446,13 +470,19 @@ func (s *Service) DeleteUser(ctx context.Context, name string) error {
 }
 
 // RegisterNode mints a preauth key and renders the tailscale up command.
-func (s *Service) RegisterNode(ctx context.Context, user string, reusable, ephemeral bool, lifetime time.Duration) (RegisterResult, error) {
+// Optional subnet routes are appended as --advertise-routes so a lab host
+// can join directly as a subnet router.
+func (s *Service) RegisterNode(ctx context.Context, user string, reusable, ephemeral bool, lifetime time.Duration, routes []string) (RegisterResult, error) {
 	user = strings.TrimSpace(user)
 	if err := validateName("user name", user); err != nil {
 		return RegisterResult{}, err
 	}
 	if lifetime <= 0 || lifetime > 365*24*time.Hour {
 		return RegisterResult{}, validationErrorf("expiration must be between 1 hour and 365 days")
+	}
+	cleanedRoutes, err := normalizeRoutes(routes, false)
+	if err != nil {
+		return RegisterResult{}, err
 	}
 	client, config, err := s.requireClient(ctx)
 	if err != nil {
@@ -463,7 +493,10 @@ func (s *Service) RegisterNode(ctx context.Context, user string, reusable, ephem
 		return RegisterResult{}, err
 	}
 	command := fmt.Sprintf("tailscale up --login-server %s --authkey %s", config.LoginServer, key.Key)
-	return RegisterResult{Key: key.Key, Command: command, User: user}, nil
+	if len(cleanedRoutes) > 0 {
+		command += " --advertise-routes=" + strings.Join(cleanedRoutes, ",")
+	}
+	return RegisterResult{Key: key.Key, Command: command, User: user, Routes: cleanedRoutes}, nil
 }
 
 // PreAuthKeys lists a user's preauth keys without exposing key values.

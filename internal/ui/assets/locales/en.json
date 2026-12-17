@@ -525,6 +525,24 @@
     "errors.headscale_validation": "Headscale validation failed: {detail}",
     "errors.headscale_upstream": "Headscale API error: {detail}",
     "errors.headscale_not_found": "Headscale record not found: {detail}",
-    "errors.headscale_conflict": "Headscale conflict: {detail}"
+    "errors.headscale_conflict": "Headscale conflict: {detail}",
+    "hs.wizardTitle": "Mesh setup wizard",
+    "hs.wizardHelp": "Pick one of two deployment models. In both, Headscale runs on the VPS; the difference is where QuietGateway runs and which side advertises the lab network into the tunnel.",
+    "hs.modeLabTitle": "1. Lab gateway (behind CGNAT)",
+    "hs.modeLabText": "QuietGateway runs in your lab. It advertises the lab subnet over Tailscale and approves the route in Headscale automatically; external traffic reaches that subnet through the VPS.",
+    "hs.labSubnet": "Lab subnet (CIDR)",
+    "hs.advertise": "Advertise subnet and approve",
+    "hs.advertisedToast": "Subnet advertised and route approved: {routes}",
+    "hs.advertisedNoNodeToast": "Subnet advertised, but the node is not visible in Headscale yet. Approve the route from the Nodes tab.",
+    "hs.subnetRequired": "Enter at least one subnet CIDR.",
+    "hs.localStatus": "Local Tailscale: {hostname} · {ips} · {state} · advertised: {routes}",
+    "hs.localConnected": "connected",
+    "hs.localDisconnected": "disconnected",
+    "hs.localMissing": "Tailscale client was not found on this host; install tailscale for the lab gateway mode.",
+    "hs.modeVpsTitle": "2. VPS center (normal router)",
+    "hs.modeVpsText": "QuietGateway runs on the VPS; the lab only needs a client. Mint a preauth key, include the lab subnet in the command and run it on the lab device, then approve the route from the node detail.",
+    "hs.modeVpsButton": "Register node / generate command",
+    "hs.registerRoutes": "Lab subnet (optional)",
+    "hs.registerRoutesHelp": "When set, --advertise-routes is appended and the device joins as a subnet router."
   }
 }
