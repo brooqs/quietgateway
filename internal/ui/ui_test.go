@@ -100,6 +100,40 @@ func TestBundledLocalesAndHTMLKeysStaySynchronized(t *testing.T) {
 	}
 }
 
+func TestElementsObjectCoversEveryUsageAndID(t *testing.T) {
+	appJS, err := embeddedAssets.ReadFile("assets/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+	indexHTML, err := embeddedAssets.ReadFile("assets/index.html")
+	if err != nil {
+		t.Fatalf("read index.html: %v", err)
+	}
+	app := string(appJS)
+	html := string(indexHTML)
+
+	// Every elements.<key> usage must be defined in the elements object and
+	// every queried ID must exist in index.html. A missing definition makes
+	// the whole IIFE throw at load time (regression: navFirewall and
+	// userVersion were used before being defined, breaking the panel).
+	definedBlock := regexp.MustCompile(`(?s)const elements = \{(.*?)\n  \};`).FindStringSubmatch(app)
+	if definedBlock == nil {
+		t.Fatal("elements object not found in app.js")
+	}
+	defined := map[string]bool{}
+	for _, match := range regexp.MustCompile(`(\w+): document\.querySelector\("#([A-Za-z0-9_-]+)"\)`).FindAllStringSubmatch(definedBlock[1], -1) {
+		defined[match[1]] = true
+		if !regexp.MustCompile(`id="` + regexp.QuoteMeta(match[2]) + `"`).MatchString(html) {
+			t.Errorf("elements.%s queries #%s which is missing from index.html", match[1], match[2])
+		}
+	}
+	for _, match := range regexp.MustCompile(`elements\.(\w+)`).FindAllStringSubmatch(app, -1) {
+		if !defined[match[1]] {
+			t.Errorf("elements.%s is used in app.js but not defined in the elements object", match[1])
+		}
+	}
+}
+
 func TestIndexContainsI18nHooks(t *testing.T) {
 	server := httptest.NewServer(Handler("test"))
 	defer server.Close()

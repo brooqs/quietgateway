@@ -46,6 +46,8 @@
     navAccessLists: document.querySelector("#navAccessLists"),
     navSettings: document.querySelector("#navSettings"),
     navWireGuard: document.querySelector("#navWireGuard"),
+    navFirewall: document.querySelector("#navFirewall"),
+    userVersion: document.querySelector("#userVersion"),
     pageTitle: document.querySelector("#pageTitle"),
     hostsSection: document.querySelector("#hostsSection"),
     certificatesSection: document.querySelector("#certificatesSection"),
