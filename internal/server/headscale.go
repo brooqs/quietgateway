@@ -39,6 +39,26 @@ type headscaleAdvertiseRequest struct {
 	Routes []string `json:"routes"`
 }
 
+type headscalePolicyEntryRequest struct {
+	Op      string   `json:"op"`
+	Name    string   `json:"name"`
+	NewName string   `json:"newName"`
+	Members []string `json:"members"`
+}
+
+type headscalePolicyRuleRequest struct {
+	Op     string   `json:"op"`
+	Index  int      `json:"index"`
+	Action string   `json:"action"`
+	Src    []string `json:"src"`
+	Dst    []string `json:"dst"`
+}
+
+type headscaleSubnetRuleRequest struct {
+	Source []string `json:"source"`
+	CIDR   string   `json:"cidr"`
+}
+
 func (s *Server) headscaleAvailable(w http.ResponseWriter) bool {
 	if s.headscale != nil {
 		return true
@@ -268,6 +288,95 @@ func (s *Server) handleHeadscaleRegisterNode(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeJSON(w, http.StatusCreated, result)
+}
+
+func (s *Server) handleHeadscaleGetPolicy(w http.ResponseWriter, r *http.Request) {
+	if !s.headscaleAvailable(w) {
+		return
+	}
+	policy, err := s.headscale.Policy(r.Context())
+	if err != nil {
+		s.writeHeadscaleError(w, "get headscale policy", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"policy": policy})
+}
+
+func (s *Server) handleHeadscalePolicyGroup(w http.ResponseWriter, r *http.Request) {
+	s.handleHeadscalePolicyEntry(w, r, true)
+}
+
+func (s *Server) handleHeadscalePolicyTag(w http.ResponseWriter, r *http.Request) {
+	s.handleHeadscalePolicyEntry(w, r, false)
+}
+
+func (s *Server) handleHeadscalePolicyEntry(w http.ResponseWriter, r *http.Request, group bool) {
+	if !s.headscaleAvailable(w) {
+		return
+	}
+	var request headscalePolicyEntryRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	entry := headscale.PolicyEntryRequest{
+		Op:      request.Op,
+		Name:    request.Name,
+		NewName: request.NewName,
+		Members: request.Members,
+	}
+	var policy headscale.PolicyView
+	var err error
+	if group {
+		policy, err = s.headscale.MutatePolicyGroup(r.Context(), entry)
+	} else {
+		policy, err = s.headscale.MutatePolicyTag(r.Context(), entry)
+	}
+	if err != nil {
+		s.writeHeadscaleError(w, "update headscale policy entry", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"policy": policy})
+}
+
+func (s *Server) handleHeadscalePolicyRule(w http.ResponseWriter, r *http.Request) {
+	if !s.headscaleAvailable(w) {
+		return
+	}
+	var request headscalePolicyRuleRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	policy, err := s.headscale.MutatePolicyRule(r.Context(), headscale.PolicyRuleRequest{
+		Op:     request.Op,
+		Index:  request.Index,
+		Action: request.Action,
+		Src:    request.Src,
+		Dst:    request.Dst,
+	})
+	if err != nil {
+		s.writeHeadscaleError(w, "update headscale policy rule", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"policy": policy})
+}
+
+func (s *Server) handleHeadscaleSubnetRule(w http.ResponseWriter, r *http.Request) {
+	if !s.headscaleAvailable(w) {
+		return
+	}
+	var request headscaleSubnetRuleRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	policy, added, err := s.headscale.EnsureSubnetRule(r.Context(), request.Source, request.CIDR)
+	if err != nil {
+		s.writeHeadscaleError(w, "ensure headscale subnet acl rule", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"policy": policy, "added": added})
 }
 
 func (s *Server) handleHeadscaleLocalStatus(w http.ResponseWriter, r *http.Request) {

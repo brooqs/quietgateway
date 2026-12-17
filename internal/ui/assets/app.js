@@ -36,6 +36,8 @@
     headscaleEditingNode: null,
     headscaleConfigOpen: false,
     headscaleRegisterResult: null,
+    headscalePolicy: null,
+    headscalePolicyOpen: false,
     meshStatus: null,
   };
 
@@ -62,6 +64,29 @@
     navHeadscale: document.querySelector("#navHeadscale"),
     headscaleSection: document.querySelector("#headscaleSection"),
     hsConfigToggleButton: document.querySelector("#hsConfigToggleButton"),
+    hsPolicyToggleButton: document.querySelector("#hsPolicyToggleButton"),
+    hsPolicyPanel: document.querySelector("#hsPolicyPanel"),
+    hsPolicyMeta: document.querySelector("#hsPolicyMeta"),
+    hsGroupsList: document.querySelector("#hsGroupsList"),
+    hsGroupForm: document.querySelector("#hsGroupForm"),
+    hsGroupName: document.querySelector("#hsGroupName"),
+    hsGroupMembers: document.querySelector("#hsGroupMembers"),
+    hsGroupAdd: document.querySelector("#hsGroupAdd"),
+    hsTagsList: document.querySelector("#hsTagsList"),
+    hsTagForm: document.querySelector("#hsTagForm"),
+    hsTagName: document.querySelector("#hsTagName"),
+    hsTagMembers: document.querySelector("#hsTagMembers"),
+    hsTagAdd: document.querySelector("#hsTagAdd"),
+    hsRulesList: document.querySelector("#hsRulesList"),
+    hsRuleForm: document.querySelector("#hsRuleForm"),
+    hsRuleSrc: document.querySelector("#hsRuleSrc"),
+    hsRuleDst: document.querySelector("#hsRuleDst"),
+    hsRuleAdd: document.querySelector("#hsRuleAdd"),
+    hsSubnetRuleForm: document.querySelector("#hsSubnetRuleForm"),
+    hsSubnetRuleCidr: document.querySelector("#hsSubnetRuleCidr"),
+    hsSubnetRuleSource: document.querySelector("#hsSubnetRuleSource"),
+    hsSubnetRuleAdd: document.querySelector("#hsSubnetRuleAdd"),
+    hsPolicyError: document.querySelector("#hsPolicyError"),
     hsRegisterButton: document.querySelector("#hsRegisterButton"),
     hsConfigPanel: document.querySelector("#hsConfigPanel"),
     hsConfigForm: document.querySelector("#hsConfigForm"),
@@ -588,6 +613,8 @@
     state.headscaleEditingNode = null;
     state.headscaleConfigOpen = false;
     state.headscaleRegisterResult = null;
+    state.headscalePolicy = null;
+    state.headscalePolicyOpen = false;
     state.meshStatus = null;
     state.activeSection = "hosts";
     state.passwordChangeRequired = false;
@@ -2583,6 +2610,7 @@
         state.headscaleOverview = null;
         state.headscaleNodes = [];
         state.headscaleUsers = [];
+        state.headscalePolicy = null;
         state.meshStatus = null;
         renderHeadscale();
         return;
@@ -2591,20 +2619,23 @@
         state.headscaleOverview = null;
         state.headscaleNodes = [];
         state.headscaleUsers = [];
+        state.headscalePolicy = null;
         state.meshStatus = null;
         renderHeadscale();
         return;
       }
-      const [overviewPayload, nodesPayload, usersPayload, localPayload] = await Promise.all([
+      const [overviewPayload, nodesPayload, usersPayload, localPayload, policyPayload] = await Promise.all([
         api("/api/headscale/overview"),
         api("/api/headscale/nodes"),
         api("/api/headscale/users"),
         api("/api/headscale/local"),
+        api("/api/headscale/policy"),
       ]);
       state.headscaleOverview = overviewPayload.overview || null;
       state.headscaleNodes = Array.isArray(nodesPayload.nodes) ? nodesPayload.nodes : [];
       state.headscaleUsers = Array.isArray(usersPayload.users) ? usersPayload.users : [];
       state.meshStatus = localPayload.status || null;
+      state.headscalePolicy = policyPayload.policy || null;
       renderHeadscale();
     } catch (error) {
       if (error.status === 401) {
@@ -2665,6 +2696,8 @@
     }
     elements.hsConfigPanel.hidden = !state.headscaleConfigOpen;
     elements.hsRegisterButton.hidden = !connected;
+    elements.hsPolicyToggleButton.hidden = !connected;
+    elements.hsPolicyPanel.hidden = !connected || !state.headscalePolicyOpen;
     elements.hsDisconnected.hidden = !configured || connected || state.headscaleConfigOpen;
     elements.hsContent.hidden = !connected;
     if (configured && status && status.error) {
@@ -2691,6 +2724,281 @@
     renderHeadscaleUsers();
     renderHeadscaleNodes();
     renderLocalMeshStatus();
+    renderHeadscalePolicy();
+  }
+
+  function setHsPolicyError(message) {
+    elements.hsPolicyError.textContent = message || "";
+    elements.hsPolicyError.hidden = !message;
+  }
+
+  function splitHsList(value) {
+    return String(value || "")
+      .split(/[\n,;]+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
+  function renderHeadscalePolicy() {
+    if (!state.headscalePolicyOpen || !state.headscalePolicy) return;
+    const policy = state.headscalePolicy;
+    elements.hsPolicyMeta.textContent = policy.updatedAt
+      ? t("hs.policyUpdated", { time: formatHsTime(policy.updatedAt) })
+      : "";
+
+    elements.hsGroupsList.replaceChildren();
+    for (const group of policy.groups || []) {
+      const row = document.createElement("div");
+      row.className = "hs-policy-row";
+      const name = document.createElement("strong");
+      name.textContent = group.name;
+      const value = document.createElement("span");
+      value.className = "hs-policy-value";
+      value.textContent = (group.members || []).join(", ") || "—";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button button--ghost button--small";
+      edit.textContent = t("hs.edit");
+      edit.addEventListener("click", () => editPolicyGroup(group));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button--ghost button--small";
+      remove.textContent = t("hs.delete");
+      remove.addEventListener("click", () => deletePolicyEntry("groups", group.name));
+      row.append(name, value, edit, remove);
+      elements.hsGroupsList.appendChild(row);
+    }
+    if ((policy.groups || []).length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = t("hs.noEntries");
+      elements.hsGroupsList.appendChild(empty);
+    }
+
+    elements.hsTagsList.replaceChildren();
+    for (const tag of policy.tags || []) {
+      const row = document.createElement("div");
+      row.className = "hs-policy-row";
+      const name = document.createElement("strong");
+      name.textContent = tag.name;
+      const value = document.createElement("span");
+      value.className = "hs-policy-value";
+      value.textContent = (tag.owners || []).join(", ") || "—";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button button--ghost button--small";
+      edit.textContent = t("hs.edit");
+      edit.addEventListener("click", () => editPolicyTag(tag));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button--ghost button--small";
+      remove.textContent = t("hs.delete");
+      remove.addEventListener("click", () => deletePolicyEntry("tags", tag.name));
+      row.append(name, value, edit, remove);
+      elements.hsTagsList.appendChild(row);
+    }
+    if ((policy.tags || []).length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = t("hs.noEntries");
+      elements.hsTagsList.appendChild(empty);
+    }
+
+    elements.hsRulesList.replaceChildren();
+    (policy.rules || []).forEach((rule, index) => {
+      const row = document.createElement("div");
+      row.className = "hs-policy-row";
+      const strong = document.createElement("strong");
+      strong.textContent = rule.action || "accept";
+      const value = document.createElement("span");
+      value.className = "hs-policy-value";
+      value.textContent = `${(rule.src || []).join(", ")} → ${(rule.dst || []).join(", ")}`;
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button button--ghost button--small";
+      edit.textContent = t("hs.edit");
+      edit.addEventListener("click", () => editPolicyRule(rule, index));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button--ghost button--small";
+      remove.textContent = t("hs.delete");
+      remove.addEventListener("click", () => deletePolicyRule(index));
+      row.append(strong, value, edit, remove);
+      elements.hsRulesList.appendChild(row);
+    });
+    if ((policy.rules || []).length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = t("hs.noEntries");
+      elements.hsRulesList.appendChild(empty);
+    }
+  }
+
+  function applyPolicyPayload(payload) {
+    if (payload && payload.policy) state.headscalePolicy = payload.policy;
+    renderHeadscalePolicy();
+  }
+
+  async function mutatePolicyEntry(kind, body) {
+    setHsPolicyError("");
+    try {
+      const payload = await api(`/api/headscale/policy/${kind}`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      applyPolicyPayload(payload);
+      showToast(t("hs.policySavedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsPolicyError(error.message);
+    }
+  }
+
+  async function createPolicyEntry(kind, nameInput, membersInput) {
+    const name = nameInput.value.trim();
+    if (!name) {
+      setHsPolicyError(t("hs.policyNameRequired"));
+      return;
+    }
+    await mutatePolicyEntry(kind, { op: "create", name, members: splitHsList(membersInput.value) });
+    nameInput.value = "";
+    membersInput.value = "";
+  }
+
+  async function editPolicyGroup(group) {
+    const newName = window.prompt(t("hs.policyEditName", { name: group.name }), group.name);
+    if (newName === null) return;
+    const members = window.prompt(t("hs.policyEditMembers", { name: group.name }), (group.members || []).join(", "));
+    if (members === null) return;
+    await mutatePolicyEntry("groups", {
+      op: "edit",
+      name: group.name,
+      newName: newName.trim(),
+      members: splitHsList(members),
+    });
+  }
+
+  async function editPolicyTag(tag) {
+    const newName = window.prompt(t("hs.policyEditName", { name: tag.name }), tag.name);
+    if (newName === null) return;
+    const owners = window.prompt(t("hs.policyEditMembers", { name: tag.name }), (tag.owners || []).join(", "));
+    if (owners === null) return;
+    await mutatePolicyEntry("tags", {
+      op: "edit",
+      name: tag.name,
+      newName: newName.trim(),
+      members: splitHsList(owners),
+    });
+  }
+
+  async function deletePolicyEntry(kind, name) {
+    if (!window.confirm(t("hs.policyDeleteConfirm", { name }))) return;
+    await mutatePolicyEntry(kind, { op: "delete", name });
+  }
+
+  async function editPolicyRule(rule, index) {
+    const src = window.prompt(t("hs.ruleSrcPrompt"), (rule.src || []).join(", "));
+    if (src === null) return;
+    const dst = window.prompt(t("hs.ruleDstPrompt"), (rule.dst || []).join(", "));
+    if (dst === null) return;
+    setHsPolicyError("");
+    try {
+      const payload = await api("/api/headscale/policy/rules", {
+        method: "POST",
+        body: JSON.stringify({
+          op: "edit",
+          index,
+          action: "accept",
+          src: splitHsList(src),
+          dst: splitHsList(dst),
+        }),
+      });
+      applyPolicyPayload(payload);
+      showToast(t("hs.policySavedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsPolicyError(error.message);
+    }
+  }
+
+  async function deletePolicyRule(index) {
+    if (!window.confirm(t("hs.ruleDeleteConfirm"))) return;
+    setHsPolicyError("");
+    try {
+      const payload = await api("/api/headscale/policy/rules", {
+        method: "POST",
+        body: JSON.stringify({ op: "delete", index }),
+      });
+      applyPolicyPayload(payload);
+      showToast(t("hs.policySavedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsPolicyError(error.message);
+    }
+  }
+
+  async function createPolicyRule(event) {
+    event.preventDefault();
+    const src = splitHsList(elements.hsRuleSrc.value);
+    const dst = splitHsList(elements.hsRuleDst.value);
+    if (src.length === 0 || dst.length === 0) {
+      setHsPolicyError(t("hs.ruleFieldsRequired"));
+      return;
+    }
+    setHsPolicyError("");
+    try {
+      const payload = await api("/api/headscale/policy/rules", {
+        method: "POST",
+        body: JSON.stringify({ op: "create", action: "accept", src, dst }),
+      });
+      applyPolicyPayload(payload);
+      elements.hsRuleSrc.value = "";
+      elements.hsRuleDst.value = "";
+      showToast(t("hs.policySavedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsPolicyError(error.message);
+    }
+  }
+
+  async function ensureSubnetRule(event) {
+    event.preventDefault();
+    const source = splitHsList(elements.hsSubnetRuleSource.value);
+    const cidr = elements.hsSubnetRuleCidr.value.trim();
+    if (source.length === 0 || !cidr) {
+      setHsPolicyError(t("hs.ruleFieldsRequired"));
+      return;
+    }
+    setHsPolicyError("");
+    elements.hsSubnetRuleAdd.disabled = true;
+    try {
+      const payload = await api("/api/headscale/policy/subnet-rule", {
+        method: "POST",
+        body: JSON.stringify({ source, cidr }),
+      });
+      applyPolicyPayload(payload);
+      showToast(payload.added ? t("hs.subnetRuleAddedToast") : t("hs.subnetRuleExistsToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setHsPolicyError(error.message);
+    } finally {
+      elements.hsSubnetRuleAdd.disabled = false;
+    }
   }
 
   function renderLocalMeshStatus() {
@@ -3226,6 +3534,20 @@
   elements.hsRegisterCopy.addEventListener("click", copyHeadscaleCommand);
   elements.hsModeRegisterButton.addEventListener("click", openHeadscaleRegister);
   elements.hsAdvertiseButton.addEventListener("click", advertiseLocalRoutes);
+  elements.hsPolicyToggleButton.addEventListener("click", () => {
+    state.headscalePolicyOpen = !state.headscalePolicyOpen;
+    renderHeadscale();
+  });
+  elements.hsGroupForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    createPolicyEntry("groups", elements.hsGroupName, elements.hsGroupMembers);
+  });
+  elements.hsTagForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    createPolicyEntry("tags", elements.hsTagName, elements.hsTagMembers);
+  });
+  elements.hsRuleForm.addEventListener("submit", createPolicyRule);
+  elements.hsSubnetRuleForm.addEventListener("submit", ensureSubnetRule);
   elements.hsNodeDialog.addEventListener("click", (event) => {
     if (event.target === elements.hsNodeDialog) closeHeadscaleNode();
   });

@@ -194,6 +194,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/wan/down", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWANDown))))
 	mux.HandleFunc("GET /api/wan/status", s.requireAuth(s.requirePasswordChanged(s.handleWANStatus)))
 
+	mux.HandleFunc("GET /api/headscale/policy", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleGetPolicy)))
+	mux.HandleFunc("POST /api/headscale/policy/groups", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscalePolicyGroup))))
+	mux.HandleFunc("POST /api/headscale/policy/tags", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscalePolicyTag))))
+	mux.HandleFunc("POST /api/headscale/policy/rules", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscalePolicyRule))))
+	mux.HandleFunc("POST /api/headscale/policy/subnet-rule", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleSubnetRule))))
 	mux.HandleFunc("GET /api/headscale/local", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleLocalStatus)))
 	mux.HandleFunc("POST /api/headscale/local/advertise", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleHeadscaleAdvertiseRoutes))))
 	mux.HandleFunc("GET /api/headscale/status", s.requireAuth(s.requirePasswordChanged(s.handleHeadscaleStatus)))

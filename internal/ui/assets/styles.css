@@ -452,3 +452,16 @@ tbody tr:hover { background: #fafbff; }
 .hs-mode .dialog__actions { margin-top: auto; }
 .hs-local-status { font-family: var(--mono); font-size: 0.76rem; }
 @media (max-width: 820px) { .hs-modes { grid-template-columns: 1fr; } }
+.hs-policy-panel { margin-top: 18px; }
+.hs-policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
+.hs-policy-section { margin-top: 12px; }
+.hs-policy-section h4 { margin: 0 0 8px; font-size: 0.9rem; }
+.hs-policy-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.hs-policy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 0.82rem; }
+.hs-policy-row strong { font-family: var(--mono); }
+.hs-policy-row .hs-policy-value { flex: 1; min-width: 120px; color: var(--text-muted); font-family: var(--mono); font-size: 0.76rem; overflow-wrap: anywhere; }
+.hs-inline-form { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.hs-inline-form input { flex: 1 1 160px; }
+.hs-inline-form .button { flex: 0 0 auto; }
+.hs-subnet-rule { border-top: 1px solid var(--border); padding-top: 14px; }
+@media (max-width: 820px) { .hs-policy-grid { grid-template-columns: 1fr; } }

@@ -589,6 +589,7 @@
               <p class="muted" data-i18n="hs.description">Headscale mesh'inizi yönetin: node'lar, rotalar, kullanıcılar ve kayıt anahtarları.</p>
             </div>
             <div class="section-actions">
+              <button id="hsPolicyToggleButton" class="button button--secondary" type="button" data-i18n="hs.policyButton">Policy</button>
               <button id="hsConfigToggleButton" class="button button--secondary" type="button" data-i18n="hs.connection">Bağlantı</button>
               <button id="hsRegisterButton" class="button button--primary" type="button" data-i18n="hs.registerNode" hidden>+ Node Kaydet</button>
             </div>
@@ -711,6 +712,55 @@
                   <tbody id="hsNodesBody"></tbody>
                 </table>
               </div>
+            </div>
+
+            <div id="hsPolicyPanel" class="panel settings-card hs-policy-panel" hidden>
+              <h3 data-i18n="hs.policyTitle">ACL Policy</h3>
+              <p class="muted" data-i18n="hs.policyHelp">Headscale ACL policy'sini yorumları koruyarak düzenleyin. Değişiklikler etkin headscale node'larına otomatik uygulanır.</p>
+              <p id="hsPolicyMeta" class="muted hs-local-status"></p>
+
+              <div class="hs-policy-grid">
+                <div class="hs-policy-section">
+                  <h4 data-i18n="hs.groupsTitle">Gruplar</h4>
+                  <div id="hsGroupsList" class="hs-policy-list"></div>
+                  <form id="hsGroupForm" class="stack-form hs-inline-form">
+                    <input id="hsGroupName" type="text" maxlength="63" placeholder="aile" autocomplete="off">
+                    <input id="hsGroupMembers" type="text" placeholder="alice, bob" autocomplete="off">
+                    <button id="hsGroupAdd" class="button button--secondary button--small" type="submit" data-i18n="hs.add">Ekle</button>
+                  </form>
+                </div>
+                <div class="hs-policy-section">
+                  <h4 data-i18n="hs.tagsTitle">Etiketler</h4>
+                  <div id="hsTagsList" class="hs-policy-list"></div>
+                  <form id="hsTagForm" class="stack-form hs-inline-form">
+                    <input id="hsTagName" type="text" maxlength="63" placeholder="production" autocomplete="off">
+                    <input id="hsTagMembers" type="text" placeholder="alice" autocomplete="off">
+                    <button id="hsTagAdd" class="button button--secondary button--small" type="submit" data-i18n="hs.add">Ekle</button>
+                  </form>
+                </div>
+              </div>
+
+              <div class="hs-policy-section">
+                <h4 data-i18n="hs.rulesTitle">Erişim kuralları</h4>
+                <div id="hsRulesList" class="hs-policy-list"></div>
+                <form id="hsRuleForm" class="stack-form hs-inline-form">
+                  <input id="hsRuleSrc" type="text" placeholder="group:personal" autocomplete="off">
+                  <input id="hsRuleDst" type="text" placeholder="172.16.128.0/24:*" autocomplete="off">
+                  <button id="hsRuleAdd" class="button button--secondary button--small" type="submit" data-i18n="hs.addRule">Kural ekle</button>
+                </form>
+              </div>
+
+              <div class="hs-policy-section hs-subnet-rule">
+                <h4 data-i18n="hs.subnetRuleTitle">Lab subnet erişim kuralı</h4>
+                <p class="muted" data-i18n="hs.subnetRuleHelp">Subnet router'ın ilan ettiği lab ağına kimlerin erişebileceğini tek tıkla ekleyin. Kaynak olarak grup, kullanıcı veya IP listesi girin.</p>
+                <form id="hsSubnetRuleForm" class="stack-form hs-inline-form">
+                  <input id="hsSubnetRuleCidr" type="text" value="172.16.128.0/24" autocomplete="off" data-i18n-placeholder="hs.subnetRuleCidr">
+                  <input id="hsSubnetRuleSource" type="text" value="group:personal" autocomplete="off" placeholder="group:personal">
+                  <button id="hsSubnetRuleAdd" class="button button--primary button--small" type="submit" data-i18n="hs.addRule">Kural ekle</button>
+                </form>
+              </div>
+
+              <p id="hsPolicyError" class="form-error" role="alert" hidden></p>
             </div>
           </div>
         </section>

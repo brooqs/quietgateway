@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -31,18 +32,32 @@ func newTestService(t *testing.T) (*Service, string) {
 }
 
 type fakeHeadscale struct {
-	mu       sync.Mutex
-	key      string
-	calls    []string
-	body     string
-	nodeName string
-	approved []string
-	server   *httptest.Server
+	mu        sync.Mutex
+	key       string
+	calls     []string
+	body      string
+	nodeName  string
+	approved  []string
+	policy    string
+	policyVer int
+	server    *httptest.Server
 }
 
 func newFakeHeadscale(t *testing.T, apiKey string) *fakeHeadscale {
 	t.Helper()
-	f := &fakeHeadscale{key: apiKey, nodeName: "gateway", approved: []string{}}
+	f := &fakeHeadscale{
+		key:      apiKey,
+		nodeName: "gateway",
+		approved: []string{},
+		policy: `{
+  // keep this comment
+  "groups": {"group:personal": ["default@"]},
+  "tagOwners": {"tag:vps": ["default@"]},
+  "acls": [
+    {"action": "accept", "src": ["group:personal"], "dst": ["group:personal:*"]}
+  ]
+}`,
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/version", func(w http.ResponseWriter, r *http.Request) {
 		writeJSONTest(w, map[string]any{
@@ -105,6 +120,23 @@ func newFakeHeadscale(t *testing.T, apiKey string) *fakeHeadscale {
 				"reusable": true, "ephemeral": false,
 				"expiration": "2026-12-18T19:00:00Z", "createdAt": "2026-12-17T19:00:00Z", "aclTags": []string{},
 			})
+		case path == "policy" && r.Method == http.MethodGet:
+			f.mu.Lock()
+			policy := f.policy
+			version := f.policyVer
+			f.mu.Unlock()
+			w.Header().Set("ETag", `"`+strconv.Itoa(version)+`"`)
+			writeJSONTest(w, map[string]any{"policy": policy, "updatedAt": "2026-12-17T19:00:00Z"})
+		case path == "policy" && r.Method == http.MethodPut:
+			var req struct {
+				Policy string `json:"policy"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			f.mu.Lock()
+			f.policy = req.Policy
+			f.policyVer++
+			f.mu.Unlock()
+			writeJSONTest(w, map[string]any{"policy": req.Policy})
 		default:
 			http.Error(w, `{"code":5,"message":"Not Found"}`, http.StatusNotFound)
 		}
@@ -257,6 +289,83 @@ func TestRegisterNodeMintsKeyAndCommand(t *testing.T) {
 	}
 	if sent["user"] != "default" || sent["reusable"] != true || sent["expiration"] != "86400" {
 		t.Fatalf("unexpected preauthkey create body: %v", sent)
+	}
+}
+
+func TestPolicyEditingPreservesCommentsAndEnsuresSubnetRule(t *testing.T) {
+	service, _ := newTestService(t)
+	fake := newFakeHeadscale(t, "hskey-api-good-key")
+	ctx := context.Background()
+	if _, err := service.UpdateConfig(ctx, fake.server.URL, "https://mesh.example.com", "hskey-api-good-key", false); err != nil {
+		t.Fatalf("update config: %v", err)
+	}
+
+	view, err := service.Policy(ctx)
+	if err != nil {
+		t.Fatalf("get policy: %v", err)
+	}
+	if len(view.Groups) != 1 || view.Groups[0].Name != "group:personal" {
+		t.Fatalf("unexpected groups: %+v", view.Groups)
+	}
+	if len(view.Rules) != 1 || len(view.Tags) != 1 {
+		t.Fatalf("unexpected policy view: %+v", view)
+	}
+
+	if _, err := service.MutatePolicyGroup(ctx, PolicyEntryRequest{
+		Op: "create", Name: "family", Members: []string{"alice", "bob@", "alice"},
+	}); err != nil {
+		t.Fatalf("create group: %v", err)
+	}
+	if _, err := service.MutatePolicyTag(ctx, PolicyEntryRequest{
+		Op: "create", Name: "tag:prod", Members: []string{"alice"},
+	}); err != nil {
+		t.Fatalf("create tag: %v", err)
+	}
+	if _, err := service.MutatePolicyRule(ctx, PolicyRuleRequest{
+		Op: "create", Action: "accept", Src: []string{"group:family"}, Dst: []string{"100.64.0.6:53"},
+	}); err != nil {
+		t.Fatalf("create rule: %v", err)
+	}
+	view, err = service.Policy(ctx)
+	if err != nil {
+		t.Fatalf("get policy after edits: %v", err)
+	}
+	if len(view.Groups) != 2 || len(view.Rules) != 2 {
+		t.Fatalf("policy edits missing: %+v", view)
+	}
+	// Comments must survive the read-modify-write.
+	fake.mu.Lock()
+	rawPolicy := fake.policy
+	fake.mu.Unlock()
+	if !strings.Contains(rawPolicy, "// keep this comment") {
+		t.Fatalf("policy comment was lost:\n%s", rawPolicy)
+	}
+
+	// EnsureSubnetRule adds the route rule once and is idempotent.
+	view, added, err := service.EnsureSubnetRule(ctx, []string{"group:personal"}, "172.16.128.0/24")
+	if err != nil {
+		t.Fatalf("ensure subnet rule: %v", err)
+	}
+	if !added {
+		t.Fatal("subnet rule should have been added")
+	}
+	found := false
+	for _, rule := range view.Rules {
+		for _, dst := range rule.Dst {
+			if dst == "172.16.128.0/24:*" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("subnet rule not present: %+v", view.Rules)
+	}
+	_, added, err = service.EnsureSubnetRule(ctx, []string{"group:personal"}, "172.16.128.0/24")
+	if err != nil {
+		t.Fatalf("ensure subnet rule second time: %v", err)
+	}
+	if added {
+		t.Fatal("subnet rule must not be duplicated")
 	}
 }
 

@@ -265,3 +265,38 @@ func (c *Client) CreatePreAuthKey(ctx context.Context, user string, reusable, ep
 func (c *Client) ExpirePreAuthKey(ctx context.Context, id string) error {
 	return c.sendJSON(ctx, http.MethodDelete, "/api/v1/preauthkey/"+url.PathEscape(id), nil, nil)
 }
+
+const policyPath = "/api/v1/policy"
+
+type policyDocument struct {
+	Policy    string `json:"policy"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// GetPolicy fetches the ACL policy HuJSON document and its ETag.
+func (c *Client) GetPolicy(ctx context.Context) (policyDocument, string, error) {
+	raw, etag, err := c.request(ctx, http.MethodGet, policyPath, nil, nil)
+	if err != nil {
+		return policyDocument{}, "", err
+	}
+	var document policyDocument
+	if err := json.Unmarshal(raw, &document); err != nil {
+		return policyDocument{}, "", fmt.Errorf("decode policy: %w", err)
+	}
+	return document, etag, nil
+}
+
+// PutPolicy writes the ACL policy HuJSON document, guarded by If-Match when
+// an ETag is available.
+func (c *Client) PutPolicy(ctx context.Context, policy, etag string) error {
+	payload, err := json.Marshal(map[string]string{"policy": policy})
+	if err != nil {
+		return err
+	}
+	headers := map[string]string{}
+	if etag != "" {
+		headers["If-Match"] = etag
+	}
+	_, _, err = c.request(ctx, http.MethodPut, policyPath, payload, headers)
+	return err
+}
