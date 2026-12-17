@@ -22,6 +22,19 @@ func validConfig() model.WANConfig {
 	}
 }
 
+func TestCandidateEthernetInterface(t *testing.T) {
+	for _, good := range []string{"ens18", "ens19", "eth0", "enp3s0", "bond0", "vmbr0", "ens18.100"} {
+		if !candidateEthernetInterface(good) {
+			t.Fatalf("%q should be a candidate", good)
+		}
+	}
+	for _, bad := range []string{"", "ppp0", "ppp1", "docker0", "br-6f86", "veth12", "tailscale0", "tun0", "tap0", "wg0", "lo"} {
+		if candidateEthernetInterface(bad) {
+			t.Fatalf("%q must not be a candidate", bad)
+		}
+	}
+}
+
 func TestValidateRejectsBadValues(t *testing.T) {
 	cases := map[string]func(*model.WANConfig){
 		"bad ethernet":   func(c *model.WANConfig) { c.EthernetInterface = "ens 19" },

@@ -58,8 +58,9 @@ func (b *LinuxBackend) chapSecretsPath() string {
 	return filepath.Join(b.PPPDir, "chap-secrets")
 }
 
-// Interfaces lists non-loopback host interfaces sorted by name so the
-// form can offer a select instead of free text.
+// Interfaces lists candidate ethernet interfaces sorted by name so the
+// form can offer a select instead of free text. Virtual interfaces that
+// cannot carry PPPoE (ppp units, docker bridges, tunnels) are filtered.
 func (b *LinuxBackend) Interfaces() ([]InterfaceInfo, error) {
 	all, err := net.Interfaces()
 	if err != nil {
@@ -67,7 +68,7 @@ func (b *LinuxBackend) Interfaces() ([]InterfaceInfo, error) {
 	}
 	result := make([]InterfaceInfo, 0, len(all))
 	for _, iface := range all {
-		if iface.Flags&net.FlagLoopback != 0 {
+		if iface.Flags&net.FlagLoopback != 0 || !candidateEthernetInterface(iface.Name) {
 			continue
 		}
 		info := InterfaceInfo{
@@ -76,15 +77,28 @@ func (b *LinuxBackend) Interfaces() ([]InterfaceInfo, error) {
 		}
 		if addrs, err := iface.Addrs(); err == nil {
 			for _, addr := range addrs {
-				if ipNet, ok := addr.(*net.IPNet); ok {
-					info.Addresses = append(info.Addresses, ipNet.IP.String())
+				ipNet, ok := addr.(*net.IPNet)
+				if !ok || ipNet.IP.IsLinkLocalUnicast() {
+					continue
 				}
+				info.Addresses = append(info.Addresses, ipNet.IP.String())
 			}
 		}
 		result = append(result, info)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return result, nil
+}
+
+// candidateEthernetInterface reports whether the interface can carry a
+// PPPoE session (physical NICs, bonds, bridges, VLAN sub-interfaces).
+func candidateEthernetInterface(name string) bool {
+	for _, prefix := range []string{"ppp", "docker", "br-", "veth", "tailscale", "tun", "tap", "wg", "lo"} {
+		if strings.HasPrefix(name, prefix) {
+			return false
+		}
+	}
+	return name != ""
 }
 
 // Apply writes the peers file and updates the managed chap-secrets block.
