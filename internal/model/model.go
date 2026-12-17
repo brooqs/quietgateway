@@ -129,3 +129,18 @@ type FirewallState struct {
 	CreatedAt         time.Time  `json:"createdAt"`
 	UpdatedAt         time.Time  `json:"updatedAt"`
 }
+
+// WANConfig is the singleton PPPoE uplink configuration. The password is
+// stored only in a protected secret file and never in the database.
+type WANConfig struct {
+	Enabled           bool      `json:"enabled"`
+	EthernetInterface string    `json:"ethernetInterface"`
+	PPPInterface      string    `json:"pppInterface"`
+	Username          string    `json:"username"`
+	MTU               int       `json:"mtu"`
+	DefaultRoute      bool      `json:"defaultRoute"`
+	ServiceName       string    `json:"serviceName"`
+	HasPassword       bool      `json:"hasPassword"`
+	CreatedAt         time.Time `json:"createdAt"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+}

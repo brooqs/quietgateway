@@ -130,6 +130,39 @@ func TestFirewallStateRoundtrip(t *testing.T) {
 	}
 }
 
+func TestWANConfigRoundtrip(t *testing.T) {
+	db := openWireGuardTestStore(t)
+	ctx := context.Background()
+
+	cfg, err := db.GetWANConfig(ctx)
+	if err != nil {
+		t.Fatalf("get defaults: %v", err)
+	}
+	if cfg.PPPInterface != "ppp0" || cfg.MTU != 1492 || !cfg.DefaultRoute || cfg.Enabled {
+		t.Fatalf("unexpected defaults: %+v", cfg)
+	}
+
+	cfg.Enabled = true
+	cfg.EthernetInterface = "ens19"
+	cfg.Username = "user@isp"
+	cfg.MTU = 1492
+	cfg.DefaultRoute = true
+	cfg.ServiceName = "svc"
+	if err := db.SaveWANConfig(ctx, cfg); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	saved, err := db.GetWANConfig(ctx)
+	if err != nil {
+		t.Fatalf("get saved: %v", err)
+	}
+	if !saved.Enabled || saved.EthernetInterface != "ens19" || saved.Username != "user@isp" || saved.ServiceName != "svc" {
+		t.Fatalf("saved mismatch: %+v", saved)
+	}
+	if saved.CreatedAt.IsZero() || saved.UpdatedAt.IsZero() {
+		t.Fatal("timestamps must be set")
+	}
+}
+
 func TestWireGuardPeerLifecycle(t *testing.T) {
 	db := openWireGuardTestStore(t)
 	ctx := context.Background()

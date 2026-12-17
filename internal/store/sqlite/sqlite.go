@@ -226,6 +226,19 @@ CREATE TABLE IF NOT EXISTS firewall_state (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS wan_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    ethernet_iface TEXT NOT NULL DEFAULT '',
+    ppp_iface TEXT NOT NULL DEFAULT 'ppp0',
+    username TEXT NOT NULL DEFAULT '',
+    mtu INTEGER NOT NULL DEFAULT 1492,
+    default_route INTEGER NOT NULL DEFAULT 1,
+    service_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 `
 
 	if _, err := db.db.ExecContext(ctx, schema); err != nil {

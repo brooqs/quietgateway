@@ -60,5 +60,8 @@ type Store interface {
 
 	GetFirewallState(ctx context.Context) (model.FirewallState, error)
 	SaveFirewallState(ctx context.Context, state model.FirewallState) error
+
+	GetWANConfig(ctx context.Context) (model.WANConfig, error)
+	SaveWANConfig(ctx context.Context, cfg model.WANConfig) error
 	Close() error
 }

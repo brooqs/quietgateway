@@ -32,6 +32,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/settings"
 	"github.com/brooqs/quietgateway/internal/store"
 	"github.com/brooqs/quietgateway/internal/ui"
+	"github.com/brooqs/quietgateway/internal/wan"
 	"github.com/brooqs/quietgateway/internal/wireguard"
 )
 
@@ -55,6 +56,7 @@ type Options struct {
 	Version           string
 	WireGuard         *wireguard.Service
 	Firewall          *firewall.Manager
+	WAN               *wan.Service
 }
 
 // Server exposes the embedded API and web UI.
@@ -78,6 +80,7 @@ type Server struct {
 	version             string
 	wireGuard           *wireguard.Service
 	firewall            *firewall.Manager
+	wan                 *wan.Service
 }
 
 // New creates an HTTP server.
@@ -123,6 +126,7 @@ func New(options Options) *Server {
 		version:             version,
 		wireGuard:           options.WireGuard,
 		firewall:            options.Firewall,
+		wan:                 options.WAN,
 	}
 }
 
@@ -175,6 +179,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/firewall/secure/confirm", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallConfirmSecure))))
 	mux.HandleFunc("POST /api/firewall/close-ssh", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallCloseSSH))))
 	mux.HandleFunc("POST /api/firewall/allowances", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallSetAllowances))))
+
+	mux.HandleFunc("GET /api/wan/config", s.requireAuth(s.requirePasswordChanged(s.handleWANGetConfig)))
+	mux.HandleFunc("PUT /api/wan/config", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWANPutConfig))))
+	mux.HandleFunc("POST /api/wan/up", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWANUp))))
+	mux.HandleFunc("POST /api/wan/down", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleWANDown))))
+	mux.HandleFunc("GET /api/wan/status", s.requireAuth(s.requirePasswordChanged(s.handleWANStatus)))
 
 	embeddedUI := ui.Handler(s.version)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

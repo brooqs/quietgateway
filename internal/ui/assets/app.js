@@ -26,6 +26,8 @@
     wireGuardPeers: [],
     wireGuardSupported: false,
     firewallStatus: null,
+    wanConfig: null,
+    wanStatus: null,
   };
 
   const elements = {
@@ -47,6 +49,7 @@
     navSettings: document.querySelector("#navSettings"),
     navWireGuard: document.querySelector("#navWireGuard"),
     navFirewall: document.querySelector("#navFirewall"),
+    navWan: document.querySelector("#navWan"),
     userVersion: document.querySelector("#userVersion"),
     pageTitle: document.querySelector("#pageTitle"),
     hostsSection: document.querySelector("#hostsSection"),
@@ -55,6 +58,26 @@
     settingsSection: document.querySelector("#settingsSection"),
     wireguardSection: document.querySelector("#wireguardSection"),
     firewallSection: document.querySelector("#firewallSection"),
+    wanSection: document.querySelector("#wanSection"),
+    wanUnavailable: document.querySelector("#wanUnavailable"),
+    wanContent: document.querySelector("#wanContent"),
+    wanState: document.querySelector("#wanState"),
+    wanAddress: document.querySelector("#wanAddress"),
+    wanUptime: document.querySelector("#wanUptime"),
+    wanPasswordState: document.querySelector("#wanPasswordState"),
+    wanUp: document.querySelector("#wanUp"),
+    wanDown: document.querySelector("#wanDown"),
+    wanForm: document.querySelector("#wanForm"),
+    wanEnabled: document.querySelector("#wanEnabled"),
+    wanEthernet: document.querySelector("#wanEthernet"),
+    wanPPP: document.querySelector("#wanPPP"),
+    wanUsername: document.querySelector("#wanUsername"),
+    wanPassword: document.querySelector("#wanPassword"),
+    wanMTU: document.querySelector("#wanMTU"),
+    wanService: document.querySelector("#wanService"),
+    wanDefaultRoute: document.querySelector("#wanDefaultRoute"),
+    wanFormError: document.querySelector("#wanFormError"),
+    wanSave: document.querySelector("#wanSave"),
     fwUnavailable: document.querySelector("#fwUnavailable"),
     fwContent: document.querySelector("#fwContent"),
     fwCurrentMode: document.querySelector("#fwCurrentMode"),
@@ -500,25 +523,28 @@
   }
 
   function showSection(section) {
-    const available = ["hosts", "certificates", "accessLists", "wireguard", "firewall", "settings"];
+    const available = ["hosts", "certificates", "accessLists", "wireguard", "firewall", "wan", "settings"];
     state.activeSection = available.includes(section) ? section : "hosts";
     const showingHosts = state.activeSection === "hosts";
     const showingCertificates = state.activeSection === "certificates";
     const showingAccessLists = state.activeSection === "accessLists";
     const showingWireGuard = state.activeSection === "wireguard";
     const showingFirewall = state.activeSection === "firewall";
+    const showingWan = state.activeSection === "wan";
     const showingSettings = state.activeSection === "settings";
     elements.hostsSection.hidden = !showingHosts;
     elements.certificatesSection.hidden = !showingCertificates;
     elements.accessListsSection.hidden = !showingAccessLists;
     elements.wireguardSection.hidden = !showingWireGuard;
     elements.firewallSection.hidden = !showingFirewall;
+    elements.wanSection.hidden = !showingWan;
     elements.settingsSection.hidden = !showingSettings;
     elements.navHosts.classList.toggle("nav__item--active", showingHosts);
     elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
     elements.navAccessLists.classList.toggle("nav__item--active", showingAccessLists);
     elements.navWireGuard.classList.toggle("nav__item--active", showingWireGuard);
     elements.navFirewall.classList.toggle("nav__item--active", showingFirewall);
+    elements.navWan.classList.toggle("nav__item--active", showingWan);
     elements.navSettings.classList.toggle("nav__item--active", showingSettings);
     elements.pageTitle.textContent = showingCertificates
       ? t("topbar.pageCertificates")
@@ -528,7 +554,9 @@
           ? t("topbar.pageWireGuard")
           : (showingFirewall
             ? t("topbar.pageFirewall")
-            : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts")))));
+            : (showingWan
+              ? t("topbar.pageWan")
+              : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts"))))));
   }
 
   function showDashboard() {
@@ -541,7 +569,7 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall()]);
+    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan()]);
   }
 
   function setLoginError(message) {
@@ -2285,6 +2313,135 @@
     }
   }
 
+  async function loadWan() {
+    try {
+      const payload = await api("/api/wan/config");
+      state.wanConfig = payload.config || null;
+      state.wanStatus = payload.status || null;
+      renderWan();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      if (error.status === 503) {
+        elements.wanUnavailable.hidden = false;
+        elements.wanContent.hidden = true;
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  function renderWan() {
+    const cfg = state.wanConfig || {};
+    const status = state.wanStatus || {};
+    const supported = Boolean(status.platformSupported);
+    elements.wanUnavailable.hidden = supported;
+    elements.wanContent.hidden = !supported;
+    if (!supported) return;
+
+    elements.wanEnabled.checked = Boolean(cfg.enabled);
+    elements.wanEthernet.value = cfg.ethernetInterface || "";
+    elements.wanPPP.value = cfg.pppInterface || "";
+    elements.wanUsername.value = cfg.username || "";
+    elements.wanPassword.value = "";
+    elements.wanMTU.value = cfg.mtu || 1492;
+    elements.wanService.value = cfg.serviceName || "";
+    elements.wanDefaultRoute.checked = cfg.defaultRoute !== false;
+
+    elements.wanState.textContent = status.connected ? t("wan.stateConnected") : t("wan.stateDisconnected");
+    elements.wanAddress.textContent = status.address || "—";
+    elements.wanUptime.textContent = status.connected ? formatWanUptime(status.uptimeSeconds || 0) : "—";
+    elements.wanPasswordState.textContent = status.passwordSet ? t("wan.passwordYes") : t("wan.passwordNo");
+    setWanFormError("");
+  }
+
+  function formatWanUptime(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    if (days > 0) return `${days}g ${hours}s`;
+    if (hours > 0) return `${hours}s ${minutes}dk`;
+    return `${minutes}dk ${total % 60}sn`;
+  }
+
+  function setWanFormError(message) {
+    elements.wanFormError.textContent = message || "";
+    elements.wanFormError.hidden = !message;
+  }
+
+  async function saveWanConfig(event) {
+    event.preventDefault();
+    setWanFormError("");
+    const body = {
+      enabled: elements.wanEnabled.checked,
+      ethernetInterface: elements.wanEthernet.value.trim(),
+      pppInterface: elements.wanPPP.value.trim(),
+      username: elements.wanUsername.value.trim(),
+      password: elements.wanPassword.value,
+      mtu: Number.parseInt(elements.wanMTU.value, 10) || 0,
+      defaultRoute: elements.wanDefaultRoute.checked,
+      serviceName: elements.wanService.value.trim(),
+    };
+    elements.wanSave.disabled = true;
+    try {
+      const payload = await api("/api/wan/config", { method: "PUT", body: JSON.stringify(body) });
+      state.wanConfig = payload.config || null;
+      state.wanStatus = payload.status || null;
+      renderWan();
+      showToast(t("wan.savedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setWanFormError(error.message);
+    } finally {
+      elements.wanSave.disabled = false;
+    }
+  }
+
+  async function wanConnect() {
+    setWanFormError("");
+    elements.wanUp.disabled = true;
+    try {
+      const payload = await api("/api/wan/up", { method: "POST", body: "" });
+      state.wanStatus = payload.status || null;
+      await loadWan();
+      showToast(t("wan.connectedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setWanFormError(error.message);
+    } finally {
+      elements.wanUp.disabled = false;
+    }
+  }
+
+  async function wanDisconnect() {
+    if (!window.confirm(t("wan.disconnectConfirm"))) return;
+    setWanFormError("");
+    elements.wanDown.disabled = true;
+    try {
+      const payload = await api("/api/wan/down", { method: "POST", body: "" });
+      state.wanStatus = payload.status || null;
+      await loadWan();
+      showToast(t("wan.disconnectedToast"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setWanFormError(error.message);
+    } finally {
+      elements.wanDown.disabled = false;
+    }
+  }
+
   elements.loginLanguageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.languageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.loginForm.addEventListener("submit", handleLogin);
@@ -2297,6 +2454,7 @@
   elements.navAccessLists.addEventListener("click", () => showSection("accessLists"));
   elements.navWireGuard.addEventListener("click", () => showSection("wireguard"));
   elements.navFirewall.addEventListener("click", () => showSection("firewall"));
+  elements.navWan.addEventListener("click", () => showSection("wan"));
   elements.navSettings.addEventListener("click", () => showSection("settings"));
   elements.settingsForm.addEventListener("submit", saveSettings);
   elements.settingsClearCloudflareToken.addEventListener("change", syncSettingsClearToken);
@@ -2350,6 +2508,9 @@
   elements.fwConfirmSecure.addEventListener("click", confirmSecureMode);
   elements.fwCloseSSH.addEventListener("click", closeFirewallSSH);
   elements.fwAllowForm.addEventListener("submit", saveFirewallAllowances);
+  elements.wanForm.addEventListener("submit", saveWanConfig);
+  elements.wanUp.addEventListener("click", wanConnect);
+  elements.wanDown.addEventListener("click", wanDisconnect);
 
   elements.passwordDialog.addEventListener("cancel", (event) => {
     if (state.passwordChangeRequired) event.preventDefault();

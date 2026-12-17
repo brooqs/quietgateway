@@ -65,6 +65,9 @@
           <button id="navFirewall" class="nav__item" type="button" data-section="firewall">
             <span aria-hidden="true">⛨</span><span data-i18n="nav.firewall">Firewall</span>
           </button>
+          <button id="navWan" class="nav__item" type="button" data-section="wan">
+            <span aria-hidden="true">⇄</span><span data-i18n="nav.wan">WAN</span>
+          </button>
           <button id="navSettings" class="nav__item" type="button" data-section="settings">
             <span aria-hidden="true">⚙</span><span data-i18n="nav.settings">Ayarlar</span>
           </button>
@@ -481,6 +484,92 @@
                 <p id="fwAllowError" class="form-error" role="alert" hidden></p>
                 <div class="dialog__actions dialog__actions--start">
                   <button id="fwAllowSave" class="button button--primary" type="submit" data-i18n="fw.allowSave">Kaydet</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section id="wanSection" class="content" aria-labelledby="pageTitle" hidden>
+          <div class="section-heading">
+            <div>
+              <h2 data-i18n="wan.heading">WAN (PPPoE)</h2>
+              <p class="muted" data-i18n="wan.description">PPPoE WAN bağlantısını yönetin; parola secrets/ altında 0600 olarak saklanır.</p>
+            </div>
+          </div>
+
+          <div id="wanUnavailable" class="panel empty-state" hidden>
+            <span class="empty-state__icon" aria-hidden="true">⇄</span>
+            <h3 data-i18n="wan.unsupportedTitle">Bu platformda desteklenmiyor</h3>
+            <p data-i18n="wan.unsupportedText">PPPoE yönetimi Linux ve ppp paketi gerektirir.</p>
+          </div>
+
+          <div id="wanContent" class="settings-grid" hidden>
+            <div class="panel settings-card">
+              <h3 data-i18n="wan.statusTitle">Bağlantı durumu</h3>
+              <dl class="settings-list">
+                <div>
+                  <dt data-i18n="wan.state">Durum</dt>
+                  <dd id="wanState">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="wan.address">IP adresi</dt>
+                  <dd id="wanAddress">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="wan.uptime">Süre</dt>
+                  <dd id="wanUptime">—</dd>
+                </div>
+                <div>
+                  <dt data-i18n="wan.passwordState">Parola</dt>
+                  <dd id="wanPasswordState">—</dd>
+                </div>
+              </dl>
+              <div class="dialog__actions dialog__actions--start">
+                <button id="wanUp" class="button button--primary" type="button" data-i18n="wan.connect">Bağlan</button>
+                <button id="wanDown" class="button button--secondary" type="button" data-i18n="wan.disconnect">Bağlantıyı kes</button>
+              </div>
+            </div>
+
+            <div class="panel settings-card">
+              <h3 data-i18n="wan.configTitle">PPPoE ayarları</h3>
+              <form id="wanForm" class="stack-form">
+                <label class="switch">
+                  <input id="wanEnabled" name="wanEnabled" type="checkbox">
+                  <span data-i18n="wan.enabled">WAN etkin (kaydet ve bağlan)</span>
+                </label>
+                <label>
+                  <span data-i18n="wan.ethernet">Ethernet arayüzü</span>
+                  <input id="wanEthernet" type="text" maxlength="15" placeholder="ens19">
+                </label>
+                <label>
+                  <span data-i18n="wan.ppp">PPP arayüzü</span>
+                  <input id="wanPPP" type="text" maxlength="7" placeholder="ppp0">
+                </label>
+                <label>
+                  <span data-i18n="wan.username">Kullanıcı adı</span>
+                  <input id="wanUsername" type="text" maxlength="256" autocomplete="off" placeholder="user@isp">
+                </label>
+                <label>
+                  <span data-i18n="wan.password">PPPoE parolası</span>
+                  <input id="wanPassword" type="password" maxlength="256" autocomplete="new-password" placeholder="••••••••">
+                  <small data-i18n="wan.passwordHelp">Boş bırakılırsa kayıtlı parola korunur; parola API ve SQLite'a yazılmaz.</small>
+                </label>
+                <label>
+                  <span data-i18n="wan.mtu">MTU</span>
+                  <input id="wanMTU" type="number" min="576" max="1500" placeholder="1492">
+                </label>
+                <label>
+                  <span data-i18n="wan.service">Servis adı (opsiyonel)</span>
+                  <input id="wanService" type="text" maxlength="128">
+                </label>
+                <label class="checkbox-inline">
+                  <input id="wanDefaultRoute" type="checkbox">
+                  <span data-i18n="wan.defaultRoute">Varsayılan rota ppp arayüzüne verilsin</span>
+                </label>
+                <p id="wanFormError" class="form-error" role="alert" hidden></p>
+                <div class="dialog__actions dialog__actions--start">
+                  <button id="wanSave" class="button button--primary" type="submit" data-i18n="wan.save">Kaydet</button>
                 </div>
               </form>
             </div>

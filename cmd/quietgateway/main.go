@@ -26,6 +26,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/settings"
 	"github.com/brooqs/quietgateway/internal/store"
 	"github.com/brooqs/quietgateway/internal/store/sqlite"
+	"github.com/brooqs/quietgateway/internal/wan"
 	"github.com/brooqs/quietgateway/internal/wireguard"
 )
 
@@ -160,6 +161,17 @@ func run() error {
 		}
 	}
 
+	// PPPoE WAN management is Linux-only and requires pppd.
+	var wanService *wan.Service
+	if runtime.GOOS == "linux" {
+		wanBackend, wanErr := wan.NewLinuxBackend()
+		if wanErr != nil {
+			logger.Warn("wan management unavailable", "error", wanErr)
+		} else {
+			wanService = wan.NewService(database, wanBackend, cfg.DataDir, logger)
+		}
+	}
+
 	appServer := server.New(server.Options{
 		Store:             database,
 		Nginx:             nginxManager,
@@ -174,6 +186,7 @@ func run() error {
 		Version:           version,
 		WireGuard:         wireGuardService,
 		Firewall:          firewallManager,
+		WAN:               wanService,
 	})
 	startCertificateRenewal(ctx, appServer, logger)
 

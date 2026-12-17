@@ -219,6 +219,14 @@ func (s *fakeStore) DeleteWireGuardPeer(ctx context.Context, id int64) error {
 }
 func (s *fakeStore) Close() error { return nil }
 
+func (s *fakeStore) GetWANConfig(ctx context.Context) (model.WANConfig, error) {
+	return model.WANConfig{}, errors.New("not implemented")
+}
+
+func (s *fakeStore) SaveWANConfig(ctx context.Context, cfg model.WANConfig) error {
+	return errors.New("not implemented")
+}
+
 var _ store.Store = (*fakeStore)(nil)
 
 func newTestManager(t *testing.T) (*Manager, *fakeExecutor, *fakeStore, *[]time.Time) {
