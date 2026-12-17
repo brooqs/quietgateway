@@ -533,6 +533,8 @@
     elements.loginView.hidden = true;
     elements.dashboardView.hidden = false;
     elements.userSummary.textContent = state.user?.email || "";
+    const uiVersion = document.querySelector('meta[name="ui-version"]')?.content || "";
+    elements.userVersion.textContent = uiVersion ? `UI: ${uiVersion}` : "";
     showSection("hosts");
   }
 
