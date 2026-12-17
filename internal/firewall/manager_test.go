@@ -2,6 +2,7 @@ package firewall
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -311,6 +312,37 @@ func TestVPNTransitionRollsBackWhenUnconfirmed(t *testing.T) {
 	applied, _, _ := exec.snapshot()
 	if applied < 2 {
 		t.Fatalf("rollback must re-apply the local ruleset, applies=%d", applied)
+	}
+}
+
+func TestStatusJSONUsesCamelCaseFields(t *testing.T) {
+	data, err := json.Marshal(Status{
+		Mode:              ModeLocal,
+		SSHPort:           22,
+		KnockConfigured:   true,
+		PlatformSupported: true,
+		AllowedNetworks:   []string{"172.16.128.0/24"},
+		AllowedInterfaces: []string{"ens18"},
+		NATInterface:      "ppp0",
+	})
+	if err != nil {
+		t.Fatalf("marshal status: %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	for _, key := range []string{
+		"mode", "securePending", "pendingDeadline", "sshPort",
+		"knockConfigured", "platformSupported", "allowedNetworks",
+		"allowedInterfaces", "natInterface",
+	} {
+		if _, ok := decoded[key]; !ok {
+			t.Fatalf("status JSON missing camelCase key %q: %s", key, data)
+		}
+	}
+	if decoded["platformSupported"] != true || decoded["mode"] != "local" {
+		t.Fatalf("unexpected status JSON values: %s", data)
 	}
 }
 

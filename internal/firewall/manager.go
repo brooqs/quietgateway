@@ -37,15 +37,15 @@ type Executor interface {
 
 // Status is the operational view returned by the API and CLI.
 type Status struct {
-	Mode              Mode
-	SecurePending     bool
-	PendingDeadline   *time.Time
-	SSHPort           int
-	KnockConfigured   bool
-	PlatformSupported bool
-	AllowedNetworks   []string
-	AllowedInterfaces []string
-	NATInterface      string
+	Mode              Mode       `json:"mode"`
+	SecurePending     bool       `json:"securePending"`
+	PendingDeadline   *time.Time `json:"pendingDeadline"`
+	SSHPort           int        `json:"sshPort"`
+	KnockConfigured   bool       `json:"knockConfigured"`
+	PlatformSupported bool       `json:"platformSupported"`
+	AllowedNetworks   []string   `json:"allowedNetworks"`
+	AllowedInterfaces []string   `json:"allowedInterfaces"`
+	NATInterface      string     `json:"natInterface"`
 }
 
 // Manager coordinates firewall state, the nftables executor, and the

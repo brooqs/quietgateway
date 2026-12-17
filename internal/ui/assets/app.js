@@ -2039,7 +2039,17 @@
     }
   }
 
+  function wireGuardEndpointMissing() {
+    const endpoint = (state.wireGuardConfig && state.wireGuardConfig.endpointHost) || "";
+    if (endpoint.trim()) return false;
+    showToast(t("wg.endpointRequired"), "error");
+    elements.wgEndpoint.focus();
+    elements.wgEndpoint.scrollIntoView({ block: "center", behavior: "smooth" });
+    return true;
+  }
+
   async function createWireGuardPeer() {
+    if (wireGuardEndpointMissing()) return;
     const name = window.prompt(t("wg.peerNamePrompt"), "");
     if (name === null) return;
     const trimmed = name.trim();

@@ -427,6 +427,7 @@
     "errors.wan_validation": "WAN doğrulaması başarısız: {detail}",
     "wan.durationDays": "{days}g {hours}s",
     "wan.durationHours": "{hours}s {minutes}dk",
-    "wan.durationMinutes": "{minutes}dk {seconds}sn"
+    "wan.durationMinutes": "{minutes}dk {seconds}sn",
+    "wg.endpointRequired": "Önce WireGuard Sunucu ayarlarında Endpoint host alanını doldurup kaydedin."
   }
 }

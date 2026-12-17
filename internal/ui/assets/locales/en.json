@@ -427,6 +427,7 @@
     "errors.wan_validation": "WAN validation failed: {detail}",
     "wan.durationDays": "{days}d {hours}h",
     "wan.durationHours": "{hours}h {minutes}m",
-    "wan.durationMinutes": "{minutes}m {seconds}s"
+    "wan.durationMinutes": "{minutes}m {seconds}s",
+    "wg.endpointRequired": "Set and save the Endpoint host in the WireGuard server settings first."
   }
 }
