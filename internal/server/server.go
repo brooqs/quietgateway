@@ -176,7 +176,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/firewall/close-ssh", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallCloseSSH))))
 	mux.HandleFunc("POST /api/firewall/allowances", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleFirewallSetAllowances))))
 
-	embeddedUI := ui.Handler()
+	embeddedUI := ui.Handler(s.version)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 			writeAPIError(w, http.StatusNotFound, "not_found", "API endpoint bulunamadı.")
@@ -192,6 +192,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "ok",
 		"service": "quietgateway",
+		"version": s.version,
 		"time":    time.Now().UTC(),
 	})
 }

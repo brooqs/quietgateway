@@ -2362,6 +2362,7 @@
 
   async function initialize() {
     await initI18n();
+    await detectStaleUI();
     try {
       const payload = await api("/api/auth/me");
       state.user = payload.user;
@@ -2374,6 +2375,28 @@
     } catch (_) {
       showLogin();
     }
+  }
+
+  // detectStaleUI compares the served UI version with the server version;
+  // on mismatch the page reloads once to pick up the fresh embedded UI
+  // instead of running stale cached JavaScript against a newer server.
+  async function detectStaleUI() {
+    let serverVersion = "";
+    try {
+      const payload = await api("/api/health");
+      serverVersion = String(payload.version || "");
+    } catch (_) {
+      return; // health unreachable; nothing to compare
+    }
+    const uiVersion = document.querySelector('meta[name="ui-version"]')?.content || "";
+    if (!uiVersion || !serverVersion || uiVersion === serverVersion) return;
+    if (sessionStorage.getItem("staleUiReloaded") === serverVersion) {
+      console.warn("UI version still stale after reload:", uiVersion, "server:", serverVersion);
+      return;
+    }
+    sessionStorage.setItem("staleUiReloaded", serverVersion);
+    window.location.reload();
+    await new Promise(() => {}); // reloading; park this context
   }
 
   initialize();

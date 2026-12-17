@@ -11,7 +11,7 @@ import (
 )
 
 func TestLocaleIndexAndFilesAreServedFromEmbeddedAssets(t *testing.T) {
-	server := httptest.NewServer(Handler())
+	server := httptest.NewServer(Handler("test"))
 	defer server.Close()
 
 	response, err := http.Get(server.URL + "/locales/index.json")
@@ -53,7 +53,7 @@ func TestLocaleIndexAndFilesAreServedFromEmbeddedAssets(t *testing.T) {
 }
 
 func TestBundledLocalesAndHTMLKeysStaySynchronized(t *testing.T) {
-	server := httptest.NewServer(Handler())
+	server := httptest.NewServer(Handler("test"))
 	defer server.Close()
 
 	loadMessages := func(file string) map[string]string {
@@ -101,7 +101,7 @@ func TestBundledLocalesAndHTMLKeysStaySynchronized(t *testing.T) {
 }
 
 func TestIndexContainsI18nHooks(t *testing.T) {
-	server := httptest.NewServer(Handler())
+	server := httptest.NewServer(Handler("test"))
 	defer server.Close()
 	response, err := http.Get(server.URL + "/")
 	if err != nil {

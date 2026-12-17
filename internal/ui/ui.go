@@ -20,8 +20,9 @@ type localeEntry struct {
 	File string `json:"file"`
 }
 
-// Handler serves the embedded web application.
-func Handler() http.Handler {
+// Handler serves the embedded web application. The version is stamped
+// into index.html so the frontend can detect a stale cached UI.
+func Handler(version string) http.Handler {
 	assets, err := fs.Sub(embeddedAssets, "assets")
 	if err != nil {
 		panic(err)
@@ -39,6 +40,7 @@ func Handler() http.Handler {
 				http.Error(w, "UI could not be loaded", http.StatusInternalServerError)
 				return
 			}
+			content = []byte(strings.ReplaceAll(string(content), "__QUIETGATEWAY_VERSION__", version))
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusOK)
