@@ -2408,5 +2408,15 @@
     await new Promise(() => {}); // reloading; park this context
   }
 
+  // Surface every uncaught error and promise rejection on screen so
+  // failures are visible without opening devtools.
+  window.addEventListener("error", (event) => {
+    showToast(`JS: ${event.message} (${(event.filename || "").split("/").pop()}:${event.lineno})`, "error");
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason instanceof Error ? `${event.reason.message}` : String(event.reason);
+    showToast(`Promise: ${reason}`, "error");
+  });
+
   initialize();
 })();
