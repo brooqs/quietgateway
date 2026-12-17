@@ -14,13 +14,27 @@ import (
 	"github.com/brooqs/quietgateway/internal/store/sqlite"
 )
 
+func splitCSV(value string) []string {
+	out := make([]string, 0, 4)
+	for _, field := range strings.Split(value, ",") {
+		trimmed := strings.TrimSpace(field)
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
 // runFirewall is the console-recovery entry point for the nftables
 // firewall. It works even while the panel service is down: the reconciler
 // inside the running service enforces persisted rollback deadlines.
 func runFirewall(args []string) error {
 	flags := flag.NewFlagSet("quietgateway firewall", flag.ContinueOnError)
-	action := flags.String("action", "status", "status | bootstrap | secure | confirm | close-ssh | panic | knock-ports")
+	action := flags.String("action", "status", "status | bootstrap | secure | confirm | close-ssh | panic | knock-ports | allowances")
 	dataDir := flags.String("data-dir", os.Getenv("QUIETGATEWAY_DATA_DIR"), "quietgateway persistent data directory")
+	networks := flags.String("networks", "", "allowances: trusted networks, comma separated (e.g. 172.16.128.0/24,100.64.0.0/10)")
+	interfaces := flags.String("interfaces", "", "allowances: trusted interfaces, comma separated (e.g. ens18,tailscale0)")
+	natIface := flags.String("nat", "", "allowances: WAN interface for NAT masquerade (e.g. ppp0)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -79,6 +93,13 @@ func runFirewall(args []string) error {
 		_, err = manager.ConfirmSecure(ctx)
 	case "close-ssh":
 		err = manager.CloseSSH(ctx)
+	case "allowances":
+		sources := splitCSV(*networks)
+		trusted := splitCSV(*interfaces)
+		if len(sources) == 0 && len(trusted) == 0 && strings.TrimSpace(*natIface) == "" {
+			return fmt.Errorf("allowances needs --networks and/or --interfaces and/or --nat")
+		}
+		_, err = manager.SetAllowances(ctx, sources, trusted, strings.TrimSpace(*natIface))
 	case "panic":
 		_, err = manager.Panic(ctx)
 		if err == nil {
