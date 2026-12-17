@@ -247,8 +247,9 @@
               <span data-i18n="install.debTitle">Debian / Ubuntu package</span>
               <button class="copy-btn" type="button" data-copy="#debCmd" data-i18n="install.copy">Copy</button>
             </div>
-            <pre><code id="debCmd">curl -LO https://github.com/brooqs/quietgateway/releases/latest/download/quietgateway_amd64.deb
-sudo apt install ./quietgateway_amd64.deb
+            <pre><code id="debCmd">VERSION=$(basename "$(curl -sIL -o /dev/null -w '%{url_effective}' https://github.com/brooqs/quietgateway/releases/latest)")
+curl -LO "https://github.com/brooqs/quietgateway/releases/download/v${VERSION}/quietgateway_${VERSION}_amd64.deb"
+sudo apt install "./quietgateway_${VERSION}_amd64.deb"
 sudo cp /etc/quietgateway/quietgateway.env.example /etc/quietgateway/quietgateway.env
 sudo chmod 600 /etc/quietgateway/quietgateway.env
 sudo systemctl enable --now quietgateway</code></pre>
