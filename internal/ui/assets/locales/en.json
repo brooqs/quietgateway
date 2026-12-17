@@ -379,6 +379,7 @@
     "fw.natInterface": "NAT interface (WAN)",
     "fw.natInterfaceHelp": "When set, trusted networks are masqueraded through this interface (LAN internet access).",
     "fw.allowSave": "Save",
-    "fw.allowSavedToast": "Trusted networks updated and applied."
+    "fw.allowSavedToast": "Trusted networks updated and applied.",
+    "errors.cookieStorage": "The session cookie was not stored or sent by the browser. Disable cookie blocking for this site (Brave Shields, extensions) and reload the page."
   }
 }

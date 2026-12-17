@@ -379,6 +379,7 @@
     "fw.natInterface": "NAT arayüzü (WAN)",
     "fw.natInterfaceHelp": "Ayarlanırsa güvenilen ağlar bu arayüze masquerade edilir (LAN internet çıkışı).",
     "fw.allowSave": "Kaydet",
-    "fw.allowSavedToast": "Güvenilen ağlar güncellendi ve uygulandı."
+    "fw.allowSavedToast": "Güvenilen ağlar güncellendi ve uygulandı.",
+    "errors.cookieStorage": "Oturum çerezi tarayıcı tarafından saklanmadı veya gönderilmedi. Bu site için çerez engellemeyi (Brave Shields, eklentiler) kapatıp sayfayı yenileyin."
   }
 }

@@ -442,6 +442,13 @@
     if (!response.ok) {
       const error = payload.error || {};
       if (response.status === 401 && path !== "/api/auth/login") {
+        // An in-memory user with a failing authenticated request means the
+        // browser dropped or never stored the session cookie (shields,
+        // cookie-blocking extension, or site data settings).
+        const cookieProblem = Boolean(state.user) && path !== "/api/auth/me";
+        if (cookieProblem) {
+          showToast(t("errors.cookieStorage"), "error");
+        }
         showLogin();
       }
       if (error.code === "password_change_required") {
