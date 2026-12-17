@@ -52,6 +52,10 @@ func Handler() http.Handler {
 			_, _ = w.Write(localeIndex)
 			return
 		}
+		// Embedded assets are tiny and versioned with the binary: without a
+		// cache directive, browsers heuristically cache app.js/styles.css and
+		// keep running stale UI code after an upgrade. Always revalidate.
+		w.Header().Set("Cache-Control", "no-store")
 		files.ServeHTTP(w, r)
 	})
 }
