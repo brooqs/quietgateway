@@ -103,6 +103,46 @@ func TestValidateListenPortEphemeral(t *testing.T) {
 	}
 }
 
+func TestGenerateListenPortOutsideEphemeralRange(t *testing.T) {
+	low, high := ListenPortBand()
+	ephLow, ephHigh := DefaultEphemeralPortRange()
+	if high <= ephHigh && low >= ephLow {
+		t.Fatalf("candidate band %d-%d overlaps ephemeral range %d-%d", low, high, ephLow, ephHigh)
+	}
+	seen := map[int]bool{}
+	for i := 0; i < 20; i++ {
+		port, err := GenerateListenPort()
+		if err != nil {
+			t.Fatalf("generate listen port: %v", err)
+		}
+		if port < low || port > high {
+			t.Fatalf("port %d outside band %d-%d", port, low, high)
+		}
+		if port >= ephLow && port <= ephHigh {
+			t.Fatalf("port %d falls inside ephemeral range", port)
+		}
+		if err := ValidateListenPort(port); err != nil {
+			t.Fatalf("generated port rejected: %v", err)
+		}
+		seen[port] = true
+	}
+	if len(seen) < 2 {
+		t.Fatalf("generated ports should vary, got %v", seen)
+	}
+	// Reserved ports must be skipped.
+	reserved := make([]int, 0, len(seen))
+	for port := range seen {
+		reserved = append(reserved, port)
+	}
+	port, err := GenerateListenPort(reserved...)
+	if err != nil {
+		t.Fatalf("generate with reserved: %v", err)
+	}
+	if seen[port] {
+		t.Fatalf("reserved port %d was returned", port)
+	}
+}
+
 func TestValidatePeer(t *testing.T) {
 	publicKey := validTestPublicKey(t)
 	peer := model.WireGuardPeer{Name: "laptop", PublicKey: publicKey, Address: "10.253.0.2"}

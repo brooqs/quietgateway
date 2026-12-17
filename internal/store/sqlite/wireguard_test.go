@@ -8,6 +8,7 @@ import (
 
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/store"
+	"github.com/brooqs/quietgateway/internal/wireguard"
 )
 
 func openWireGuardTestStore(t *testing.T) *DB {
@@ -32,11 +33,25 @@ func TestWireGuardConfigDefaultsAndUpsert(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get config before save: %v", err)
 	}
-	if cfg.InterfaceName != "quietgateway0" || cfg.ListenPort != 21820 || cfg.SubnetCIDR != "10.253.0.0/24" || cfg.MTU != 1420 {
+	if cfg.InterfaceName != "quietgateway0" || cfg.SubnetCIDR != "10.253.0.0/24" || cfg.MTU != 1420 {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 	if cfg.Enabled {
 		t.Fatal("config must default to disabled")
+	}
+	low, high := wireguard.ListenPortBand()
+	if cfg.ListenPort < low || cfg.ListenPort > high {
+		t.Fatalf("default listen port %d must be inside non-ephemeral band %d-%d", cfg.ListenPort, low, high)
+	}
+	if err := wireguard.ValidateListenPort(cfg.ListenPort); err != nil {
+		t.Fatalf("default listen port invalid: %v", err)
+	}
+	reloaded, err := db.GetWireGuardConfig(ctx)
+	if err != nil {
+		t.Fatalf("get config again: %v", err)
+	}
+	if reloaded.ListenPort != cfg.ListenPort {
+		t.Fatalf("generated listen port must stay stable: first=%d second=%d", cfg.ListenPort, reloaded.ListenPort)
 	}
 
 	cfg.Enabled = true

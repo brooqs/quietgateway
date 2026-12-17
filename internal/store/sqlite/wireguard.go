@@ -15,15 +15,21 @@ import (
 )
 
 // DefaultWireGuardConfig returns the built-in server defaults used when
-// no configuration row exists yet.
-func DefaultWireGuardConfig() model.WireGuardConfig {
+// no configuration row exists yet, including a random non-ephemeral listen
+// port. Callers that persist the result should store the generated port so
+// it stays stable across restarts.
+func DefaultWireGuardConfig() (model.WireGuardConfig, error) {
+	port, err := wireguard.GenerateListenPort()
+	if err != nil {
+		return model.WireGuardConfig{}, fmt.Errorf("generate wireguard listen port: %w", err)
+	}
 	return model.WireGuardConfig{
 		Enabled:       false,
 		InterfaceName: wireguard.DefaultInterfaceName,
-		ListenPort:    wireguard.DefaultListenPort,
+		ListenPort:    port,
 		SubnetCIDR:    wireguard.DefaultSubnet,
 		MTU:           wireguard.DefaultMTU,
-	}
+	}, nil
 }
 
 // GetWireGuardConfig returns the singleton server configuration. When the
@@ -46,17 +52,19 @@ FROM wireguard_config WHERE id = 1`
 		&cfg.PublicKey, &privateKeyPath, &createdAt, &updatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return DefaultWireGuardConfig(), nil
+		cfg, err := DefaultWireGuardConfig()
+		if err != nil {
+			return model.WireGuardConfig{}, err
+		}
+		if err := db.SaveWireGuardConfig(ctx, cfg); err != nil {
+			return model.WireGuardConfig{}, fmt.Errorf("persist default wireguard config: %w", err)
+		}
+		return cfg, nil
 	}
 	if err != nil {
 		return model.WireGuardConfig{}, fmt.Errorf("get wireguard config: %w", err)
 	}
 	cfg.Enabled = enabled == 1
-	// Legacy rows written before the default port existed may carry 0; fall
-	// back to the default so the form and validation stay usable.
-	if cfg.ListenPort == 0 {
-		cfg.ListenPort = wireguard.DefaultListenPort
-	}
 	cfg.AllowedNetworks, err = decodeAllowedNetworks(allowedNetworks)
 	if err != nil {
 		return model.WireGuardConfig{}, fmt.Errorf("decode wireguard allowed networks: %w", err)
@@ -64,6 +72,18 @@ FROM wireguard_config WHERE id = 1`
 	cfg.PrivateKeyPath = privateKeyPath
 	cfg.CreatedAt = parseSQLiteTime(createdAt)
 	cfg.UpdatedAt = parseSQLiteTime(updatedAt)
+	// Legacy rows written before random port selection existed may carry 0;
+	// assign and persist a random port so the form and validation stay usable.
+	if cfg.ListenPort == 0 {
+		port, err := wireguard.GenerateListenPort()
+		if err != nil {
+			return model.WireGuardConfig{}, err
+		}
+		cfg.ListenPort = port
+		if err := db.SaveWireGuardConfig(ctx, cfg); err != nil {
+			return model.WireGuardConfig{}, fmt.Errorf("persist generated wireguard listen port: %w", err)
+		}
+	}
 	return cfg, nil
 }
 

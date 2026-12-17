@@ -99,8 +99,9 @@ func TestWireGuardAPIFlow(t *testing.T) {
 	if configPayload.Config.InterfaceName != "quietgateway0" || configPayload.Config.Enabled {
 		t.Fatalf("unexpected defaults: %+v", configPayload.Config)
 	}
-	if configPayload.Config.ListenPort != 21820 {
-		t.Fatalf("default listen port must be 21820, got %d", configPayload.Config.ListenPort)
+	defLow, defHigh := wireguard.ListenPortBand()
+	if configPayload.Config.ListenPort < defLow || configPayload.Config.ListenPort > defHigh {
+		t.Fatalf("default listen port must be in non-ephemeral band %d-%d, got %d", defLow, defHigh, configPayload.Config.ListenPort)
 	}
 	if !configPayload.PlatformSupported {
 		t.Fatal("fake backend must report platform support")
@@ -305,8 +306,12 @@ func TestWireGuardEnableWithOmittedListenPort(t *testing.T) {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if !payload.Config.Enabled || payload.Config.ListenPort != 21820 {
-		t.Fatalf("expected enabled with default port, got %+v", payload.Config)
+	defLow, defHigh := wireguard.ListenPortBand()
+	if !payload.Config.Enabled || payload.Config.ListenPort < defLow || payload.Config.ListenPort > defHigh {
+		t.Fatalf("expected enabled with generated port in %d-%d, got %+v", defLow, defHigh, payload.Config)
+	}
+	if err := wireguard.ValidateListenPort(payload.Config.ListenPort); err != nil {
+		t.Fatalf("generated listen port invalid: %v", err)
 	}
 }
 

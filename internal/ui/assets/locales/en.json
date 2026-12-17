@@ -300,7 +300,7 @@
     "wg.enabled": "Enable the WireGuard interface",
     "wg.interfaceName": "Interface name",
     "wg.listenPort": "Listen port (UDP)",
-    "wg.listenPortHelp": "Recommended band to avoid the ephemeral port range: 20000–29999.",
+    "wg.listenPortHelp": "Randomly chosen outside the ephemeral port range (band: 20000–29999); leave blank to keep the stored port.",
     "wg.subnet": "Tunnel network (CIDR)",
     "wg.mtu": "MTU",
     "wg.dns": "DNS (optional)",

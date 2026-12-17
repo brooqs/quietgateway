@@ -1,6 +1,8 @@
 package wireguard
 
 import (
+	"crypto/rand"
+	"encoding/binary"
 	"fmt"
 	"net"
 	"net/netip"
@@ -18,9 +20,11 @@ const (
 	// DefaultInterfaceName is the managed interface; an existing wg0 or
 	// other interface is never touched.
 	DefaultInterfaceName = "quietgateway0"
-	// DefaultListenPort is the default UDP listen port; it sits outside the
-	// usual ephemeral port range so outbound sockets cannot claim it first.
-	DefaultListenPort = 21820
+	// MinListenPort and MaxListenPort bound the candidate band for the
+	// randomly selected UDP listen port; the effective ephemeral range is
+	// subtracted at runtime by ListenPortBand.
+	MinListenPort = 20000
+	MaxListenPort = 29999
 	// DefaultSubnet is the default tunnel network.
 	DefaultSubnet = "10.253.0.0/24"
 	// DefaultMTU matches the wg-quick default for typical setups.
@@ -50,6 +54,61 @@ func DefaultEphemeralPortRange() (low, high int) {
 		}
 	}
 	return low, high
+}
+
+// ListenPortBand returns the candidate band for random listen-port
+// selection: MinListenPort–MaxListenPort with the kernel's ephemeral port
+// range subtracted. A degenerate configuration falls back to a fixed safe
+// band.
+func ListenPortBand() (low, high int) {
+	ephLow, ephHigh := DefaultEphemeralPortRange()
+	low, high = MinListenPort, MaxListenPort
+	if ephLow <= MaxListenPort && ephHigh >= MinListenPort {
+		if ephLow <= MinListenPort {
+			low = ephHigh + 1
+		}
+		if ephHigh >= MaxListenPort {
+			high = ephLow - 1
+		}
+	}
+	if high-low < 16 {
+		return 10000, 10250
+	}
+	return low, high
+}
+
+// GenerateListenPort picks a random UDP port outside the ephemeral range
+// and verifies it is free with a UDP bind test. Ports in reserved are
+// skipped (for example ports already allocated to firewall knock rules).
+func GenerateListenPort(reserved ...int) (int, error) {
+	low, high := ListenPortBand()
+	taken := make(map[int]bool, len(reserved))
+	for _, port := range reserved {
+		if port != 0 {
+			taken[port] = true
+		}
+	}
+	span := high - low + 1
+	for attempt := 0; attempt < 512; attempt++ {
+		var b [4]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return 0, fmt.Errorf("read random bytes: %w", err)
+		}
+		port := low + int(binary.BigEndian.Uint32(b[:])%uint32(span))
+		if port < low || port > high || taken[port] {
+			continue
+		}
+		if err := ValidateListenPort(port); err != nil {
+			continue
+		}
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
+		if err != nil {
+			continue
+		}
+		conn.Close()
+		return port, nil
+	}
+	return 0, fmt.Errorf("no free UDP port in band %d-%d", low, high)
 }
 
 // ValidateListenPort verifies that a UDP port is usable for WireGuard and

@@ -300,7 +300,7 @@
     "wg.enabled": "WireGuard arayüzünü etkinleştir",
     "wg.interfaceName": "Arayüz adı",
     "wg.listenPort": "Dinleme portu (UDP)",
-    "wg.listenPortHelp": "Ephemeral port aralığıyla çakışmaması için önerilen bant: 20000–29999.",
+    "wg.listenPortHelp": "Ephemeral port aralığı dışında rastgele seçilir (bant: 20000–29999); boş bırakırsanız kayıtlı port korunur.",
     "wg.subnet": "Tünel ağı (CIDR)",
     "wg.mtu": "MTU",
     "wg.dns": "DNS (opsiyonel)",
