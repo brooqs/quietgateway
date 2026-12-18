@@ -134,7 +134,8 @@ jobs:
           TOKEN: ${{ secrets.GITEA_TOKEN }}
           API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
         run: |
-          id=$(curl -sS -H "Authorization: token $TOKEN" "$API/releases/tags/${GITHUB_REF_NAME}" | jq -r '.id // empty')
+          id=$(curl -sS -H "Authorization: token $TOKEN" "$API/releases/tags/${GITHUB_REF_NAME}" | \
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s);if(r&&r.id)process.stdout.write(String(r.id))}catch(_){}})')
           if [ -n "$id" ]; then
             curl -sS -X DELETE -H "Authorization: token $TOKEN" "$API/releases/$id" >/dev/null
             echo "Removed existing release $id for ${GITHUB_REF_NAME}."
