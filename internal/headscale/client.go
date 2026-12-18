@@ -240,30 +240,64 @@ func (c *Client) ListPreAuthKeys(ctx context.Context, user string) ([]PreAuthKey
 	return envelope.PreAuthKeys, nil
 }
 
-// CreatePreAuthKey mints a preauth key valid for lifetime.
+// CreatePreAuthKey mints a preauth key valid for lifetime. Headscale v0.29
+// expects the numeric user id and an RFC3339 expiration timestamp (the API
+// returns 400 for a user name or a seconds counter).
 func (c *Client) CreatePreAuthKey(ctx context.Context, user string, reusable, ephemeral bool, lifetime time.Duration) (PreAuthKey, error) {
 	if lifetime < time.Second {
 		lifetime = time.Hour
 	}
+	users, err := c.ListUsers(ctx)
+	if err != nil {
+		return PreAuthKey{}, err
+	}
+	var userID uint64
+	for _, candidate := range users {
+		if candidate.Name == user {
+			parsed, parseErr := strconv.ParseUint(candidate.ID, 10, 64)
+			if parseErr != nil {
+				return PreAuthKey{}, fmt.Errorf("headscale user %q has invalid id %q", user, candidate.ID)
+			}
+			userID = parsed
+			break
+		}
+	}
+	if userID == 0 {
+		return PreAuthKey{}, &UpstreamError{Status: http.StatusNotFound, Method: http.MethodPost, Path: "/api/v1/preauthkey", Body: fmt.Sprintf("headscale user %q not found", user)}
+	}
 	body := map[string]any{
-		"user":       user,
+		"user":       userID,
 		"reusable":   reusable,
 		"ephemeral":  ephemeral,
-		"expiration": strconv.FormatInt(int64(lifetime/time.Second), 10),
+		"expiration": time.Now().UTC().Add(lifetime).Format(time.RFC3339),
 	}
-	var key PreAuthKey
-	if err := c.sendJSON(ctx, http.MethodPost, "/api/v1/preauthkey", body, &key); err != nil {
+	raw, _, err := c.request(ctx, http.MethodPost, "/api/v1/preauthkey", mustJSON(body), nil)
+	if err != nil {
 		return PreAuthKey{}, err
+	}
+	var envelope struct {
+		PreAuthKey *PreAuthKey `json:"preAuthKey"`
+	}
+	key := &PreAuthKey{}
+	if err := json.Unmarshal(raw, &envelope); err == nil && envelope.PreAuthKey != nil {
+		key = envelope.PreAuthKey
+	} else if err := json.Unmarshal(raw, key); err != nil {
+		return PreAuthKey{}, fmt.Errorf("decode preauthkey create response: %w", err)
 	}
 	if key.Key == "" {
 		return PreAuthKey{}, errors.New("headscale returned an empty preauth key")
 	}
-	return key, nil
+	return *key, nil
 }
 
 // ExpirePreAuthKey revokes a preauth key immediately.
 func (c *Client) ExpirePreAuthKey(ctx context.Context, id string) error {
-	return c.sendJSON(ctx, http.MethodDelete, "/api/v1/preauthkey/"+url.PathEscape(id), nil, nil)
+	return c.sendJSON(ctx, http.MethodPost, "/api/v1/preauthkey/expire", map[string]string{"id": id}, nil)
+}
+
+func mustJSON(value any) []byte {
+	raw, _ := json.Marshal(value)
+	return raw
 }
 
 const policyPath = "/api/v1/policy"

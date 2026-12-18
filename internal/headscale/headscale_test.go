@@ -115,11 +115,13 @@ func newFakeHeadscale(t *testing.T, apiKey string) *fakeHeadscale {
 			w.WriteHeader(http.StatusOK)
 			writeJSONTest(w, map[string]any{"node": f.currentNode()})
 		case path == "preauthkey" && r.Method == http.MethodPost:
-			writeJSONTest(w, map[string]any{
+			writeJSONTest(w, map[string]any{"preAuthKey": map[string]any{
 				"id": "7", "key": "hskey-auth-NEWKEY", "user": map[string]any{"id": "1", "name": "default"},
 				"reusable": true, "ephemeral": false,
 				"expiration": "2026-12-18T19:00:00Z", "createdAt": "2026-12-17T19:00:00Z", "aclTags": []string{},
-			})
+			}})
+		case path == "preauthkey/expire" && r.Method == http.MethodPost:
+			writeJSONTest(w, map[string]any{})
 		case path == "policy" && r.Method == http.MethodGet:
 			f.mu.Lock()
 			policy := f.policy
@@ -287,8 +289,22 @@ func TestRegisterNodeMintsKeyAndCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(fake.body), &sent); err != nil {
 		t.Fatalf("decode create body: %v", err)
 	}
-	if sent["user"] != "default" || sent["reusable"] != true || sent["expiration"] != "86400" {
+	if sent["user"] != float64(1) || sent["reusable"] != true {
 		t.Fatalf("unexpected preauthkey create body: %v", sent)
+	}
+	expiration, ok := sent["expiration"].(string)
+	if !ok {
+		t.Fatalf("expiration must be RFC3339: %v", sent)
+	}
+	parsedExpiration, err := time.Parse(time.RFC3339, expiration)
+	if err != nil {
+		t.Fatalf("expiration is not RFC3339: %v (%v)", expiration, err)
+	}
+	if time.Until(parsedExpiration) < 23*time.Hour || time.Until(parsedExpiration) > 25*time.Hour {
+		t.Fatalf("expiration not ~24h ahead: %v", parsedExpiration)
+	}
+	if err := service.ExpirePreAuthKey(ctx, "7"); err != nil {
+		t.Fatalf("expire preauth key: %v", err)
 	}
 }
 
