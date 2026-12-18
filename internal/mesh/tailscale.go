@@ -94,7 +94,7 @@ func (s *Service) Status(ctx context.Context) Status {
 
 // ValidateRoutes checks a list of CIDR strings for subnet advertisement.
 func ValidateRoutes(routes []string) ([]string, error) {
-	cleaned := make([]string, 0, len(routes))
+	cleaned := []string{}
 	seen := map[string]bool{}
 	for _, route := range routes {
 		route = strings.TrimSpace(route)

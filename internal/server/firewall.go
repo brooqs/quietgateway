@@ -100,7 +100,7 @@ func (s *Server) handleFirewallSetAllowances(w http.ResponseWriter, r *http.Requ
 }
 
 func normalizeStringSlice(values []string) []string {
-	out := make([]string, 0, len(values))
+	out := []string{}
 	for _, value := range values {
 		trimmed := strings.TrimSpace(value)
 		if trimmed != "" {

@@ -196,7 +196,7 @@ func ParseCustomBundle(certificatePEM, privateKeyPEM []byte) (Bundle, []string, 
 	if !leaf.NotAfter.After(time.Now()) {
 		return Bundle{}, nil, errors.New("certificate is expired")
 	}
-	domains := make([]string, 0, len(leaf.DNSNames))
+	domains := []string{}
 	seen := map[string]bool{}
 	for _, value := range leaf.DNSNames {
 		domain := strings.ToLower(strings.TrimSpace(value))

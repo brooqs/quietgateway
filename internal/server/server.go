@@ -1344,11 +1344,11 @@ func buildAccessList(request accessListRequest, existing *model.AccessList) (mod
 		list.Clients = append([]model.AccessListClient(nil), (*request.Clients)...)
 	}
 	if request.Users != nil {
-		existingHashes := make(map[string]string, len(list.Users))
+		existingHashes := map[string]string{}
 		for _, user := range list.Users {
 			existingHashes[user.Username] = user.PasswordHash
 		}
-		users := make([]model.AccessListUser, 0, len(*request.Users))
+		users := []model.AccessListUser{}
 		for _, item := range *request.Users {
 			username := strings.TrimSpace(item.Username)
 			if username == "" && item.Password == "" {
