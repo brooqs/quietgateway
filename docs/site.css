@@ -314,10 +314,13 @@ code, pre { font-family: var(--mono); }
 .tl-dot { width: 18px; height: 18px; border-radius: 50%; margin-top: 3px; border: 2px solid var(--border-strong); background: var(--bg); position: relative; z-index: 1; }
 .tl-item.done .tl-dot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .tl-item.next .tl-dot { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(103, 167, 255, 0.14); }
+.tl-item.planned .tl-dot { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(103, 167, 255, 0.08); }
 .tl-item h3 { margin: 0 0 4px; font-size: 1rem; }
 .tl-item p { margin: 0; color: var(--muted); font-size: 0.88rem; }
 .tl-item.done h3::after { content: " · shipped"; color: var(--accent); font-size: 0.72rem; font-weight: 600; }
 html[lang="tr"] .tl-item.done h3::after { content: " · yayında"; }
+.tl-item.planned h3::after { content: " · planned"; color: var(--blue); font-size: 0.72rem; font-weight: 600; }
+html[lang="tr"] .tl-item.planned h3::after { content: " · planlı"; }
 
 /* CTA */
 .cta { padding: 70px 0; }

@@ -85,6 +85,27 @@ See `DESIGN-VPN-FIRST.md` for the full design.
 - Operations dashboard with hub and edge-node live metrics over managed SSH (completed)
 - API tokens and role-based access control (planned)
 
+## Phase 7 — Proxmox and container workloads (planned)
+
+Focused on operating VMs and self-hosted apps from the same gateway panel, without turning QuietGateway into a full virtualization or container orchestration platform.
+
+### Proxmox VE monitoring
+
+- Proxmox API client with strict TLS verification and an API token stored under `<data-dir>/secrets/` with `0600` permissions; tokens are never returned by the API
+- Read-only inventory for cluster nodes, QEMU VMs and LXC containers: state, CPU/RAM/disk, uptime and network addresses
+- Proxmox cards on the operations dashboard and alerts for offline nodes/VMs or sustained resource pressure
+- Optional 7-day resource samples integrated into the existing history charts
+- One-click “create proxy host” from a VM/LXC address, reusing the existing validation and certificate assignment flow
+- Later, opt-in lifecycle actions (start/stop/reboot) guarded by explicit confirmation
+
+### Docker app provisioner (Portainer-lite)
+
+- Start with read-only container inventory on the hub and edge nodes: status, health, CPU/memory, logs, images, volumes and networks
+- Compose stack management (create, edit, deploy, update, rollback) through the token-protected node agent; the Docker socket is never exposed over TCP
+- Environment files and secrets stored atomically with `0600` permissions and redacted from API responses and logs
+- Curated app template catalog (for example Jellyfin, Immich) with resource limits, health checks and one-click proxy-host wiring through Nginx
+- Guardrails: explicit confirmation for destructive actions, no privileged mode by default, and audit entries for every deploy or change
+
 ## Quality gates
 
 - Go unit and integration tests
