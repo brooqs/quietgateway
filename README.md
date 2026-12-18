@@ -68,6 +68,7 @@ QuietGateway started as a clean-room reverse-proxy panel and has grown into the 
 
 - Debian packages for amd64 and arm64 with systemd units for hub (`quietgateway.service`) and node agent (`quietgateway-node.service`)
 - Vanilla HTML, CSS and JavaScript frontend with no runtime Node.js dependency; Turkish and English embedded locales
+- Light/dark theme with Auto (follows the system preference), Light and Dark options, persisted in `localStorage` and applied before styles load to avoid flashing
 - Pure-Go SQLite (`modernc.org/sqlite`), static `CGO_ENABLED=0` builds
 
 Documentation:

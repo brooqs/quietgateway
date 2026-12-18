@@ -3,18 +3,25 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
+    <meta name="color-scheme" content="light dark">
     <meta name="ui-version" content="__QUIETGATEWAY_VERSION__">
     <title data-i18n="app.title">QuietGateway</title>
+    <script src="/theme.js"></script>
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
   </head>
   <body>
     <div id="loginView" class="login-view">
       <section class="login-card" aria-labelledby="loginTitle">
-        <div class="language-picker language-picker--login">
-          <label for="loginLanguageSelect" data-i18n="language.label">Dil</label>
-          <select id="loginLanguageSelect" data-i18n-aria-label="language.label" aria-label="Dil"></select>
+        <div class="login-preferences">
+          <div class="theme-picker language-picker--login">
+            <label for="loginThemeSelect" data-i18n="theme.label">Tema</label>
+            <select id="loginThemeSelect" data-i18n-aria-label="theme.label" aria-label="Tema"></select>
+          </div>
+          <div class="language-picker language-picker--login">
+            <label for="loginLanguageSelect" data-i18n="language.label">Dil</label>
+            <select id="loginLanguageSelect" data-i18n-aria-label="language.label" aria-label="Dil"></select>
+          </div>
         </div>
         <div class="brand brand--large">
           <span class="brand__mark">Q</span>
@@ -79,6 +86,10 @@
           </button>
         </nav>
         <div class="sidebar__footer">
+          <div class="theme-picker language-picker--sidebar">
+            <label for="themeSelect" data-i18n="theme.label">Tema</label>
+            <select id="themeSelect" data-i18n-aria-label="theme.label" aria-label="Tema"></select>
+          </div>
           <div class="language-picker language-picker--sidebar">
             <label for="languageSelect" data-i18n="language.label">Dil</label>
             <select id="languageSelect" data-i18n-aria-label="language.label" aria-label="Dil"></select>

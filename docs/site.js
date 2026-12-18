@@ -21,7 +21,7 @@
       "features.title": "Yalnızca bir vekil paneli değil, eksiksiz bir ağ geçidi kontrol düzlemi",
       "features.lead": "Sıfırdan Go ile yazıldı; deterministik yapılandırma, açık doğrulama, filo genelinde edge node'lar, mesh politikası ve sunucudan asla çıkmayan sırlar gibi altyapı yazılımı disiplinleriyle.",
       "f1.title": "Gömülü web paneli",
-      "f1.text": "Saf HTML, CSS ve JavaScript go:embed ile ikilinin içinde. Node.js yok, derleme adımı yok, harici CDN yok. Türkçe ve İngilizce dahil.",
+      "f1.text": "Saf HTML, CSS ve JavaScript go:embed ile ikilinin içinde. Node.js yok, derleme adımı yok, harici CDN yok. Türkçe ve İngilizce dahil; otomatik veya manuel koyu tema desteklenir.",
       "f2.title": "Güvenli Nginx üretimi",
       "f2.text": "Her host için deterministik yapılandırma; nginx -t ve include doğrulaması, ardından atomik reload. Özel direktifler sıkı bir beyaz listeyle sınırlı.",
       "f3.title": "Otomatik HTTPS ve özel sertifikalar",

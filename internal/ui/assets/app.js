@@ -46,6 +46,8 @@
     dashboardHistoryTarget: "hub",
     dashboardHistoryHours: 24,
     dashboardHistoryRequestID: 0,
+    theme: "auto",
+    themeEffective: "light",
   };
 
   const elements = {
@@ -60,6 +62,8 @@
     changePasswordButton: document.querySelector("#changePasswordButton"),
     loginLanguageSelect: document.querySelector("#loginLanguageSelect"),
     languageSelect: document.querySelector("#languageSelect"),
+    loginThemeSelect: document.querySelector("#loginThemeSelect"),
+    themeSelect: document.querySelector("#themeSelect"),
     userSummary: document.querySelector("#userSummary"),
     navOverview: document.querySelector("#navOverview"),
     overviewSection: document.querySelector("#overviewSection"),
@@ -457,6 +461,69 @@
     }
   }
 
+  function populateThemeSelectors() {
+    const labels = {
+      auto: t("theme.auto") === "theme.auto" ? "Auto" : t("theme.auto"),
+      light: t("theme.light") === "theme.light" ? "Light" : t("theme.light"),
+      dark: t("theme.dark") === "theme.dark" ? "Dark" : t("theme.dark"),
+    };
+    for (const select of [elements.loginThemeSelect, elements.themeSelect]) {
+      if (!select) continue;
+      select.replaceChildren();
+      for (const value of ["auto", "light", "dark"]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = labels[value];
+        select.appendChild(option);
+      }
+      select.value = state.theme;
+    }
+  }
+
+  function initTheme() {
+    const helper = window.quietgatewayTheme;
+    if (helper && typeof helper.apply === "function") {
+      helper.apply();
+      state.theme = helper.read();
+      state.themeEffective = document.documentElement.getAttribute("data-theme") || "light";
+    } else {
+      let stored = "auto";
+      try {
+        stored = window.localStorage.getItem("quietgateway_theme") || "auto";
+      } catch (_) {
+        // ignore storage errors
+      }
+      state.theme = ["auto", "light", "dark"].includes(stored) ? stored : "auto";
+      const systemDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      state.themeEffective = state.theme === "auto" ? (systemDark ? "dark" : "light") : state.theme;
+      document.documentElement.setAttribute("data-theme", state.themeEffective);
+      document.documentElement.setAttribute("data-theme-pref", state.theme);
+    }
+    populateThemeSelectors();
+  }
+
+  function applyThemePreference(preference) {
+    const next = ["auto", "light", "dark"].includes(preference) ? preference : "auto";
+    const helper = window.quietgatewayTheme;
+    if (helper && typeof helper.set === "function") {
+      helper.set(next);
+      state.theme = helper.read();
+      state.themeEffective = document.documentElement.getAttribute("data-theme") || "light";
+    } else {
+      state.theme = next;
+      try {
+        window.localStorage.setItem("quietgateway_theme", next);
+      } catch (_) {
+        // Best-effort persistence.
+      }
+      const systemDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      state.themeEffective = next === "auto" ? (systemDark ? "dark" : "light") : next;
+      document.documentElement.setAttribute("data-theme", state.themeEffective);
+      document.documentElement.setAttribute("data-theme-pref", next);
+    }
+    populateThemeSelectors();
+  }
+
   async function fetchLocaleMessages(entry) {
     if (state.localeCache[entry.code]) {
       return state.localeCache[entry.code];
@@ -538,6 +605,7 @@
     }
     if (elements.loginLanguageSelect) elements.loginLanguageSelect.value = state.locale;
     if (elements.languageSelect) elements.languageSelect.value = state.locale;
+    populateThemeSelectors();
   }
 
   function refreshDynamicLanguage() {
@@ -4714,6 +4782,8 @@
 
   elements.loginLanguageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
   elements.languageSelect.addEventListener("change", (event) => changeLanguage(event.target.value));
+  elements.loginThemeSelect.addEventListener("change", (event) => applyThemePreference(event.target.value));
+  elements.themeSelect.addEventListener("change", (event) => applyThemePreference(event.target.value));
   elements.loginForm.addEventListener("submit", handleLogin);
   elements.logoutButton.addEventListener("click", handleLogout);
   elements.changePasswordButton.addEventListener("click", () => openPasswordDialog(false));
@@ -4892,6 +4962,7 @@
   });
 
   async function initialize() {
+    initTheme();
     await initI18n();
     await detectStaleUI();
     try {
