@@ -148,22 +148,61 @@ func (c *Client) ListUsers(ctx context.Context) ([]User, error) {
 
 // CreateUser creates a Headscale account.
 func (c *Client) CreateUser(ctx context.Context, name string) (User, error) {
-	var user User
-	if err := c.sendJSON(ctx, http.MethodPost, "/api/v1/user", map[string]string{"name": name}, &user); err != nil {
+	raw, _, err := c.request(ctx, http.MethodPost, "/api/v1/user", mustJSON(map[string]string{"name": name}), nil)
+	if err != nil {
 		return User{}, err
+	}
+	var envelope struct {
+		User *User `json:"user"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err == nil && envelope.User != nil {
+		return *envelope.User, nil
+	}
+	var user User
+	if err := json.Unmarshal(raw, &user); err != nil {
+		return User{}, fmt.Errorf("decode create user response: %w", err)
 	}
 	return user, nil
 }
 
-// RenameUser renames a Headscale account.
-func (c *Client) RenameUser(ctx context.Context, oldName, newName string) error {
-	path := "/api/v1/user/" + url.PathEscape(oldName) + "/rename"
-	return c.sendJSON(ctx, http.MethodPost, path, map[string]string{"name": newName}, nil)
+// resolveUserID maps a Headscale user name to its numeric id; a numeric
+// string is accepted as an id directly.
+func (c *Client) resolveUserID(ctx context.Context, name string) (string, error) {
+	users, err := c.ListUsers(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, user := range users {
+		if user.Name == name {
+			return user.ID, nil
+		}
+	}
+	for _, user := range users {
+		if user.ID == name {
+			return user.ID, nil
+		}
+	}
+	return "", &UpstreamError{Status: http.StatusNotFound, Method: http.MethodGet, Path: "/api/v1/user", Body: fmt.Sprintf("headscale user %q not found", name)}
 }
 
-// DeleteUser removes a Headscale account.
+// RenameUser renames a Headscale account. Live Headscale expects the
+// numeric id and the new name in the path.
+func (c *Client) RenameUser(ctx context.Context, oldName, newName string) error {
+	id, err := c.resolveUserID(ctx, oldName)
+	if err != nil {
+		return err
+	}
+	path := "/api/v1/user/" + url.PathEscape(id) + "/rename/" + url.PathEscape(newName)
+	return c.sendJSON(ctx, http.MethodPost, path, nil, nil)
+}
+
+// DeleteUser removes a Headscale account by numeric id.
 func (c *Client) DeleteUser(ctx context.Context, name string) error {
-	return c.sendJSON(ctx, http.MethodDelete, "/api/v1/user/"+url.PathEscape(name), nil, nil)
+	id, err := c.resolveUserID(ctx, name)
+	if err != nil {
+		return err
+	}
+	return c.sendJSON(ctx, http.MethodDelete, "/api/v1/user/"+url.PathEscape(id), nil, nil)
 }
 
 // ListNodes returns all nodes registered with Headscale.

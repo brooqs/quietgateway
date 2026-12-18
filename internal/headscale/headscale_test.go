@@ -90,7 +90,11 @@ func newFakeHeadscale(t *testing.T, apiKey string) *fakeHeadscale {
 				{"id": "2", "name": "alice", "createdAt": "2026-06-01T07:54:47Z"},
 			}})
 		case path == "user" && r.Method == http.MethodPost:
-			writeJSONTest(w, map[string]any{"id": "3", "name": "bob", "createdAt": "2026-12-17T19:00:00Z"})
+			writeJSONTest(w, map[string]any{"user": map[string]any{"id": "3", "name": "bob", "createdAt": "2026-12-17T19:00:00Z"}})
+		case path == "user/2/rename/bobby" && r.Method == http.MethodPost:
+			writeJSONTest(w, map[string]any{"user": map[string]any{"id": "2", "name": "bobby"}})
+		case path == "user/2" && r.Method == http.MethodDelete:
+			writeJSONTest(w, map[string]any{})
 		case path == "node" && r.Method == http.MethodGet:
 			writeJSONTest(w, map[string]any{"nodes": []map[string]any{f.currentNode()}})
 		case path == "node/4" && r.Method == http.MethodGet:
@@ -305,6 +309,31 @@ func TestRegisterNodeMintsKeyAndCommand(t *testing.T) {
 	}
 	if err := service.ExpirePreAuthKey(ctx, "7"); err != nil {
 		t.Fatalf("expire preauth key: %v", err)
+	}
+}
+
+func TestUserOperationsResolveIDs(t *testing.T) {
+	service, _ := newTestService(t)
+	fake := newFakeHeadscale(t, "hskey-api-good-key")
+	ctx := context.Background()
+	if _, err := service.UpdateConfig(ctx, fake.server.URL, "https://mesh.example.com", "hskey-api-good-key", false); err != nil {
+		t.Fatalf("update config: %v", err)
+	}
+	created, err := service.CreateUser(ctx, "bob")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	if created.ID != "3" || created.Name != "bob" {
+		t.Fatalf("create user envelope not decoded: %+v", created)
+	}
+	if err := service.RenameUser(ctx, "alice", "bobby"); err != nil {
+		t.Fatalf("rename user: %v", err)
+	}
+	if err := service.DeleteUser(ctx, "alice"); err != nil {
+		t.Fatalf("delete user: %v", err)
+	}
+	if err := service.DeleteUser(ctx, "missing-user"); err == nil {
+		t.Fatal("deleting an unknown user must fail")
 	}
 }
 
