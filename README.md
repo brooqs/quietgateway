@@ -79,7 +79,7 @@ Documentation:
 
 ## Requirements
 
-- Go 1.25 or newer
+- Go 1.26 or newer
 - Nginx for local Nginx management mode
 - The API and UI can run without Nginx for development
 

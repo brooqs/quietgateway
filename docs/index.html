@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>QuietGateway — A quiet, single-binary gateway for your homelab</title>
-  <meta name="description" content="QuietGateway is a single-binary self-hosted gateway platform: reverse proxy, TLS lifecycle, Headscale/Tailscale mesh, WireGuard VPN, nftables firewall, PPPoE WAN, edge-node fleet provisioning and a live operations dashboard.">
+  <meta name="description" content="QuietGateway is a single-binary self-hosted gateway platform: reverse proxy, TLS lifecycle, Headscale/Tailscale mesh, edge-node fleet provisioning, Tailscale-first firewall, PPPoE WAN, live dashboard with 7-day resource history and automatic dark theme.">
   <meta name="theme-color" content="#0b1220">
   <meta property="og:title" content="QuietGateway">
-  <meta property="og:description" content="A self-hosted gateway platform: proxy, mesh, edge nodes, firewall, WAN and live telemetry in one quiet Go binary.">
+  <meta property="og:description" content="A self-hosted gateway platform: proxy, mesh, edge nodes, firewall, WAN, live dashboard with 7-day history and dark mode in one quiet Go binary.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://quietgateway.com/">
   <link rel="canonical" href="https://quietgateway.com/">
@@ -26,6 +26,7 @@
       </a>
       <nav class="site-nav" id="siteNav" aria-label="Main">
         <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#highlights" data-i18n="nav.highlights">What's new</a>
         <a href="#security" data-i18n="nav.security">Security</a>
         <a href="#install" data-i18n="nav.install">Install</a>
         <a href="#roadmap" data-i18n="nav.roadmap">Roadmap</a>
@@ -50,7 +51,7 @@
         <div class="hero-copy">
           <span class="pill"><span class="dot"></span> <span data-i18n="hero.pill">Single binary · Self-hosted · Apache-2.0</span></span>
           <h1 data-i18n-html="hero.title">Your gateway,<br><em>quietly</em> in control.</h1>
-          <p class="lead" data-i18n="hero.lead">Your whole private gateway in one Go binary. Reverse proxy, automatic HTTPS, Headscale/Tailscale mesh, edge nodes with one-step VPS provisioning, WireGuard VPN, a real firewall with port knocking, PPPoE WAN management and a live operations dashboard.</p>
+          <p class="lead" data-i18n="hero.lead">Your whole private gateway in one Go binary. Reverse proxy, automatic HTTPS, Headscale/Tailscale mesh, one-step VPS edge nodes, a Tailscale-first firewall, PPPoE WAN and a live operations dashboard with 7-day history — in light or dark.</p>
           <div class="hero-cta">
             <a class="btn btn--primary" href="https://github.com/brooqs/quietgateway/releases/latest" target="_blank" rel="noopener">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
@@ -64,7 +65,8 @@
           <div class="hero-facts">
             <div><strong>1</strong><span data-i18n="hero.factBinary">binary to ship</span></div>
             <div><strong>0</strong><span data-i18n="hero.factNode">Node.js at runtime</span></div>
-            <div><strong>2</strong><span data-i18n="hero.factLang">UI languages (TR / EN)</span></div>
+            <div><strong>7d</strong><span data-i18n="hero.factHistory">telemetry retained</span></div>
+            <div><strong>2</strong><span data-i18n="hero.factLang">UI languages + auto dark theme</span></div>
           </div>
         </div>
 
@@ -72,8 +74,8 @@
           <div class="panel">
             <div class="panel-bar">
               <span class="panel-dots"><i></i><i></i><i></i></span>
-              <span class="panel-title">quietgateway · panel</span>
-              <span class="panel-chip">● healthy</span>
+              <span class="panel-title">quietgateway · dashboard</span>
+              <span class="panel-chip">● all systems healthy</span>
             </div>
             <div class="panel-body">
               <aside class="panel-side">
@@ -82,37 +84,79 @@
                 <div class="side-item"><span class="side-ico"></span>Certificates</div>
                 <div class="side-item"><span class="side-ico"></span>Edge Nodes</div>
                 <div class="side-item"><span class="side-ico"></span>Headscale</div>
-                <div class="side-item"><span class="side-ico"></span>WireGuard</div>
                 <div class="side-item"><span class="side-ico"></span>Firewall</div>
                 <div class="side-item"><span class="side-ico"></span>WAN</div>
+                <div class="side-item side-item--theme"><span class="side-ico"></span>Theme: Auto</div>
               </aside>
               <div class="panel-main">
                 <div class="stat-row">
-                  <div class="stat"><span class="stat-label">Proxy hosts</span><strong>20</strong><small>all valid</small></div>
-                  <div class="stat"><span class="stat-label">Tunnel</span><strong>10.253.0.1</strong><small>up 4d</small></div>
-                  <div class="stat"><span class="stat-label">WAN</span><strong>ppp0</strong><small>connected</small></div>
+                  <div class="stat"><span class="stat-label">Edge nodes</span><strong>2 / 2</strong><small>online · live SSH</small></div>
+                  <div class="stat"><span class="stat-label">Tailnet</span><strong>7 / 14</strong><small>online · Headscale</small></div>
+                  <div class="stat"><span class="stat-label">WAN</span><strong>ppp0</strong><small>connected · up 12h</small></div>
                 </div>
-                <div class="mock-table">
-                  <div class="mock-row mock-head"><span>Domain</span><span>Upstream</span><span>Status</span></div>
-                  <div class="mock-row"><span>app.example.com</span><span>10.0.0.10:8080</span><span class="ok">HTTPS</span></div>
-                  <div class="mock-row"><span>vpn.example.com</span><span>10.0.0.12:3000</span><span class="ok">HTTPS</span></div>
-                  <div class="mock-row"><span>media.example.com</span><span>10.0.0.20:8096</span><span class="ok">HTTPS</span></div>
+                <div class="mock-nodes">
+                  <div class="mock-node">
+                    <div class="mock-node-head"><span><i class="mock-dot"></i> metroplex</span><span>100.64.0.6 · 4 vCPU</span></div>
+                    <div class="mock-bar-row"><span>CPU</span><div class="mock-bar"><i style="width:24%"></i></div><small>24%</small></div>
+                    <div class="mock-bar-row"><span>RAM</span><div class="mock-bar mock-bar--blue"><i style="width:26%"></i></div><small>2.1 / 8 GB</small></div>
+                    <div class="mock-bar-row"><span>Disk</span><div class="mock-bar mock-bar--amber"><i style="width:29%"></i></div><small>29%</small></div>
+                  </div>
+                  <div class="mock-node">
+                    <div class="mock-node-head"><span><i class="mock-dot"></i> do-test</span><span>100.64.0.11 · 1 vCPU</span></div>
+                    <div class="mock-bar-row"><span>CPU</span><div class="mock-bar"><i style="width:12%"></i></div><small>12%</small></div>
+                    <div class="mock-bar-row"><span>RAM</span><div class="mock-bar mock-bar--blue"><i style="width:48%"></i></div><small>240 / 475 MB</small></div>
+                    <div class="mock-bar-row"><span>Disk</span><div class="mock-bar mock-bar--amber"><i style="width:27%"></i></div><small>27%</small></div>
+                  </div>
                 </div>
-                <div class="mock-cards">
-                  <div class="mock-card">
-                    <span class="mock-card-title">WireGuard peers</span>
-                    <div class="peer"><i></i>laptop <span>handshake 12s</span></div>
-                    <div class="peer"><i></i>phone <span>handshake 48s</span></div>
+                <div class="mock-card mock-card--chart">
+                  <div class="mock-chart-head">
+                    <span class="mock-card-title">Resource history · 7 days retained</span>
+                    <span class="mock-ranges"><span>1h</span><span>6h</span><span class="active">24h</span><span>7d</span></span>
                   </div>
-                  <div class="mock-card mock-card--accent">
-                    <span class="mock-card-title">Firewall</span>
-                    <div class="fw-state">local <small>allowlist + NAT</small></div>
-                    <div class="knock-pills"><span>UDP 1</span><span>UDP 2</span><span>UDP 3</span></div>
-                  </div>
+                  <svg class="mock-sparkline" viewBox="0 0 320 72" preserveAspectRatio="none" aria-hidden="true">
+                    <line x1="0" y1="18" x2="320" y2="18"></line>
+                    <line x1="0" y1="36" x2="320" y2="36"></line>
+                    <line x1="0" y1="54" x2="320" y2="54"></line>
+                    <polyline class="spark-cpu" points="0,51 25,47 50,49 75,40 100,43 125,35 150,38 175,30 200,34 225,27 250,31 275,25 300,29 320,26"></polyline>
+                    <polyline class="spark-mem" points="0,40 25,39 50,41 75,38 100,40 125,37 150,39 175,36 200,38 225,35 250,37 275,34 300,36 320,35"></polyline>
+                    <polyline class="spark-disk" points="0,46 25,46 50,45 75,45 100,45 125,44 150,44 175,44 200,43 225,43 250,43 275,42 300,42 320,42"></polyline>
+                  </svg>
                 </div>
               </div>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--tight" id="highlights">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow" data-i18n="highlights.eyebrow">New in v0.9.3</span>
+          <h2 data-i18n="highlights.title">Built for day-two operations, not just day-one setup</h2>
+          <p data-i18n="highlights.lead">The latest release turns QuietGateway into an observable, fleet-ready gateway: warm dashboard snapshots, a week of resource history, a polished dark theme and a release pipeline that proves itself before publishing.</p>
+        </div>
+        <div class="highlight-grid">
+          <article class="highlight">
+            <span class="highlight-tag" data-i18n="hl1.tag">Dashboard</span>
+            <h3 data-i18n="hl1.title">Instant, warm snapshots</h3>
+            <p data-i18n="hl1.text">A background collector refreshes the dashboard every 15 seconds, so opening the panel answers from cache in milliseconds. The manual refresh button triggers a fresh collection on demand.</p>
+          </article>
+          <article class="highlight">
+            <span class="highlight-tag" data-i18n="hl2.tag">History</span>
+            <h3 data-i18n="hl2.title">7 days of resource history</h3>
+            <p data-i18n="hl2.text">Hub and edge nodes are sampled every minute into SQLite. Explore CPU, memory and disk trends over 1h, 6h, 24h or 7d, with automatic downsampling for fast charts.</p>
+          </article>
+          <article class="highlight">
+            <span class="highlight-tag" data-i18n="hl3.tag">Interface</span>
+            <h3 data-i18n="hl3.title">Automatic or manual dark theme</h3>
+            <p data-i18n="hl3.text">Pick Auto, Light or Dark from the login screen or sidebar. Auto follows the operating system live, the choice persists in the browser and the theme is applied before styles load — no flash.</p>
+          </article>
+          <article class="highlight">
+            <span class="highlight-tag" data-i18n="hl4.tag">Release safety</span>
+            <h3 data-i18n="hl4.title">Gated, reproducible releases</h3>
+            <p data-i18n="hl4.text">Every tag runs tests, govulncheck and a Remedify SAST policy gate before Debian packages, checksums and the GitHub mirror release are published.</p>
+          </article>
         </div>
       </div>
     </section>
@@ -172,8 +216,8 @@
           </article>
           <article class="feature">
             <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9m5 9V5m5 13v-7m5 7V3"/><path d="M2 21h20"/></svg></div>
-            <h3 data-i18n="f10.title">Live operations dashboard</h3>
-            <p data-i18n="f10.text">Hub and edge-node CPU, memory, disk, uptime and service health at a glance. Collects live telemetry over managed SSH, shows certificate expiry and surfaces prioritized alerts with auto-refresh.</p>
+            <h3 data-i18n="f10.title">Live operations dashboard &amp; history</h3>
+            <p data-i18n="f10.text">Background-collected snapshots open instantly with hub and edge-node CPU, memory, disk, uptime and service health. A 7-day SQLite history charts 1h / 6h / 24h / 7d trends per host, alongside certificate expiry and prioritized alerts.</p>
           </article>
           <article class="feature">
             <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
@@ -200,8 +244,8 @@
             <li data-i18n="sec2">CSRF and Origin validation on state-changing requests, plus login rate limiting</li>
             <li data-i18n="sec3">Parameterized SQL everywhere; SQLite in WAL mode with transactional writes</li>
             <li data-i18n="sec4">Secrets — certificate keys, WireGuard keys, PPPoE password, tokens — never returned by the API</li>
-            <li data-i18n="sec5">Every embedded asset served with Cache-Control: no-store; version-locked UI</li>
-            <li data-i18n="sec6">govulncheck in CI and a Remedify SAST release gate on the internal pipeline</li>
+            <li data-i18n="sec5">Every embedded asset served with Cache-Control: no-store; version-locked UI and a strict same-origin CSP</li>
+            <li data-i18n="sec6">Every release runs tests, govulncheck and a Remedify SAST policy gate before packages and checksums are published</li>
           </ul>
         </div>
         <div class="split-visual">
@@ -219,6 +263,7 @@
           <div class="badge-row">
             <span class="badge">Apache-2.0</span>
             <span class="badge">Pure-Go SQLite</span>
+            <span class="badge">Remedify-gated</span>
             <span class="badge">systemd</span>
             <span class="badge">amd64 · arm64</span>
             <span class="badge">No telemetry</span>
@@ -232,25 +277,26 @@
         <div class="section-head">
           <span class="eyebrow" data-i18n="arch.eyebrow">Architecture</span>
           <h2 data-i18n="arch.title">Thin panel, real system tools</h2>
-          <p data-i18n="arch.lead">QuietGateway doesn't replace Nginx, the kernel or pppd. It generates their configuration, validates it, applies it atomically, and gets out of the way.</p>
+          <p data-i18n="arch.lead">QuietGateway doesn't replace Nginx, the kernel, Tailscale or pppd. It generates their configuration, validates it, collects live telemetry, applies changes atomically and gets out of the way.</p>
         </div>
         <div class="flow">
           <div class="flow-node">
             <span class="flow-tag" data-i18n="arch.browserTag">Browser</span>
             <strong data-i18n="arch.browser">Embedded panel</strong>
-            <p data-i18n="arch.browserText">HTML / CSS / JS served from the binary</p>
+            <p data-i18n="arch.browserText">HTML / CSS / JS · auto dark theme · TR / EN</p>
           </div>
           <div class="flow-arrow" aria-hidden="true">→</div>
           <div class="flow-node flow-node--core">
             <span class="flow-tag">QuietGateway</span>
             <strong data-i18n="arch.core">Go service + SQLite</strong>
-            <p data-i18n="arch.coreText">Validation, generation, state, API</p>
+            <p data-i18n="arch.coreText">Validation, generation, state, API, background collector</p>
           </div>
           <div class="flow-arrow" aria-hidden="true">→</div>
           <div class="flow-stack">
             <div class="flow-node flow-node--small"><span class="flow-tag">Nginx</span><strong data-i18n="arch.nginx">Validated include</strong></div>
             <div class="flow-node flow-node--small"><span class="flow-tag">nftables</span><strong data-i18n="arch.nft">inet quietgateway</strong></div>
-            <div class="flow-node flow-node--small"><span class="flow-tag">Kernel</span><strong data-i18n="arch.wg">WireGuard + PPP</strong></div>
+            <div class="flow-node flow-node--small"><span class="flow-tag">Tailscale</span><strong data-i18n="arch.edge">Tailnet + edge node agents</strong></div>
+            <div class="flow-node flow-node--small"><span class="flow-tag">Kernel</span><strong data-i18n="arch.wg">Optional WireGuard + PPP</strong></div>
           </div>
         </div>
       </div>
@@ -285,7 +331,7 @@ sudo systemctl enable --now quietgateway</code></pre>
 cd quietgateway
 make build
 ./dist/quietgateway serve --data-dir ./data</code></pre>
-            <p class="code-note" data-i18n="install.buildNote">Requires Go 1.25+. Set QUIETGATEWAY_LISTEN=0.0.0.0:8090 to expose the panel on your LAN.</p>
+            <p class="code-note" data-i18n="install.buildNote">Requires Go 1.26+. Set QUIETGATEWAY_LISTEN=0.0.0.0:8090 to expose the panel on your LAN.</p>
           </div>
         </div>
         <div class="install-links">
@@ -300,42 +346,63 @@ make build
         <div class="section-head">
           <span class="eyebrow" data-i18n="road.eyebrow">Roadmap</span>
           <h2 data-i18n="road.title">Where it's going</h2>
-          <p data-i18n="road.lead">The VPN-first gateway design is public. Shipped features are already in releases; the next milestone closes the loop for VPS deployments.</p>
+          <p data-i18n="road.lead">Most of the gateway roadmap is shipped in v0.9.3: proxy, firewall, WAN, mesh, edge fleet, dashboard and history. The next step is 1.0 polish: API tokens, RBAC and auditability.</p>
         </div>
         <div class="timeline">
           <div class="tl-item done">
             <span class="tl-dot"></span>
             <div>
               <h3 data-i18n="road.m1.title">Proxy core</h3>
-              <p data-i18n="road.m1.text">Proxy hosts, TLS via Cloudflare DNS-01, access lists, custom directives, NPM import, dual-locale embedded UI.</p>
+              <p data-i18n="road.m1.text">Proxy hosts, TLS via Cloudflare DNS-01 and custom certificates, access lists, custom directives, optional NPM import, dual-locale embedded UI.</p>
             </div>
           </div>
           <div class="tl-item done">
             <span class="tl-dot"></span>
             <div>
-              <h3 data-i18n="road.m2.title">WireGuard VPN</h3>
-              <p data-i18n="road.m2.text">Kernel interface management, peers with one-time configs and QR, random non-ephemeral listen port, live status.</p>
+              <h3 data-i18n="road.m2.title">Optional WireGuard VPN</h3>
+              <p data-i18n="road.m2.text">Kernel interface management, peers with one-time configs and QR, random non-ephemeral listen port, live status — kept optional and off the firewall unless enabled.</p>
             </div>
           </div>
           <div class="tl-item done">
             <span class="tl-dot"></span>
             <div>
-              <h3 data-i18n="road.m3.title">Firewall &amp; port knocking</h3>
-              <p data-i18n="road.m3.text">nftables modes, 3-stage UDP knocking, rollback window, gateway host allowances and NAT masquerade.</p>
+              <h3 data-i18n="road.m3.title">Tailscale-first firewall &amp; port knocking</h3>
+              <p data-i18n="road.m3.text">nftables modes, 3-stage UDP knocking, rollback window, gateway host allowances and NAT masquerade via the trusted tailscale0/LAN interfaces.</p>
             </div>
           </div>
           <div class="tl-item done">
             <span class="tl-dot"></span>
             <div>
               <h3 data-i18n="road.m4w.title">PPPoE WAN management</h3>
-              <p data-i18n="road.m4w.text">Peer-file generation, managed chap-secrets block, interface discovery, connect/disconnect and live uplink state.</p>
+              <p data-i18n="road.m4w.text">Peer-file generation, managed chap-secrets block, interface discovery, connect/disconnect, boot persistence and live uplink state.</p>
+            </div>
+          </div>
+          <div class="tl-item done">
+            <span class="tl-dot"></span>
+            <div>
+              <h3 data-i18n="road.m5.title">Headscale/Tailscale mesh &amp; ACL policy</h3>
+              <p data-i18n="road.m5.text">Headscale users, nodes, routes, preauth keys, HuJSON-preserving ACL policy editor and subnet-router wizard with automatic approval.</p>
+            </div>
+          </div>
+          <div class="tl-item done">
+            <span class="tl-dot"></span>
+            <div>
+              <h3 data-i18n="road.m6.title">Edge node fleet &amp; one-step VPS provisioning</h3>
+              <p data-i18n="road.m6.text">Managed Ed25519 SSH key, SSH preflight, automatic Headscale enrollment and ACLs, agent install, token upload and desired-state sync for hosts, certificates and access lists.</p>
+            </div>
+          </div>
+          <div class="tl-item done">
+            <span class="tl-dot"></span>
+            <div>
+              <h3 data-i18n="road.m7.title">Live dashboard, 7-day history &amp; dark theme</h3>
+              <p data-i18n="road.m7.text">Background-collected dashboard snapshots, live edge-node SSH metrics, SQLite resource history with 1h–7d charts, prioritized alerts, auto/manual dark theme and Remedify-gated releases.</p>
             </div>
           </div>
           <div class="tl-item next">
             <span class="tl-dot"></span>
             <div>
-              <h3 data-i18n="road.m4.title">VPS setup &amp; mode binding</h3>
-              <p data-i18n="road.m4.text">One-command VPS setup, listen-address binding per firewall mode, and the first stable 1.0 release.</p>
+              <h3 data-i18n="road.m4.title">API tokens, RBAC &amp; 1.0</h3>
+              <p data-i18n="road.m4.text">Scoped API tokens, role-based access, audit trail and the first stable 1.0 release.</p>
             </div>
           </div>
         </div>
