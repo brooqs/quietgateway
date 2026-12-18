@@ -239,6 +239,11 @@
     settingsNginxConfig: document.querySelector("#settingsNginxConfig"),
     settingsGeneratedConfig: document.querySelector("#settingsGeneratedConfig"),
     settingsUpstreamTLS: document.querySelector("#settingsUpstreamTLS"),
+    settingsEdgeSshPublicKey: document.querySelector("#settingsEdgeSshPublicKey"),
+    settingsEdgeSshInstallCommand: document.querySelector("#settingsEdgeSshInstallCommand"),
+    settingsEdgeSshCopy: document.querySelector("#settingsEdgeSshCopy"),
+    settingsEdgeSshRotate: document.querySelector("#settingsEdgeSshRotate"),
+    settingsEdgeSshError: document.querySelector("#settingsEdgeSshError"),
     addAccessListButton: document.querySelector("#addAccessListButton"),
     addFirstAccessListButton: document.querySelector("#addFirstAccessListButton"),
     accessListsLoading: document.querySelector("#accessListsLoading"),
@@ -1450,12 +1455,66 @@
     renderSettingsSystem();
   }
 
+  function setSettingsEdgeSshError(message) {
+    elements.settingsEdgeSshError.textContent = message || "";
+    elements.settingsEdgeSshError.hidden = !message;
+  }
+
+  function renderSettingsEdgeSsh(payload) {
+    const key = payload || {};
+    elements.settingsEdgeSshPublicKey.value = key.publicKey || "";
+    elements.settingsEdgeSshInstallCommand.value = key.installCommand || "";
+  }
+
+  async function loadEdgeSshKey() {
+    try {
+      const payload = await api("/api/edge-ssh-key");
+      renderSettingsEdgeSsh(payload);
+      setSettingsEdgeSshError("");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      if (error.status !== 503) setSettingsEdgeSshError(error.message);
+    }
+  }
+
+  async function copySettingsEdgeSshCommand() {
+    const text = elements.settingsEdgeSshInstallCommand.value;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      elements.settingsEdgeSshInstallCommand.select();
+      document.execCommand("copy");
+    }
+    showToast(t("hs.copiedToast"), "success");
+  }
+
+  async function rotateSettingsEdgeSshKey() {
+    if (!window.confirm(t("settings.edgeSshRotateConfirm"))) return;
+    setSettingsEdgeSshError("");
+    try {
+      const payload = await api("/api/edge-ssh-key/rotate", { method: "POST", body: "{}" });
+      renderSettingsEdgeSsh(payload);
+      showToast(t("settings.edgeSshRotated"), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setSettingsEdgeSshError(error.message);
+    }
+  }
+
   async function loadSettings() {
     try {
       const payload = await api("/api/settings");
       state.settings = payload.settings || null;
       state.system = payload.system || null;
       renderSettingsForm();
+      await loadEdgeSshKey();
     } catch (error) {
       if (error.status === 401) {
         showLogin();
@@ -2009,17 +2068,12 @@
       deploy.className = "button button--ghost button--small";
       deploy.textContent = t("edge.deployButton");
       deploy.addEventListener("click", () => openEdgeDeployDialog(node));
-      const keyButton = document.createElement("button");
-      keyButton.type = "button";
-      keyButton.className = "button button--ghost button--small";
-      keyButton.textContent = t("edge.keyButton");
-      keyButton.addEventListener("click", () => openEdgeNodeKey(node));
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "button button--ghost button--small";
       remove.textContent = t("hs.delete");
       remove.addEventListener("click", () => deleteEdgeNode(node));
-      row.append(name, value, test, sync, deploy, keyButton, remove);
+      row.append(name, value, test, sync, deploy, remove);
       elements.edgeNodesList.appendChild(row);
     }
   }
@@ -3870,6 +3924,8 @@
   elements.navSettings.addEventListener("click", () => showSection("settings"));
   elements.settingsForm.addEventListener("submit", saveSettings);
   elements.settingsClearCloudflareToken.addEventListener("change", syncSettingsClearToken);
+  elements.settingsEdgeSshCopy.addEventListener("click", copySettingsEdgeSshCommand);
+  elements.settingsEdgeSshRotate.addEventListener("click", rotateSettingsEdgeSshKey);
   elements.addAccessListButton.addEventListener("click", () => openAccessListDialog());
   elements.addFirstAccessListButton.addEventListener("click", () => openAccessListDialog());
   elements.addAccessListClientButton.addEventListener("click", () => addAccessListClientRow());

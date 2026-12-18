@@ -303,6 +303,24 @@
               </dl>
             </div>
           </div>
+
+          <div class="panel settings-card hs-nodes-card">
+            <h3 data-i18n="settings.edgeSshTitle">Edge Node Yönetim SSH Anahtarı</h3>
+            <p class="muted" data-i18n="settings.edgeSshDescription">Tüm VPS edge node'ları için tek sabit Ed25519 yönetim anahtarı. Public key'i DigitalOcean droplet oluştururken SSH Keys alanına yapıştırın veya VPS'te authorized_keys'e ekleyin; private key hub'da 0600 olarak kalır.</p>
+            <label class="stack-form">
+              <span data-i18n="settings.edgeSshPublicKey">Public key</span>
+              <textarea id="settingsEdgeSshPublicKey" readonly rows="2" spellcheck="false"></textarea>
+            </label>
+            <label class="stack-form">
+              <span data-i18n="settings.edgeSshInstallCommand">Kurulum komutu</span>
+              <textarea id="settingsEdgeSshInstallCommand" readonly rows="2" spellcheck="false"></textarea>
+            </label>
+            <div class="dialog__actions dialog__actions--start">
+              <button id="settingsEdgeSshCopy" class="button button--secondary" type="button" data-i18n="settings.edgeSshCopy">Kurulum komutunu kopyala</button>
+              <button id="settingsEdgeSshRotate" class="button button--ghost" type="button" data-i18n="settings.edgeSshRotate">Anahtarı yenile</button>
+            </div>
+            <p id="settingsEdgeSshError" class="form-error" role="alert" hidden></p>
+          </div>
         </section>
 
         <section id="wireguardSection" class="content" aria-labelledby="pageTitle" hidden>

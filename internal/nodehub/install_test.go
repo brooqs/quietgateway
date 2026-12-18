@@ -156,7 +156,7 @@ func TestDeployUsesManagedEd25519KeyWithoutCredentials(t *testing.T) {
 	if !strings.Contains(installCommand, "authorized_keys") {
 		t.Fatalf("install command missing authorized_keys: %q", installCommand)
 	}
-	keyInfo, err := os.Stat(filepath.Join(dataDir, "secrets", "edge-node-1.ssh-key"))
+	keyInfo, err := os.Stat(filepath.Join(dataDir, "secrets", "edge-ssh-key"))
 	if err != nil || keyInfo.Mode().Perm() != 0o600 {
 		t.Fatalf("ssh key file wrong: %v %v", keyInfo, err)
 	}

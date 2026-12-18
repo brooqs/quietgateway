@@ -211,6 +211,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/edge-nodes/{id}", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeleteEdgeNode))))
 	mux.HandleFunc("POST /api/edge-nodes/{id}/test", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleTestEdgeNode))))
 	mux.HandleFunc("POST /api/edge-nodes/{id}/sync", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleSyncEdgeNode))))
+	mux.HandleFunc("GET /api/edge-ssh-key", s.requireAuth(s.requirePasswordChanged(s.handleManagementSSHKey)))
+	mux.HandleFunc("POST /api/edge-ssh-key/rotate", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleRotateManagementSSHKey))))
 	mux.HandleFunc("GET /api/edge-nodes/{id}/ssh-key", s.requireAuth(s.requirePasswordChanged(s.handleEdgeNodeSSHKey)))
 	mux.HandleFunc("POST /api/edge-nodes/{id}/deploy", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDeployEdgeNode))))
 

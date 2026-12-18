@@ -176,7 +176,7 @@ func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (
 	if err != nil {
 		return model.EdgeNode{}, fmt.Errorf("read quietgateway binary: %w", err)
 	}
-	managedSigner, _, err := s.ensureSSHKey(id)
+	managedSigner, _, err := s.ensureManagementKey()
 	if err != nil {
 		return model.EdgeNode{}, err
 	}

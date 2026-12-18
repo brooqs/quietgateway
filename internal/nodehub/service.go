@@ -177,11 +177,6 @@ func (s *Service) Create(ctx context.Context, name, rawURL string) (model.EdgeNo
 		_ = s.store.DeleteEdgeNode(ctx, created.ID)
 		return model.EdgeNode{}, "", err
 	}
-	if _, _, err := s.ensureSSHKey(created.ID); err != nil {
-		s.removeToken(created.ID)
-		_ = s.store.DeleteEdgeNode(ctx, created.ID)
-		return model.EdgeNode{}, "", err
-	}
 	return created, token, nil
 }
 
@@ -205,7 +200,6 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	s.removeToken(id)
-	s.removeSSHKey(id)
 	return nil
 }
 
