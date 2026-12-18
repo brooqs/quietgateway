@@ -64,7 +64,30 @@ func (s *Server) handleCreateEdgeNode(w http.ResponseWriter, r *http.Request) {
 		s.writeEdgeNodeError(w, "create edge node", err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"node": created, "token": token})
+	publicKey, installCommand, err := s.nodeHub.SSHPublicKey(r.Context(), created.ID)
+	if err != nil {
+		s.writeEdgeNodeError(w, "create edge node ssh key", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"node": created, "token": token, "sshPublicKey": publicKey, "sshInstallCommand": installCommand,
+	})
+}
+
+func (s *Server) handleEdgeNodeSSHKey(w http.ResponseWriter, r *http.Request) {
+	if !s.edgeNodesAvailable(w) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	_, publicKey, installCommand, err := s.nodeHub.SSHKeyInfo(r.Context(), id)
+	if err != nil {
+		s.writeEdgeNodeError(w, "get edge node ssh key", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"publicKey": publicKey, "installCommand": installCommand})
 }
 
 func (s *Server) handleDeleteEdgeNode(w http.ResponseWriter, r *http.Request) {

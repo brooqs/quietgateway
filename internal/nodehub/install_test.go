@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -68,8 +70,8 @@ func TestDeployInstallsNodeOverSSH(t *testing.T) {
 		if host != "203.0.113.10:2222" || user != "root" {
 			t.Fatalf("unexpected SSH target %s user %s", host, user)
 		}
-		if len(auth) != 1 {
-			t.Fatalf("expected password auth, got %d methods", len(auth))
+		if len(auth) != 2 {
+			t.Fatalf("expected managed key + password auth, got %d methods", len(auth))
 		}
 		key, err := ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)))
 		if err != nil {
@@ -129,6 +131,49 @@ func TestDeployInstallsNodeOverSSH(t *testing.T) {
 	}
 	if !sawUnit || !sawToken || !sawEnv || !sawBinary || !sawSystemctl {
 		t.Fatalf("missing deploy steps: unit=%v token=%v env=%v binary=%v systemctl=%v", sawUnit, sawToken, sawEnv, sawBinary, sawSystemctl)
+	}
+}
+
+func TestDeployUsesManagedEd25519KeyWithoutCredentials(t *testing.T) {
+	service, _, dataDir := newTestService(t)
+	ctx := context.Background()
+	nodeServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"version": "0.9.3-test"})
+	}))
+	defer nodeServer.Close()
+	edgeNode, _, err := service.Create(ctx, "do-vps", nodeServer.URL)
+	if err != nil {
+		t.Fatalf("create edge node: %v", err)
+	}
+	publicKey, installCommand, err := service.SSHPublicKey(ctx, edgeNode.ID)
+	if err != nil {
+		t.Fatalf("public key: %v", err)
+	}
+	if !strings.HasPrefix(publicKey, "ssh-ed25519 ") {
+		t.Fatalf("expected ed25519 public key, got %q", publicKey)
+	}
+	if !strings.Contains(installCommand, "authorized_keys") {
+		t.Fatalf("install command missing authorized_keys: %q", installCommand)
+	}
+	keyInfo, err := os.Stat(filepath.Join(dataDir, "secrets", "edge-node-1.ssh-key"))
+	if err != nil || keyInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("ssh key file wrong: %v %v", keyInfo, err)
+	}
+	oldDial := dialRemote
+	dialRemote = func(_ context.Context, host, user string, auth []ssh.AuthMethod, callback ssh.HostKeyCallback) (remoteExec, error) {
+		if len(auth) != 1 {
+			t.Fatalf("expected managed key auth only, got %d methods", len(auth))
+		}
+		return &fakeRemote{}, nil
+	}
+	t.Cleanup(func() { dialRemote = oldDial })
+	updated, err := service.Deploy(ctx, edgeNode.ID, DeployRequest{Host: "203.0.113.10", User: "root", AcceptNewHostKey: true})
+	if err != nil {
+		t.Fatalf("deploy with managed key: %v", err)
+	}
+	if updated.Version != "0.9.3-test" {
+		t.Fatalf("deploy did not verify node: %+v", updated)
 	}
 }
 

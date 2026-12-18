@@ -112,9 +112,6 @@ func validateDeployRequest(req *DeployRequest) error {
 	if req.User == "" || strings.ContainsAny(req.User, " \t\r\n") {
 		return validationErrorf("SSH user is required")
 	}
-	if req.Password == "" && strings.TrimSpace(req.PrivateKey) == "" {
-		return validationErrorf("SSH password or private key is required")
-	}
 	if req.PrivateKey != "" {
 		if _, err := ssh.ParsePrivateKey([]byte(req.PrivateKey)); err != nil {
 			return validationErrorf("SSH private key is invalid: %v", err)
@@ -123,8 +120,11 @@ func validateDeployRequest(req *DeployRequest) error {
 	return nil
 }
 
-func buildAuth(req DeployRequest) ([]ssh.AuthMethod, error) {
-	methods := make([]ssh.AuthMethod, 0, 2)
+func buildAuth(req DeployRequest, managedSigner ssh.Signer) ([]ssh.AuthMethod, error) {
+	methods := make([]ssh.AuthMethod, 0, 3)
+	if managedSigner != nil {
+		methods = append(methods, ssh.PublicKeys(managedSigner))
+	}
 	if strings.TrimSpace(req.PrivateKey) != "" {
 		signer, err := ssh.ParsePrivateKey([]byte(req.PrivateKey))
 		if err != nil {
@@ -176,7 +176,11 @@ func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (
 	if err != nil {
 		return model.EdgeNode{}, fmt.Errorf("read quietgateway binary: %w", err)
 	}
-	auth, err := buildAuth(request)
+	managedSigner, _, err := s.ensureSSHKey(id)
+	if err != nil {
+		return model.EdgeNode{}, err
+	}
+	auth, err := buildAuth(request, managedSigner)
 	if err != nil {
 		return model.EdgeNode{}, err
 	}

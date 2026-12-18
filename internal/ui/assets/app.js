@@ -336,6 +336,10 @@
     edgeNodeTokenPanel: document.querySelector("#edgeNodeTokenPanel"),
     edgeNodeToken: document.querySelector("#edgeNodeToken"),
     edgeNodeTokenCopy: document.querySelector("#edgeNodeTokenCopy"),
+    edgeNodeKeyPanel: document.querySelector("#edgeNodeKeyPanel"),
+    edgeNodePublicKey: document.querySelector("#edgeNodePublicKey"),
+    edgeNodeInstallCommand: document.querySelector("#edgeNodeInstallCommand"),
+    edgeNodeKeyCopy: document.querySelector("#edgeNodeKeyCopy"),
     edgeNodesList: document.querySelector("#edgeNodesList"),
     edgeDeployDialog: document.querySelector("#edgeDeployDialog"),
     edgeDeployForm: document.querySelector("#edgeDeployForm"),
@@ -2005,20 +2009,32 @@
       deploy.className = "button button--ghost button--small";
       deploy.textContent = t("edge.deployButton");
       deploy.addEventListener("click", () => openEdgeDeployDialog(node));
+      const keyButton = document.createElement("button");
+      keyButton.type = "button";
+      keyButton.className = "button button--ghost button--small";
+      keyButton.textContent = t("edge.keyButton");
+      keyButton.addEventListener("click", () => openEdgeNodeKey(node));
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "button button--ghost button--small";
       remove.textContent = t("hs.delete");
       remove.addEventListener("click", () => deleteEdgeNode(node));
-      row.append(name, value, test, sync, deploy, remove);
+      row.append(name, value, test, sync, deploy, keyButton, remove);
       elements.edgeNodesList.appendChild(row);
     }
+  }
+
+  function showEdgeNodeKey(publicKey, installCommand) {
+    elements.edgeNodePublicKey.value = publicKey || "";
+    elements.edgeNodeInstallCommand.value = installCommand || "";
+    elements.edgeNodeKeyPanel.hidden = !publicKey;
   }
 
   function openEdgeNodesDialog() {
     setEdgeNodeError("");
     elements.edgeNodeTokenPanel.hidden = true;
     elements.edgeNodeToken.value = "";
+    showEdgeNodeKey("", "");
     elements.edgeNodesDialog.showModal();
     loadEdgeNodes();
   }
@@ -2027,6 +2043,33 @@
     if (elements.edgeNodesDialog.open) elements.edgeNodesDialog.close();
     elements.edgeNodeToken.value = "";
     elements.edgeNodeTokenPanel.hidden = true;
+    showEdgeNodeKey("", "");
+  }
+
+  async function openEdgeNodeKey(node) {
+    try {
+      const payload = await api(`/api/edge-nodes/${node.id}/ssh-key`);
+      showEdgeNodeKey(payload.publicKey || "", payload.installCommand || "");
+      elements.edgeNodeKeyPanel.scrollIntoView({ block: "nearest" });
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setEdgeNodeError(error.message);
+    }
+  }
+
+  async function copyEdgeNodeInstallCommand() {
+    const text = elements.edgeNodeInstallCommand.value;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      elements.edgeNodeInstallCommand.select();
+      document.execCommand("copy");
+    }
+    showToast(t("hs.copiedToast"), "success");
   }
 
   function setEdgeDeployError(message) {
@@ -2106,6 +2149,9 @@
       if (payload.token) {
         elements.edgeNodeToken.value = payload.token;
         elements.edgeNodeTokenPanel.hidden = false;
+      }
+      if (payload.sshPublicKey) {
+        showEdgeNodeKey(payload.sshPublicKey, payload.sshInstallCommand || "");
       }
       await loadEdgeNodes();
       showToast(t("edge.createdToast", { name }), "success");
@@ -3851,6 +3897,7 @@
   elements.closeEdgeNodesDialogButton.addEventListener("click", closeEdgeNodesDialog);
   elements.edgeNodeForm.addEventListener("submit", createEdgeNode);
   elements.edgeNodeTokenCopy.addEventListener("click", copyEdgeNodeToken);
+  elements.edgeNodeKeyCopy.addEventListener("click", copyEdgeNodeInstallCommand);
   elements.edgeNodesDialog.addEventListener("click", (event) => {
     if (event.target === elements.edgeNodesDialog) closeEdgeNodesDialog();
   });

@@ -579,7 +579,7 @@
     "edge.name": "Ad",
     "edge.url": "Node URL",
     "edge.add": "Node ekle",
-    "edge.tokenWarning": "Bu token yalnızca bir kez gösterilir. VPS'te node token dosyasına (0600) yazın veya QUIETGATEWAY_NODE_TOKEN olarak ayarlayın.",
+    "edge.tokenWarning": "Bu token yalnızca bir kez gösterilir. VPS'te node token dosyasına (0600) yazın veya QUIETGATEWAY_NODE_TOKEN olarak ayarlayın. SSH Kur kullanırsanız QG token'ı VPS'e kendisi yazar.",
     "edge.token": "Node token",
     "edge.noNodes": "Henüz edge node yok.",
     "edge.test": "Test",
@@ -616,12 +616,18 @@
     "edgeDeploy.host": "SSH host",
     "edgeDeploy.port": "SSH port",
     "edgeDeploy.user": "SSH kullanıcı",
-    "edgeDeploy.password": "SSH parola",
-    "edgeDeploy.privateKey": "SSH private key (parola yerine)",
+    "edgeDeploy.password": "SSH parola (opsiyonel yedek)",
+    "edgeDeploy.privateKey": "SSH private key (opsiyonel yedek)",
     "edgeDeploy.fingerprint": "Host key fingerprint (opsiyonel)",
     "edgeDeploy.acceptKey": "Yeni SSH host key'ini kabul et (ilk bağlantıda fingerprint'i doğrulayın)",
     "edgeDeploy.submit": "Kur ve test et",
     "edgeDeploy.deploying": "Kuruluyor...",
-    "edgeDeploy.deployedToast": "Edge node kuruldu ve test edildi: {name}"
+    "edgeDeploy.deployedToast": "Edge node kuruldu ve test edildi: {name}",
+    "edge.keyButton": "Anahtar",
+    "edge.keyNotice": "QG bu node için Ed25519 yönetim SSH anahtarı üretti. Public key'i VPS'e ekleyin (veya DigitalOcean droplet oluştururken SSH Keys alanına yapıştırın); private key QG'de 0600 olarak kalır.",
+    "edge.publicKey": "Public key (authorized_keys)",
+    "edge.installCommand": "Kurulum komutu",
+    "edge.copyInstallCommand": "Kurulum komutunu kopyala",
+    "edgeDeploy.managedKeyNote": "Varsayılan olarak QG'nin bu node için ürettiği Ed25519 yönetim anahtarı kullanılır; VPS'te public key kurulu olmalıdır. Aşağıdaki parola/private key alanları yalnızca yedek yöntemdir."
   }
 }
