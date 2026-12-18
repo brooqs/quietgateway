@@ -71,6 +71,18 @@ var dialRemote = func(ctx context.Context, host, user string, auth []ssh.AuthMet
 		Auth:            auth,
 		HostKeyCallback: hostKeyCallback,
 		Timeout:         15 * time.Second,
+		// Prefer Ed25519 host keys so the stored fingerprint matches the key
+		// most operators see with ssh-keyscan -t ed25519 and is stable across
+		// connections even when a VPS publishes several host key types.
+		HostKeyAlgorithms: []string{
+			ssh.KeyAlgoED25519,
+			ssh.KeyAlgoRSASHA512,
+			ssh.KeyAlgoRSASHA256,
+			ssh.KeyAlgoECDSA256,
+			ssh.KeyAlgoECDSA384,
+			ssh.KeyAlgoECDSA521,
+			ssh.KeyAlgoRSA,
+		},
 	})
 	if err != nil {
 		_ = conn.Close()
