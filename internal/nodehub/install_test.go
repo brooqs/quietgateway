@@ -34,11 +34,20 @@ func (f *fakeRemote) Run(ctx context.Context, command string, stdin []byte) (str
 	if stdin != nil {
 		f.stdins[command] = append([]byte(nil), stdin...)
 	}
-	if strings.TrimSpace(command) == "uname -m" {
+	switch {
+	case strings.TrimSpace(command) == "uname -m":
 		if runtime.GOARCH == "amd64" {
 			return "x86_64", nil
 		}
 		return runtime.GOARCH, nil
+	case strings.Contains(command, "command -v nginx"):
+		return "yes", nil
+	case strings.Contains(command, "command -v tailscale"):
+		return "yes", nil
+	case strings.Contains(command, "command -v curl"):
+		return "yes", nil
+	case strings.Contains(command, "tailscale ip -4"):
+		return "100.64.0.77", nil
 	}
 	return "ok", nil
 }
@@ -197,6 +206,49 @@ func TestDeployRejectsUnknownHostKeyWithoutOptIn(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "unknown SSH host key") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestPreflightReportsRemoteCapabilities(t *testing.T) {
+	service, _, _ := newTestService(t)
+	oldDial := dialRemote
+	dialRemote = func(_ context.Context, host, user string, auth []ssh.AuthMethod, callback ssh.HostKeyCallback) (remoteExec, error) {
+		key, _ := ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)))
+		if err := callback("host", &net.TCPAddr{}, key.PublicKey()); err != nil {
+			return nil, err
+		}
+		return &fakeRemote{}, nil
+	}
+	t.Cleanup(func() { dialRemote = oldDial })
+	result, err := service.Preflight(context.Background(), DeployRequest{
+		Host: "203.0.113.10", User: "root", AcceptNewHostKey: true,
+	})
+	if err != nil {
+		t.Fatalf("preflight: %v", err)
+	}
+	if !result.ArchMatch || !result.NginxInstalled || !result.TailscaleInstalled || !result.CurlInstalled {
+		t.Fatalf("unexpected preflight result: %+v", result)
+	}
+	if result.TailscaleIP != "100.64.0.77" {
+		t.Fatalf("unexpected tailscale ip: %q", result.TailscaleIP)
+	}
+	if result.HostKeyFingerprint == "" {
+		t.Fatal("host key fingerprint must be reported")
+	}
+}
+
+func TestTailscaleHostnameAndPortHelpers(t *testing.T) {
+	if got := sanitizeTailscaleHostname("Do VPS #1", 5); got != "do-vps-1" {
+		t.Fatalf("sanitize hostname = %q", got)
+	}
+	if got := sanitizeTailscaleHostname("", 5); got != "qg-edge-5" {
+		t.Fatalf("fallback hostname = %q", got)
+	}
+	if got := nodeURLPort("http://100.64.0.6:9444", "8444"); got != "9444" {
+		t.Fatalf("nodeURLPort = %q", got)
+	}
+	if got := nodeURLPort("not a url", "8444"); got != "8444" {
+		t.Fatalf("nodeURLPort fallback = %q", got)
 	}
 }
 

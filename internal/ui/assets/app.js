@@ -333,6 +333,19 @@
     edgeNodesButton: document.querySelector("#edgeNodesButton"),
     edgeNodesDialog: document.querySelector("#edgeNodesDialog"),
     closeEdgeNodesDialogButton: document.querySelector("#closeEdgeNodesDialogButton"),
+    edgeProvForm: document.querySelector("#edgeProvForm"),
+    edgeProvName: document.querySelector("#edgeProvName"),
+    edgeProvHost: document.querySelector("#edgeProvHost"),
+    edgeProvPort: document.querySelector("#edgeProvPort"),
+    edgeProvUser: document.querySelector("#edgeProvUser"),
+    edgeProvHeadscaleUser: document.querySelector("#edgeProvHeadscaleUser"),
+    edgeProvPassword: document.querySelector("#edgeProvPassword"),
+    edgeProvFingerprint: document.querySelector("#edgeProvFingerprint"),
+    edgeProvAcceptKey: document.querySelector("#edgeProvAcceptKey"),
+    edgeProvTest: document.querySelector("#edgeProvTest"),
+    edgeProvSubmit: document.querySelector("#edgeProvSubmit"),
+    edgeProvStatus: document.querySelector("#edgeProvStatus"),
+    edgeProvError: document.querySelector("#edgeProvError"),
     edgeNodeForm: document.querySelector("#edgeNodeForm"),
     edgeNodeName: document.querySelector("#edgeNodeName"),
     edgeNodeURL: document.querySelector("#edgeNodeURL"),
@@ -2084,11 +2097,134 @@
     elements.edgeNodeKeyPanel.hidden = !publicKey;
   }
 
+  function setEdgeProvError(message) {
+    elements.edgeProvError.textContent = message || "";
+    elements.edgeProvError.hidden = !message;
+  }
+
+  function setEdgeProvStatus(message) {
+    elements.edgeProvStatus.textContent = message || "";
+    elements.edgeProvStatus.hidden = !message;
+  }
+
+  function populateEdgeProvHeadscaleUsers() {
+    const select = elements.edgeProvHeadscaleUser;
+    const current = select.value;
+    const users = Array.isArray(state.headscaleUsers) && state.headscaleUsers.length > 0
+      ? state.headscaleUsers
+      : [{ name: "default" }];
+    select.replaceChildren();
+    for (const user of users) {
+      const option = document.createElement("option");
+      option.value = user.name;
+      option.textContent = user.name;
+      select.appendChild(option);
+    }
+    if (current && users.some((user) => user.name === current)) {
+      select.value = current;
+    }
+  }
+
+  function edgeProvisionBody() {
+    return {
+      host: elements.edgeProvHost.value.trim(),
+      port: Number(elements.edgeProvPort.value) || 22,
+      user: elements.edgeProvUser.value.trim(),
+      password: elements.edgeProvPassword.value,
+      hostKeyFingerprint: elements.edgeProvFingerprint.value.trim(),
+      acceptNewHostKey: elements.edgeProvAcceptKey.checked,
+    };
+  }
+
+  async function testEdgeProvisionSSH() {
+    setEdgeProvError("");
+    setEdgeProvStatus(t("edgeProv.testing"));
+    elements.edgeProvTest.disabled = true;
+    try {
+      const payload = await api("/api/edge-nodes/preflight", {
+        method: "POST",
+        body: JSON.stringify(edgeProvisionBody()),
+      });
+      const result = payload.preflight || {};
+      if (result.hostKeyFingerprint && !elements.edgeProvFingerprint.value.trim()) {
+        elements.edgeProvFingerprint.value = result.hostKeyFingerprint;
+      }
+      setEdgeProvStatus(t("edgeProv.testOk", {
+        arch: result.architecture || "—",
+        archMatch: result.archMatch ? t("edgeProv.yes") : t("edgeProv.no"),
+        nginx: result.nginxInstalled ? t("edgeProv.yes") : t("edgeProv.no"),
+        tailscale: result.tailscaleInstalled ? t("edgeProv.yes") : t("edgeProv.no"),
+        fingerprint: result.hostKeyFingerprint || "—",
+      }));
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setEdgeProvStatus("");
+      const match = String(error.message || "").match(/SHA256:[A-Za-z0-9+/=]+/);
+      if (match && !elements.edgeProvFingerprint.value.trim()) {
+        elements.edgeProvFingerprint.value = match[0];
+      }
+      setEdgeProvError(error.message);
+    } finally {
+      elements.edgeProvTest.disabled = false;
+    }
+  }
+
+  async function submitEdgeProvision(event) {
+    event.preventDefault();
+    setEdgeProvError("");
+    setEdgeProvStatus(t("edgeProv.deploying"));
+    elements.edgeProvSubmit.disabled = true;
+    const name = elements.edgeProvName.value.trim();
+    const body = {
+      name,
+      ...edgeProvisionBody(),
+      headscaleUser: elements.edgeProvHeadscaleUser.value || "default",
+      headscaleExpiration: "24h",
+    };
+    try {
+      const payload = await api("/api/edge-nodes/provision", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (payload.token) {
+        elements.edgeNodeToken.value = payload.token;
+        elements.edgeNodeTokenPanel.hidden = false;
+      }
+      if (payload.sshPublicKey) {
+        showEdgeNodeKey(payload.sshPublicKey, payload.sshInstallCommand || "");
+      }
+      const nodeURL = payload.node?.url || "";
+      setEdgeProvStatus(t("edgeProv.deployed", { url: nodeURL }));
+      elements.edgeProvName.value = "";
+      elements.edgeProvHost.value = "";
+      await loadEdgeNodes();
+      showToast(t("edgeProv.deployedToast", { name }), "success");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setEdgeProvStatus("");
+      setEdgeProvError(error.message);
+    } finally {
+      elements.edgeProvSubmit.disabled = false;
+    }
+  }
+
   function openEdgeNodesDialog() {
     setEdgeNodeError("");
+    setEdgeProvError("");
+    setEdgeProvStatus("");
     elements.edgeNodeTokenPanel.hidden = true;
     elements.edgeNodeToken.value = "";
     showEdgeNodeKey("", "");
+    populateEdgeProvHeadscaleUsers();
+    if (state.headscaleStatus?.configured && state.headscaleStatus?.connected && (!state.headscaleUsers || state.headscaleUsers.length === 0)) {
+      loadHeadscale().then(populateEdgeProvHeadscaleUsers).catch(() => {});
+    }
     elements.edgeNodesDialog.showModal();
     loadEdgeNodes();
   }
@@ -3104,6 +3240,7 @@
       state.meshStatus = localPayload.status || null;
       state.headscalePolicy = policyPayload.policy || null;
       renderHeadscale();
+      if (elements.edgeProvHeadscaleUser) populateEdgeProvHeadscaleUsers();
     } catch (error) {
       if (error.status === 401) {
         showLogin();
@@ -3951,6 +4088,8 @@
   elements.addFirstHostButton.addEventListener("click", () => openHostDialog());
   elements.edgeNodesButton.addEventListener("click", openEdgeNodesDialog);
   elements.closeEdgeNodesDialogButton.addEventListener("click", closeEdgeNodesDialog);
+  elements.edgeProvTest.addEventListener("click", testEdgeProvisionSSH);
+  elements.edgeProvForm.addEventListener("submit", submitEdgeProvision);
   elements.edgeNodeForm.addEventListener("submit", createEdgeNode);
   elements.edgeNodeTokenCopy.addEventListener("click", copyEdgeNodeToken);
   elements.edgeNodeKeyCopy.addEventListener("click", copyEdgeNodeInstallCommand);

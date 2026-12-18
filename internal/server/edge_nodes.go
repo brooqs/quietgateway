@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -138,6 +139,120 @@ func (s *Server) handleDeleteEdgeNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+type edgeProvisionRequest struct {
+	Name                string `json:"name"`
+	Host                string `json:"host"`
+	Port                int    `json:"port"`
+	User                string `json:"user"`
+	Password            string `json:"password"`
+	HostKeyFingerprint  string `json:"hostKeyFingerprint"`
+	AcceptNewHostKey    bool   `json:"acceptNewHostKey"`
+	HeadscaleUser       string `json:"headscaleUser"`
+	HeadscaleExpiration string `json:"headscaleExpiration"`
+}
+
+func (s *Server) handlePreflightEdgeNode(w http.ResponseWriter, r *http.Request) {
+	if !s.edgeNodesAvailable(w) {
+		return
+	}
+	var request nodehub.DeployRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	result, err := s.nodeHub.Preflight(r.Context(), request)
+	if err != nil {
+		s.writeEdgeNodeError(w, "preflight edge node", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"preflight": result})
+}
+
+func (s *Server) handleProvisionEdgeNode(w http.ResponseWriter, r *http.Request) {
+	if !s.edgeNodesAvailable(w) {
+		return
+	}
+	var request edgeProvisionRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	if s.headscale == nil {
+		writeAPIError(w, http.StatusServiceUnavailable, "headscale_unavailable", "Headscale management is not available; automatic tailnet enrollment requires Headscale.")
+		return
+	}
+	headscaleConfig, err := s.headscale.Config(r.Context())
+	if err != nil {
+		s.internalError(w, "read headscale config", err)
+		return
+	}
+	if !headscaleConfig.APIKeyConfigured || headscaleConfig.LoginServer == "" {
+		writeAPIError(w, http.StatusUnprocessableEntity, "headscale_not_configured", "Configure and connect Headscale before provisioning an edge node.")
+		return
+	}
+	lifetime, err := parseHeadscaleLifetime(request.HeadscaleExpiration)
+	if err != nil {
+		s.writeHeadscaleError(w, "provision edge node", err)
+		return
+	}
+	headscaleUser := strings.TrimSpace(request.HeadscaleUser)
+	if headscaleUser == "" {
+		headscaleUser = "default"
+	}
+	// Validate SSH reachability before creating a node record or a Headscale
+	// preauth key, so unknown host keys / wrong credentials fail early.
+	preflightReq := nodehub.DeployRequest{
+		Host: request.Host, Port: request.Port, User: request.User,
+		Password: request.Password, HostKeyFingerprint: request.HostKeyFingerprint,
+		AcceptNewHostKey: request.AcceptNewHostKey,
+	}
+	preflight, err := s.nodeHub.Preflight(r.Context(), preflightReq)
+	if err != nil {
+		s.writeEdgeNodeError(w, "preflight edge node", err)
+		return
+	}
+	if !preflight.ArchMatch {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "remote architecture does not match the hub binary; provision a matching VPS")
+		return
+	}
+	registered, err := s.headscale.RegisterNode(r.Context(), headscaleUser, false, false, lifetime, nil)
+	if err != nil {
+		s.writeHeadscaleError(w, "register edge node in headscale", err)
+		return
+	}
+	placeholderURL := "http://" + net.JoinHostPort(strings.TrimSpace(request.Host), "8444")
+	if strings.TrimSpace(request.Host) == "" || strings.ContainsAny(request.Host, " \t\r\n/") {
+		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "SSH host is required")
+		return
+	}
+	created, token, err := s.nodeHub.Create(r.Context(), request.Name, placeholderURL)
+	if err != nil {
+		s.writeEdgeNodeError(w, "create edge node", err)
+		return
+	}
+	provisionReq := preflightReq
+	provisionReq.PreAuthKey = registered.Key
+	provisionReq.LoginServer = headscaleConfig.LoginServer
+	provisionReq.TailscaleHostname = request.Name
+	provisioned, err := s.nodeHub.Deploy(r.Context(), created.ID, provisionReq)
+	if err != nil {
+		// Keep the hub clean if deployment did not complete; partial remote
+		// state (e.g. a tailnet node) can be deleted from Headscale.
+		_ = s.nodeHub.Delete(context.Background(), created.ID)
+		s.writeEdgeNodeError(w, "provision edge node", err)
+		return
+	}
+	publicKey, installCommand, err := s.nodeHub.ManagementSSHKey()
+	if err != nil {
+		s.writeEdgeNodeError(w, "edge ssh key", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"node": provisioned, "token": token,
+		"sshPublicKey": publicKey, "sshInstallCommand": installCommand,
+	})
 }
 
 func (s *Server) handleTestEdgeNode(w http.ResponseWriter, r *http.Request) {

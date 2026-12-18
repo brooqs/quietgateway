@@ -798,18 +798,64 @@
           </div>
           <button id="closeEdgeNodesDialogButton" class="icon-button" type="button" data-i18n-aria-label="common.close" aria-label="Kapat">×</button>
         </div>
-        <p class="muted" data-i18n="edge.help">VPS'te aynı QuietGateway ikilisini `quietgateway node` modunda çalıştırın; burada adresini ve token'ını ekleyerek proxy host'larını o node üzerinden yönetin.</p>
-        <form id="edgeNodeForm" class="stack-form hs-inline-form">
-          <label>
-            <span data-i18n="edge.name">Ad</span>
-            <input id="edgeNodeName" type="text" maxlength="100" placeholder="metroplex" autocomplete="off">
-          </label>
-          <label>
-            <span data-i18n="edge.url">Node URL</span>
-            <input id="edgeNodeURL" type="url" maxlength="512" placeholder="http://100.64.0.6:8444" autocomplete="off">
-          </label>
-          <button id="edgeNodeAdd" class="button button--primary" type="submit" data-i18n="edge.add">Node ekle</button>
+        <p class="muted" data-i18n="edge.help">Droplet'i Ayarlar'daki public SSH anahtarıyla oluşturun, sonra public IP'yi girip bağlantıyı test edin. "Kur ve kaydet" QG'nin VPS'e Tailscale kurup Headscale'e kaydetmesini, nginx'i ve node agent'ını kurmasını sağlar.</p>
+        <form id="edgeProvForm" class="stack-form">
+          <div class="form-grid">
+            <label>
+              <span data-i18n="edgeProv.name">Node adı</span>
+              <input id="edgeProvName" type="text" maxlength="100" placeholder="do-vps" autocomplete="off" required>
+            </label>
+            <label>
+              <span data-i18n="edgeProv.host">VPS public IP / SSH host</span>
+              <input id="edgeProvHost" type="text" maxlength="255" placeholder="203.0.113.10" autocomplete="off" required>
+            </label>
+            <label>
+              <span data-i18n="edgeProv.port">SSH port</span>
+              <input id="edgeProvPort" type="number" min="1" max="65535" value="22">
+            </label>
+            <label>
+              <span data-i18n="edgeProv.user">SSH kullanıcı</span>
+              <input id="edgeProvUser" type="text" maxlength="100" value="root" autocomplete="off" required>
+            </label>
+            <label>
+              <span data-i18n="edgeProv.headscaleUser">Headscale kullanıcısı</span>
+              <select id="edgeProvHeadscaleUser"></select>
+            </label>
+            <label>
+              <span data-i18n="edgeProv.password">SSH parola (opsiyonel yedek)</span>
+              <input id="edgeProvPassword" type="password" maxlength="512" autocomplete="new-password">
+            </label>
+            <label>
+              <span data-i18n="edgeProv.fingerprint">Host key fingerprint (opsiyonel)</span>
+              <input id="edgeProvFingerprint" type="text" maxlength="128" placeholder="SHA256:..." autocomplete="off">
+            </label>
+            <label class="checkbox-inline form-grid__full">
+              <input id="edgeProvAcceptKey" type="checkbox">
+              <span data-i18n="edgeProv.acceptKey">Yeni SSH host key'ini kabul et (ilk bağlantıda fingerprint'i doğrulayın)</span>
+            </label>
+          </div>
+          <div class="dialog__actions dialog__actions--start">
+            <button id="edgeProvTest" class="button button--secondary" type="button" data-i18n="edgeProv.test">Bağlantı testi</button>
+            <button id="edgeProvSubmit" class="button button--primary" type="submit" data-i18n="edgeProv.submit">Kur ve kaydet</button>
+          </div>
+          <p id="edgeProvStatus" class="muted hs-local-status" hidden></p>
+          <p id="edgeProvError" class="form-error" role="alert" hidden></p>
         </form>
+
+        <details class="advanced-panel">
+          <summary data-i18n="edge.manualAdd">Gelişmiş: tailnet IP'si hazır node'u elle ekle</summary>
+          <form id="edgeNodeForm" class="stack-form hs-inline-form">
+            <label>
+              <span data-i18n="edge.name">Ad</span>
+              <input id="edgeNodeName" type="text" maxlength="100" placeholder="metroplex" autocomplete="off">
+            </label>
+            <label>
+              <span data-i18n="edge.url">Node URL</span>
+              <input id="edgeNodeURL" type="url" maxlength="512" placeholder="http://100.64.0.6:8444" autocomplete="off">
+            </label>
+            <button id="edgeNodeAdd" class="button button--primary" type="submit" data-i18n="edge.add">Node ekle</button>
+          </form>
+        </details>
         <p id="edgeNodeError" class="form-error" role="alert" hidden></p>
 
         <div id="edgeNodeTokenPanel" class="hs-policy-section" hidden>

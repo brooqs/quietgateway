@@ -28,6 +28,24 @@ type DeployRequest struct {
 	PrivateKey         string `json:"privateKey"`
 	HostKeyFingerprint string `json:"hostKeyFingerprint"`
 	AcceptNewHostKey   bool   `json:"acceptNewHostKey"`
+	// Optional automatic tailnet enrollment. When both are set, Deploy
+	// installs Tailscale if needed, joins the Headscale login server with
+	// the preauth key (accepting advertised routes) and derives the node's
+	// tailnet listen address from the resulting tailnet IP.
+	PreAuthKey        string `json:"preAuthKey,omitempty"`
+	LoginServer       string `json:"loginServer,omitempty"`
+	TailscaleHostname string `json:"tailscaleHostname,omitempty"`
+}
+
+// PreflightResult summarizes a read-only SSH connectivity check.
+type PreflightResult struct {
+	HostKeyFingerprint string `json:"hostKeyFingerprint"`
+	Architecture       string `json:"architecture"`
+	ArchMatch          bool   `json:"archMatch"`
+	NginxInstalled     bool   `json:"nginxInstalled"`
+	TailscaleInstalled bool   `json:"tailscaleInstalled"`
+	TailscaleIP        string `json:"tailscaleIP,omitempty"`
+	CurlInstalled      bool   `json:"curlInstalled"`
 }
 
 // remoteExec is the small set of operations Deploy needs from an SSH
@@ -146,43 +164,19 @@ func (e *hostKeyError) Error() string {
 	return "unknown SSH host key SHA256:" + strings.TrimPrefix(e.Fingerprint, "SHA256:")
 }
 
-// Deploy installs the hub binary as a QuietGateway node on the target VPS:
-// uploads the binary, installs nginx if missing, writes the node token and
-// node.env (tailnet listen address derived from the registered node URL),
-// installs the systemd unit, starts the service and verifies connectivity.
-func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (model.EdgeNode, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	edgeNode, err := s.store.EdgeNodeByID(ctx, id)
-	if err != nil {
-		return model.EdgeNode{}, err
-	}
-	token, err := s.readToken(id)
-	if err != nil {
-		return model.EdgeNode{}, err
-	}
-	if err := validateDeployRequest(&request); err != nil {
-		return model.EdgeNode{}, err
-	}
-	listenAddr, err := nodeListenAddress(edgeNode.URL)
-	if err != nil {
-		return model.EdgeNode{}, err
-	}
-	binary, err := os.Executable()
-	if err != nil {
-		return model.EdgeNode{}, fmt.Errorf("locate quietgateway binary: %w", err)
-	}
-	binaryBytes, err := os.ReadFile(binary)
-	if err != nil {
-		return model.EdgeNode{}, fmt.Errorf("read quietgateway binary: %w", err)
+// connect validates the request, authenticates with the managed key (plus
+// optional fallback credentials) and opens an SSH connection.
+func (s *Service) connect(ctx context.Context, request *DeployRequest) (remoteExec, string, error) {
+	if err := validateDeployRequest(request); err != nil {
+		return nil, "", err
 	}
 	managedSigner, _, err := s.ensureManagementKey()
 	if err != nil {
-		return model.EdgeNode{}, err
+		return nil, "", err
 	}
-	auth, err := buildAuth(request, managedSigner)
+	auth, err := buildAuth(*request, managedSigner)
 	if err != nil {
-		return model.EdgeNode{}, err
+		return nil, "", err
 	}
 	fingerprintExpected := strings.TrimSpace(request.HostKeyFingerprint)
 	var seenFingerprint string
@@ -203,9 +197,76 @@ func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (
 	if err != nil {
 		var hkErr *hostKeyError
 		if errors.As(err, &hkErr) {
-			return model.EdgeNode{}, validationErrorf("unknown SSH host key %s; verify it and retry with acceptNewHostKey=true", hkErr.Fingerprint)
+			return nil, seenFingerprint, validationErrorf("unknown SSH host key %s; verify it and retry with acceptNewHostKey=true", hkErr.Fingerprint)
 		}
-		return model.EdgeNode{}, fmt.Errorf("SSH connection failed: %w", err)
+		return nil, seenFingerprint, fmt.Errorf("SSH connection failed: %w", err)
+	}
+	return remote, seenFingerprint, nil
+}
+
+// Preflight performs a read-only SSH connectivity and requirements check.
+func (s *Service) Preflight(ctx context.Context, request DeployRequest) (PreflightResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	remote, fingerprint, err := s.connect(ctx, &request)
+	if err != nil {
+		return PreflightResult{}, err
+	}
+	defer remote.Close()
+	result := PreflightResult{HostKeyFingerprint: fingerprint}
+	if output, err := remote.Run(ctx, "uname -m", nil); err != nil {
+		return PreflightResult{}, fmt.Errorf("detect remote architecture: %w", err)
+	} else {
+		result.Architecture = mapArch(strings.TrimSpace(output))
+		if result.Architecture == "" {
+			result.Architecture = strings.TrimSpace(output)
+		}
+		result.ArchMatch = result.Architecture == runtime.GOARCH
+	}
+	check := func(command string) bool {
+		output, err := remote.Run(ctx, command, nil)
+		return err == nil && strings.TrimSpace(output) == "yes"
+	}
+	result.NginxInstalled = check("command -v nginx >/dev/null 2>&1 && echo yes || echo no")
+	result.TailscaleInstalled = check("command -v tailscale >/dev/null 2>&1 && echo yes || echo no")
+	result.CurlInstalled = check("command -v curl >/dev/null 2>&1 && echo yes || echo no")
+	if result.TailscaleInstalled {
+		if output, err := remote.Run(ctx, "timeout 5 tailscale ip -4 2>/dev/null | head -n1 || true", nil); err == nil {
+			if ip := net.ParseIP(strings.TrimSpace(output)); ip != nil && ip.To4() != nil {
+				result.TailscaleIP = ip.String()
+			}
+		}
+	}
+	return result, nil
+}
+
+// Deploy installs the hub binary as a QuietGateway node on the target VPS:
+// optionally installs Tailscale and joins Headscale, uploads the binary,
+// installs nginx if missing, writes the node token and node.env (tailnet
+// listen address derived from the node URL / joined tailnet IP), installs
+// the systemd unit, starts the service and verifies connectivity.
+func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (model.EdgeNode, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	edgeNode, err := s.store.EdgeNodeByID(ctx, id)
+	if err != nil {
+		return model.EdgeNode{}, err
+	}
+	token, err := s.readToken(id)
+	if err != nil {
+		return model.EdgeNode{}, err
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		return model.EdgeNode{}, fmt.Errorf("locate quietgateway binary: %w", err)
+	}
+	binaryBytes, err := os.ReadFile(binary)
+	if err != nil {
+		return model.EdgeNode{}, fmt.Errorf("read quietgateway binary: %w", err)
+	}
+	remote, _, err := s.connect(ctx, &request)
+	if err != nil {
+		return model.EdgeNode{}, err
 	}
 	defer remote.Close()
 
@@ -221,9 +282,40 @@ func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (
 		return model.EdgeNode{}, validationErrorf("remote architecture %s does not match this hub binary (%s); deploy the matching QuietGateway build on the VPS", remoteArch, runtime.GOARCH)
 	}
 
-	if _, err := remote.Run(ctx, "set -e; command -v nginx >/dev/null 2>&1 || { if command -v apt-get >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx; else echo 'nginx is not installed and apt-get is unavailable' >&2; exit 1; fi; }", nil); err != nil {
+	if _, err := remote.Run(ctx, nginxInstallCommand, nil); err != nil {
 		return model.EdgeNode{}, fmt.Errorf("install nginx on VPS: %w", err)
 	}
+
+	if request.PreAuthKey != "" || request.LoginServer != "" {
+		if request.PreAuthKey == "" || request.LoginServer == "" {
+			return model.EdgeNode{}, validationErrorf("both preAuthKey and loginServer are required for automatic tailnet enrollment")
+		}
+		if _, err := remote.Run(ctx, tailscaleInstallCommand, nil); err != nil {
+			return model.EdgeNode{}, fmt.Errorf("install tailscale on VPS: %w", err)
+		}
+		hostname := sanitizeTailscaleHostname(request.TailscaleHostname, id)
+		upCommand := "set -e; tailscale up --login-server " + shellQuote(request.LoginServer) +
+			" --authkey " + shellQuote(request.PreAuthKey) +
+			" --hostname " + shellQuote(hostname) + " --accept-routes"
+		if output, err := remote.Run(ctx, upCommand, nil); err != nil {
+			return model.EdgeNode{}, fmt.Errorf("tailscale up on VPS: %w (%s)", err, output)
+		}
+		tailnetIP, err := waitForTailnetIP(ctx, remote)
+		if err != nil {
+			return model.EdgeNode{}, err
+		}
+		port := nodeURLPort(edgeNode.URL, "8444")
+		edgeNode.URL = "http://" + net.JoinHostPort(tailnetIP, port)
+		if err := s.store.UpdateEdgeNode(ctx, edgeNode); err != nil {
+			return model.EdgeNode{}, fmt.Errorf("persist edge node url: %w", err)
+		}
+	}
+
+	listenAddr, err := nodeListenAddress(edgeNode.URL)
+	if err != nil {
+		return model.EdgeNode{}, err
+	}
+
 	if _, err := remote.Run(ctx, "set -e; mkdir -p /tmp; cat > /tmp/quietgateway.node; chmod 0755 /tmp/quietgateway.node; install -m 0755 /tmp/quietgateway.node /usr/bin/quietgateway; rm -f /tmp/quietgateway.node", binaryBytes); err != nil {
 		return model.EdgeNode{}, fmt.Errorf("upload quietgateway binary: %w", err)
 	}
@@ -240,8 +332,8 @@ func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (
 	if _, err := remote.Run(ctx, "set -e; systemctl daemon-reload; systemctl enable quietgateway-node >/dev/null; systemctl restart quietgateway-node; sleep 1; systemctl is-active quietgateway-node; nginx -t >/dev/null 2>&1 || true", nil); err != nil {
 		return model.EdgeNode{}, fmt.Errorf("start node service: %w", err)
 	}
-	// Verify through the normal node API; unlock is not needed because Test
-	// takes the same mutex, so perform the status call inline here.
+	// Verify through the normal node API; Test takes the same mutex, so call
+	// the status helper inline while still holding it.
 	testCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	if err := s.testNodeLocked(testCtx, edgeNode, token); err != nil {
@@ -252,6 +344,68 @@ func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (
 		return model.EdgeNode{}, err
 	}
 	return updated, nil
+}
+
+const nginxInstallCommand = "set -e; command -v nginx >/dev/null 2>&1 || { if command -v apt-get >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx; else echo 'nginx is not installed and apt-get is unavailable' >&2; exit 1; fi; }"
+
+const tailscaleInstallCommand = "set -e; command -v tailscale >/dev/null 2>&1 || { command -v curl >/dev/null 2>&1 || { DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates; }; curl -fsSL https://tailscale.com/install.sh | sh; }"
+
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+func sanitizeTailscaleHostname(value string, id int64) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	var b strings.Builder
+	lastHyphen := false
+	for _, r := range value {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			lastHyphen = false
+			continue
+		}
+		if !lastHyphen {
+			b.WriteByte('-')
+			lastHyphen = true
+		}
+	}
+	result := strings.Trim(b.String(), "-")
+	if len(result) > 63 {
+		result = strings.Trim(result[:63], "-")
+	}
+	if result == "" {
+		return "qg-edge-" + strconv.FormatInt(id, 10)
+	}
+	return result
+}
+
+func nodeURLPort(rawURL, fallback string) string {
+	if parsed, err := url.Parse(rawURL); err == nil {
+		if port := parsed.Port(); port != "" {
+			return port
+		}
+	}
+	return fallback
+}
+
+func waitForTailnetIP(ctx context.Context, remote remoteExec) (string, error) {
+	var lastOutput string
+	for attempt := 0; attempt < 15; attempt++ {
+		output, err := remote.Run(ctx, "tailscale ip -4 2>/dev/null | head -n1 || true", nil)
+		lastOutput = strings.TrimSpace(output)
+		if ip := net.ParseIP(lastOutput); ip != nil && ip.To4() != nil {
+			return ip.String(), nil
+		}
+		if err != nil {
+			lastOutput = err.Error()
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+	return "", fmt.Errorf("tailnet did not assign an IPv4 address after tailscale up (%s)", lastOutput)
 }
 
 func (s *Service) testNodeLocked(ctx context.Context, edgeNode model.EdgeNode, token string) error {
