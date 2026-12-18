@@ -22,10 +22,12 @@ QuietGateway started as a clean-room reverse-proxy panel and has grown into the 
 
 ### Operations dashboard
 
+- Background collector publishes a warm dashboard snapshot every 15 seconds, so the Overview page opens instantly from cache; the manual refresh button triggers an on-demand collection
 - Overview landing page with hub CPU, memory, disk, uptime, OS and load metrics
 - Live edge-node telemetry collected over managed SSH (CPU, memory, disk, nginx/agent services, Tailscale IP, Docker containers)
 - Service health cards for Nginx, WAN, firewall, WireGuard, Tailscale and Headscale
 - Certificate expiry timeline and prioritized attention alerts (expired certificates, WAN down, pending firewall confirmation, offline nodes)
+- Retrospective resource history sampled every minute and retained for 7 days, charted per hub or edge node over 1h / 6h / 24h / 7d with automatic downsampling
 - Automatic refresh every 30 seconds and click-through navigation to each module
 
 ### Reverse proxy and TLS
@@ -57,8 +59,8 @@ QuietGateway started as a clean-room reverse-proxy panel and has grown into the 
 
 ### Network and host control
 
-- WireGuard VPN server management (Linux): managed kernel interface, peers with one-time client configs and QR, live handshake and transfer counters
-- nftables firewall with local/VPN/public modes, three-stage UDP port knocking, timed rollback safety window, trusted-network/interface allowances and NAT masquerade
+- Optional WireGuard VPN server management (Linux): managed kernel interface, peers with one-time client configs and QR, live handshake and transfer counters; disabled WireGuard no longer opens a firewall port
+- nftables firewall with local/private/public modes, three-stage UDP port knocking, timed rollback safety window, trusted-network/interface allowances and NAT masquerade; Tailscale/Headscale access works through the trusted `tailscale0` interface without requiring WireGuard
 - PPPoE WAN management (Linux): interface discovery, peer-file generation, managed `chap-secrets` block, connect/disconnect, boot persistence and live uplink state
 - Web Settings panel for ACME/Cloudflare configuration, system information and the edge SSH key
 
@@ -346,6 +348,8 @@ After login, QuietGateway opens on **Overview**. The dashboard is served by `GET
 
 The edge node agent API remains the source of desired-state synchronization; SSH is only used for management and telemetry, and credentials are never stored or returned.
 
+The collector runs in a background goroutine started with the server: `GET /api/dashboard` returns the cached snapshot immediately, `POST /api/dashboard/refresh` collects a fresh snapshot synchronously, and `GET /api/dashboard/history?target=hub|nodeId&hours=24` returns downsampled resource history for the hub or a selected edge node.
+
 ## Edge nodes and one-step provisioning
 
 Open **Proxy Hosts → Edge Nodes** to manage the fleet. A provisioning request (`POST /api/edge-nodes/provision`):
@@ -368,10 +372,20 @@ The **Headscale** tab manages a Headscale control plane (v0.29.x REST API) reach
 
 The hub and edge nodes use Headscale/Tailscale for mesh connectivity while QuietGateway keeps proxy, firewall, DNS and ACL configuration in one place.
 
-## WireGuard VPN (Linux)
+## Firewall and remote access
+
+With Headscale/Tailscale in place, the tailnet is the primary private access path. Tailscale already runs WireGuard under the hood, so the standalone **WireGuard** module is now optional:
+
+- **Headscale/Tailscale (recommended):** `tailscale0` is a trusted interface; tailnet traffic reaches the panel, SSH, proxy hosts and (when allowed) the LAN/NAT path without opening an inbound port on the WAN. Outbound NAT traversal/DERP connections are unrestricted by the input policy.
+- **Standalone WireGuard (optional):** keep it for devices that cannot run Tailscale, guest/legacy clients, or as a control-plane-independent fallback. The firewall only opens the WireGuard UDP port when the WireGuard module is enabled; disabling WireGuard removes the UDP allow rule while preserved peers remain stored.
+- **Firewall modes:** `local` keeps SSH/80/443 open for bootstrap; `public` intentionally exposes HTTP/HTTPS alongside optional WireGuard and SSH; `private` (`vpn` in the API/state) closes 80/443 on untrusted interfaces, restricts SSH to port knocking, and relies on trusted interfaces such as `tailscale0` and the LAN. Transitions to private mode still use the 5-minute confirmation/rollback window, and a private mode with WireGuard disabled is valid as long as `tailscale0` (or another trusted interface/network) provides access.
+
+The raw ruleset keeps `policy drop`, accepts loopback and established/related traffic, accepts allowed interfaces and sources, optionally adds the WireGuard UDP rule, and applies NAT masquerade to the configured WAN interface for trusted sources.
+
+## WireGuard VPN (Linux, optional)
 
 The **WireGuard** tab manages a single kernel interface (default
-`quietgateway0`) and its peers:
+`quietgateway0`) and its peers when standalone WireGuard access is needed:
 
 - Server settings: listen port (validated against the kernel's ephemeral
   port range), tunnel subnet, MTU, optional DNS, endpoint host, and the
@@ -385,8 +399,8 @@ The **WireGuard** tab manages a single kernel interface (default
   permissions and is never returned by the API.
 
 WireGuard management is Linux-only; on other platforms the tab reports the
-module as unavailable. The VPN-first roadmap (firewall modes, SSH knocking,
-VPS setup) continues in the [design document](docs/DESIGN-VPN-FIRST.md).
+module as unavailable. The original VPN-first design remains available in the
+[design document](docs/DESIGN-VPN-FIRST.md) for background.
 
 ## Access Lists
 

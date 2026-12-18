@@ -23,14 +23,17 @@ import (
 type Mode string
 
 const (
-	// ModeLocal is the bootstrap/default mode: SSH and the WireGuard port
-	// are open, HTTP/HTTPS remain available on their interfaces.
+	// ModeLocal is the bootstrap/default mode: SSH and the optional
+	// WireGuard port are open, HTTP/HTTPS remain available on their interfaces.
 	ModeLocal Mode = "local"
-	// ModeVPN is the private-gateway mode: only the WireGuard UDP port is
-	// publicly reachable; SSH requires a successful knock sequence.
+	// ModeVPN is the private-gateway mode for Tailscale/Headscale and/or
+	// optional WireGuard access: trusted interfaces such as tailscale0 and
+	// the LAN stay open, HTTP/HTTPS are not exposed on untrusted interfaces,
+	// the WireGuard UDP port is only opened when WireGuard is enabled, and
+	// SSH requires a successful knock sequence.
 	ModeVPN Mode = "vpn"
 	// ModePublic is the classic reverse-proxy mode: HTTP/HTTPS stay open
-	// alongside the WireGuard port and SSH.
+	// alongside the optional WireGuard port and SSH.
 	ModePublic Mode = "public"
 )
 
@@ -90,23 +93,20 @@ type Input struct {
 
 // Validate checks the renderer input.
 //
-// The WireGuard listen port and interface are required only in vpn mode;
-// bootstrap/local/public protect the host before WireGuard exists, and
-// the WireGuard allow rule is simply omitted when the port is unset.
+// WireGuard is optional in every mode: Headscale/Tailscale can provide the
+// private access path through trusted interfaces (tailscale0). When a
+// WireGuard listen port is supplied it must be valid and needs an interface
+// name; when it is zero the UDP allow rule is omitted.
 func Validate(in Input) error {
 	if !ValidMode(string(in.Mode)) {
 		return fmt.Errorf("unknown firewall mode %q", in.Mode)
 	}
-	if in.Mode == ModeVPN {
+	if in.WGListenPort != 0 {
 		if err := wireguard.ValidateListenPort(in.WGListenPort); err != nil {
 			return fmt.Errorf("wireguard listen port: %w", err)
 		}
 		if in.InterfaceName == "" {
-			return fmt.Errorf("wireguard interface name is required in vpn mode")
-		}
-	} else if in.WGListenPort != 0 {
-		if err := wireguard.ValidateListenPort(in.WGListenPort); err != nil {
-			return fmt.Errorf("wireguard listen port: %w", err)
+			return fmt.Errorf("wireguard interface name is required when wireguard is enabled")
 		}
 	}
 	if in.SSHPort < 1 || in.SSHPort > 65535 {

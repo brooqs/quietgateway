@@ -244,6 +244,18 @@ func (s *fakeStore) SaveWANConfig(ctx context.Context, cfg model.WANConfig) erro
 	return errors.New("not implemented")
 }
 
+func (s *fakeStore) RecordMetricSample(ctx context.Context, sample model.MetricSample) error {
+	return errors.New("not implemented")
+}
+
+func (s *fakeStore) ListMetricSamples(ctx context.Context, entityType string, entityID int64, since time.Time) ([]model.MetricSample, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (s *fakeStore) PruneMetricSamples(ctx context.Context, before time.Time) error {
+	return errors.New("not implemented")
+}
+
 var _ store.Store = (*fakeStore)(nil)
 
 func newTestManager(t *testing.T) (*Manager, *fakeExecutor, *fakeStore, *[]time.Time) {
@@ -350,7 +362,7 @@ func TestStatusJSONUsesCamelCaseFields(t *testing.T) {
 	for _, key := range []string{
 		"mode", "securePending", "pendingDeadline", "sshPort",
 		"knockConfigured", "platformSupported", "allowedNetworks",
-		"allowedInterfaces", "natInterface",
+		"allowedInterfaces", "natInterface", "wireguardEnabled", "tailscaleTrusted",
 	} {
 		if _, ok := decoded[key]; !ok {
 			t.Fatalf("status JSON missing camelCase key %q: %s", key, data)
@@ -520,6 +532,41 @@ func TestSetAllowancesAppliesAndPersists(t *testing.T) {
 	applied, _, _ = exec.snapshot()
 	if applied != appliedBefore {
 		t.Fatal("invalid allowances must not touch the executor")
+	}
+}
+
+func TestWireGuardPortOnlyOpenedWhenEnabled(t *testing.T) {
+	manager, exec, store, _ := newTestManager(t)
+	ctx := context.Background()
+
+	if _, err := manager.SetMode(ctx, ModeLocal); err != nil {
+		t.Fatalf("set local with wireguard disabled: %v", err)
+	}
+	exec.mu.Lock()
+	disabledRuleset := exec.applied[len(exec.applied)-1]
+	exec.mu.Unlock()
+	if strings.Contains(disabledRuleset, "udp dport 21820 accept") {
+		t.Fatal("disabled WireGuard must not open its UDP port")
+	}
+
+	store.mu.Lock()
+	store.wg.Enabled = true
+	store.mu.Unlock()
+	if _, err := manager.SetMode(ctx, ModeVPN); err != nil {
+		t.Fatalf("set vpn with wireguard enabled: %v", err)
+	}
+	exec.mu.Lock()
+	enabledRuleset := exec.applied[len(exec.applied)-1]
+	exec.mu.Unlock()
+	if !strings.Contains(enabledRuleset, "udp dport 21820 accept") {
+		t.Fatal("enabled WireGuard must open its UDP port")
+	}
+	status, err := manager.Status(ctx)
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if !status.WireGuardEnabled {
+		t.Fatal("status must report WireGuard as enabled")
 	}
 }
 

@@ -255,6 +255,25 @@ CREATE TABLE IF NOT EXISTS wan_config (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS metric_samples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER NOT NULL DEFAULT 0,
+    sampled_at TEXT NOT NULL,
+    sampled_unix_ms INTEGER NOT NULL,
+    online INTEGER NOT NULL DEFAULT 1,
+    load1 REAL NOT NULL DEFAULT 0,
+    cpu_count INTEGER NOT NULL DEFAULT 0,
+    memory_used INTEGER NOT NULL DEFAULT 0,
+    memory_total INTEGER NOT NULL DEFAULT 0,
+    disk_used INTEGER NOT NULL DEFAULT 0,
+    disk_total INTEGER NOT NULL DEFAULT 0,
+    uptime_seconds INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_metric_samples_entity_time
+    ON metric_samples(entity_type, entity_id, sampled_unix_ms);
+CREATE INDEX IF NOT EXISTS idx_metric_samples_unix_ms ON metric_samples(sampled_unix_ms);
 `
 
 	if _, err := db.db.ExecContext(ctx, schema); err != nil {

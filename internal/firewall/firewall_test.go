@@ -137,6 +137,31 @@ func TestRenderRulesetVPNUsesKnockAndDropsHTTP(t *testing.T) {
 	}
 }
 
+func TestRenderRulesetVPNWithoutWireGuardUsesTrustedTailnet(t *testing.T) {
+	in := baseInput()
+	in.Mode = ModeVPN
+	in.InterfaceName = ""
+	in.WGListenPort = 0
+	in.Knock = KnockPorts{21001, 21002, 21003}
+	in.AllowedInterfaces = []string{"tailscale0"}
+	rendered, err := RenderRuleset(in)
+	if err != nil {
+		t.Fatalf("vpn without wireguard must render: %v", err)
+	}
+	if !strings.Contains(rendered, "iifname \"tailscale0\" accept") {
+		t.Fatalf("private mode must accept trusted tailnet interface:\n%s", rendered)
+	}
+	if strings.Contains(rendered, "udp dport 21820 accept") || strings.Contains(rendered, "udp dport 0 accept") {
+		t.Fatalf("wireguard udp port must be omitted when disabled:\n%s", rendered)
+	}
+	if strings.Contains(rendered, "tcp dport 80 accept") || strings.Contains(rendered, "tcp dport 443 accept") {
+		t.Fatal("private mode must not expose HTTP/HTTPS to untrusted interfaces")
+	}
+	if !strings.Contains(rendered, "udp dport 21001 limit rate 30/minute add @knock_stage1_v4") {
+		t.Fatal("private mode must keep port knocking active")
+	}
+}
+
 func TestValidateInputRejectsBadValues(t *testing.T) {
 	cases := map[string]func(*Input){
 		"unknown mode":     func(i *Input) { i.Mode = "stealth" },

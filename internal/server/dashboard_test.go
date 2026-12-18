@@ -89,4 +89,29 @@ func TestDashboardAPIReportsHubSummaryAndServices(t *testing.T) {
 	if updated.Summary.ProxyHosts != 1 || updated.Summary.ActiveProxyHosts != 1 || updated.Summary.LocalProxyHosts != 1 || updated.Summary.EdgeProxyHosts != 0 {
 		t.Fatalf("unexpected updated dashboard summary: %+v", updated.Summary)
 	}
+
+	response, body = doJSONRequest(t, client, http.MethodGet, baseURL+"/api/dashboard/history?target=hub&hours=24", "")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("get hub history: status=%d body=%s", response.StatusCode, body)
+	}
+	var history struct {
+		Target string `json:"target"`
+		Name   string `json:"name"`
+		Hours  int    `json:"hours"`
+		Points []any  `json:"points"`
+	}
+	if err := json.Unmarshal(body, &history); err != nil {
+		t.Fatalf("decode history: %v", err)
+	}
+	if history.Target != "hub" || history.Hours != 24 || history.Points == nil {
+		t.Fatalf("unexpected hub history response: %+v", history)
+	}
+	response, _ = doJSONRequest(t, client, http.MethodGet, baseURL+"/api/dashboard/history?target=999&hours=24", "")
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected unknown history target 404, got %d", response.StatusCode)
+	}
+	response, _ = doJSONRequest(t, client, http.MethodGet, baseURL+"/api/dashboard/history?target=hub&hours=999", "")
+	if response.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("expected invalid history hours 422, got %d", response.StatusCode)
+	}
 }

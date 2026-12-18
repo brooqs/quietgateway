@@ -42,6 +42,10 @@
     edgeNodes: [],
     dashboard: null,
     dashboardLoading: false,
+    dashboardHistory: null,
+    dashboardHistoryTarget: "hub",
+    dashboardHistoryHours: 24,
+    dashboardHistoryRequestID: 0,
   };
 
   const elements = {
@@ -71,6 +75,10 @@
     dashboardNodes: document.querySelector("#dashboardNodes"),
     dashboardCertificates: document.querySelector("#dashboardCertificates"),
     dashboardEdgeNodesButton: document.querySelector("#dashboardEdgeNodesButton"),
+    dashboardHistoryTarget: document.querySelector("#dashboardHistoryTarget"),
+    dashboardHistoryRanges: document.querySelector("#dashboardHistoryRanges"),
+    dashboardHistoryMeta: document.querySelector("#dashboardHistoryMeta"),
+    dashboardHistoryChart: document.querySelector("#dashboardHistoryChart"),
     navHosts: document.querySelector("#navHosts"),
     navCertificates: document.querySelector("#navCertificates"),
     navAccessLists: document.querySelector("#navAccessLists"),
@@ -200,6 +208,7 @@
     fwUnavailable: document.querySelector("#fwUnavailable"),
     fwContent: document.querySelector("#fwContent"),
     fwCurrentMode: document.querySelector("#fwCurrentMode"),
+    fwAccessSummary: document.querySelector("#fwAccessSummary"),
     fwModeLocal: document.querySelector("#fwModeLocal"),
     fwModeVpn: document.querySelector("#fwModeVpn"),
     fwModePublic: document.querySelector("#fwModePublic"),
@@ -699,6 +708,10 @@
     state.edgeNodes = [];
     state.dashboard = null;
     state.dashboardLoading = false;
+    state.dashboardHistory = null;
+    state.dashboardHistoryTarget = "hub";
+    state.dashboardHistoryHours = 24;
+    state.dashboardHistoryRequestID = 0;
     state.edgeDeployNode = null;
     state.activeSection = "overview";
     state.passwordChangeRequired = false;
@@ -3094,6 +3107,163 @@
         elements.dashboardCertificates.appendChild(row);
       }
     }
+    populateDashboardHistoryTargets(data);
+    if (state.dashboardHistory) renderDashboardHistory();
+  }
+
+  function populateDashboardHistoryTargets(data) {
+    if (!elements.dashboardHistoryTarget) return;
+    const options = [{
+      value: "hub",
+      label: t("dashboard.historyHubOption", { name: data.hub?.hostname || "hub" }),
+    }];
+    for (const node of (data.nodes || [])) {
+      options.push({ value: String(node.id), label: node.name || `#${node.id}` });
+    }
+    const previous = state.dashboardHistoryTarget || "hub";
+    elements.dashboardHistoryTarget.replaceChildren();
+    for (const item of options) {
+      const option = document.createElement("option");
+      option.value = item.value;
+      option.textContent = item.label;
+      elements.dashboardHistoryTarget.appendChild(option);
+    }
+    state.dashboardHistoryTarget = options.some((item) => item.value === previous) ? previous : "hub";
+    elements.dashboardHistoryTarget.value = state.dashboardHistoryTarget;
+    syncDashboardHistoryRanges();
+  }
+
+  function syncDashboardHistoryRanges() {
+    if (!elements.dashboardHistoryRanges) return;
+    for (const button of elements.dashboardHistoryRanges.querySelectorAll("button[data-hours]")) {
+      button.classList.toggle("active", Number(button.dataset.hours) === Number(state.dashboardHistoryHours));
+    }
+  }
+
+  function dashboardHistorySvgElement(tag, attrs = {}) {
+    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) {
+      element.setAttribute(name, String(value));
+    }
+    return element;
+  }
+
+  function dashboardHistoryAxisLabel(value, hours) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    const locale = state.locale === "tr" ? "tr-TR" : "en-US";
+    if (hours <= 24) {
+      return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    }
+    return date.toLocaleDateString(locale, { day: "2-digit", month: "short" });
+  }
+
+  function renderDashboardHistory() {
+    if (!elements.dashboardHistoryChart) return;
+    elements.dashboardHistoryChart.replaceChildren();
+    const data = state.dashboardHistory;
+    if (!data) return;
+    const points = Array.isArray(data.points) ? data.points : [];
+    if (points.length === 0) {
+      elements.dashboardHistoryMeta.textContent = "";
+      const empty = document.createElement("p");
+      empty.className = "muted dashboard-empty";
+      empty.textContent = t("dashboard.historyEmpty");
+      elements.dashboardHistoryChart.appendChild(empty);
+      return;
+    }
+    const hours = Number(data.hours) || 24;
+    const last = points[points.length - 1];
+    elements.dashboardHistoryMeta.textContent = `${t("dashboard.historyMeta", { count: points.length })} · ${t("dashboard.historyLatest", {
+      cpu: Number(last.cpuPercent || 0).toFixed(1),
+      memory: Number(last.memoryPercent || 0).toFixed(1),
+      disk: Number(last.diskPercent || 0).toFixed(1),
+    })}`;
+
+    const width = 760;
+    const height = 220;
+    const left = 42;
+    const right = 16;
+    const top = 14;
+    const bottom = 28;
+    const plotWidth = width - left - right;
+    const plotHeight = height - top - bottom;
+    const end = new Date(data.generatedAt || last.time).getTime();
+    const start = end - hours * 3600 * 1000;
+    const xFor = (time) => {
+      const stamp = new Date(time).getTime();
+      if (!Number.isFinite(stamp) || end <= start) return left + plotWidth;
+      const ratio = Math.max(0, Math.min(1, (stamp - start) / (end - start)));
+      return left + ratio * plotWidth;
+    };
+    const yFor = (percent) => top + plotHeight - (Math.max(0, Math.min(100, Number(percent) || 0)) / 100) * plotHeight;
+
+    const svg = dashboardHistorySvgElement("svg", {
+      viewBox: `0 0 ${width} ${height}`,
+      role: "img",
+      "aria-label": t("dashboard.historyChartAria", { name: data.name || "", hours }),
+    });
+    for (let value = 0; value <= 100; value += 25) {
+      const y = yFor(value);
+      svg.appendChild(dashboardHistorySvgElement("line", {
+        x1: left, x2: width - right, y1: y, y2: y, class: "history-grid",
+      }));
+      const label = dashboardHistorySvgElement("text", {
+        x: left - 7, y: y + 4, "text-anchor": "end", class: "history-axis-label",
+      });
+      label.textContent = `${value}%`;
+      svg.appendChild(label);
+    }
+    const startLabel = dashboardHistorySvgElement("text", {
+      x: left, y: height - 6, "text-anchor": "start", class: "history-axis-label",
+    });
+    startLabel.textContent = dashboardHistoryAxisLabel(start, hours);
+    const endLabel = dashboardHistorySvgElement("text", {
+      x: width - right, y: height - 6, "text-anchor": "end", class: "history-axis-label",
+    });
+    endLabel.textContent = dashboardHistoryAxisLabel(end, hours);
+    svg.append(startLabel, endLabel);
+
+    const series = [
+      { key: "cpuPercent", className: "history-line--cpu", dotClass: "history-dot--cpu" },
+      { key: "memoryPercent", className: "history-line--memory", dotClass: "history-dot--memory" },
+      { key: "diskPercent", className: "history-line--disk", dotClass: "history-dot--disk" },
+    ];
+    for (const item of series) {
+      const coordinates = points.map((point) => `${xFor(point.time).toFixed(1)},${yFor(point[item.key]).toFixed(1)}`);
+      if (coordinates.length > 1) {
+        svg.appendChild(dashboardHistorySvgElement("polyline", {
+          points: coordinates.join(" "),
+          class: `history-line ${item.className}`,
+        }));
+      }
+      const lastX = xFor(last.time);
+      const lastY = yFor(last[item.key]);
+      svg.appendChild(dashboardHistorySvgElement("circle", {
+        cx: lastX, cy: lastY, r: 3.2, class: `history-dot ${item.dotClass}`,
+      }));
+    }
+    elements.dashboardHistoryChart.appendChild(svg);
+  }
+
+  async function loadDashboardHistory(options = {}) {
+    const requestID = ++state.dashboardHistoryRequestID;
+    const target = state.dashboardHistoryTarget || "hub";
+    const hours = Number(state.dashboardHistoryHours) || 24;
+    try {
+      const params = new URLSearchParams({ target, hours: String(hours) });
+      const payload = await api(`/api/dashboard/history?${params.toString()}`);
+      if (requestID !== state.dashboardHistoryRequestID) return;
+      state.dashboardHistory = payload;
+      renderDashboardHistory();
+    } catch (error) {
+      if (requestID !== state.dashboardHistoryRequestID) return;
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      if (!options.silent) showToast(error.message, "error");
+    }
   }
 
   async function loadDashboard(options = {}) {
@@ -3101,9 +3271,12 @@
     state.dashboardLoading = true;
     elements.dashboardRefreshButton.disabled = true;
     try {
-      const payload = await api("/api/dashboard");
+      const payload = options.refresh
+        ? await api("/api/dashboard/refresh", { method: "POST", body: "{}" })
+        : await api("/api/dashboard");
       state.dashboard = payload;
       renderDashboard();
+      loadDashboardHistory({ silent: true });
     } catch (error) {
       if (error.status === 401) {
         showLogin();
@@ -3407,6 +3580,10 @@
       public: t("fw.modePublic"),
     }[status.mode] || status.mode;
     elements.fwCurrentMode.textContent = modeLabel;
+    elements.fwAccessSummary.textContent = t("fw.accessSummary", {
+      tailscale: status.tailscaleTrusted ? t("fw.accessTailscaleOn") : t("fw.accessTailscaleOff"),
+      wireguard: status.wireguardEnabled ? t("fw.accessWireGuardOn") : t("fw.accessWireGuardOff"),
+    });
     elements.fwKnockConfigured.textContent = status.knockConfigured
       ? t("fw.knockYes")
       : t("fw.knockNo");
@@ -4546,8 +4723,19 @@
     showSection("overview");
     loadDashboard({ silent: Boolean(state.dashboard) });
   });
-  elements.dashboardRefreshButton.addEventListener("click", () => loadDashboard());
+  elements.dashboardRefreshButton.addEventListener("click", () => loadDashboard({ refresh: true }));
   elements.dashboardEdgeNodesButton.addEventListener("click", openEdgeNodesDialog);
+  elements.dashboardHistoryTarget.addEventListener("change", () => {
+    state.dashboardHistoryTarget = elements.dashboardHistoryTarget.value || "hub";
+    loadDashboardHistory();
+  });
+  elements.dashboardHistoryRanges.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-hours]");
+    if (!button) return;
+    state.dashboardHistoryHours = Number(button.dataset.hours) || 24;
+    syncDashboardHistoryRanges();
+    loadDashboardHistory();
+  });
   elements.navHosts.addEventListener("click", () => showSection("hosts"));
   elements.navCertificates.addEventListener("click", () => showSection("certificates"));
   elements.navAccessLists.addEventListener("click", () => showSection("accessLists"));

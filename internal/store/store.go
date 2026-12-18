@@ -69,5 +69,9 @@ type Store interface {
 
 	GetWANConfig(ctx context.Context) (model.WANConfig, error)
 	SaveWANConfig(ctx context.Context, cfg model.WANConfig) error
+
+	RecordMetricSample(ctx context.Context, sample model.MetricSample) error
+	ListMetricSamples(ctx context.Context, entityType string, entityID int64, since time.Time) ([]model.MetricSample, error)
+	PruneMetricSamples(ctx context.Context, before time.Time) error
 	Close() error
 }

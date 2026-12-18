@@ -147,6 +147,21 @@ type FirewallState struct {
 	UpdatedAt         time.Time  `json:"updatedAt"`
 }
 
+// MetricSample is one persisted resource sample for the hub or an edge node.
+type MetricSample struct {
+	EntityType       string
+	EntityID         int64
+	SampledAt        time.Time
+	Online           bool
+	Load1            float64
+	CPUCount         int
+	MemoryUsedBytes  uint64
+	MemoryTotalBytes uint64
+	DiskUsedBytes    uint64
+	DiskTotalBytes   uint64
+	UptimeSeconds    int64
+}
+
 // WANConfig is the singleton PPPoE uplink configuration. The password is
 // stored only in a protected secret file and never in the database.
 type WANConfig struct {

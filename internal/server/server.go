@@ -90,6 +90,7 @@ type Server struct {
 	headscale           *headscale.Service
 	mesh                *mesh.Service
 	nodeHub             *nodehub.Service
+	dashboard           dashboardState
 }
 
 // New creates an HTTP server.
@@ -148,6 +149,8 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/dashboard", s.requireAuth(s.requirePasswordChanged(s.handleDashboard)))
+	mux.HandleFunc("POST /api/dashboard/refresh", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleDashboardRefresh))))
+	mux.HandleFunc("GET /api/dashboard/history", s.requireAuth(s.requirePasswordChanged(s.handleDashboardHistory)))
 	mux.HandleFunc("POST /api/auth/login", s.withStateChange(s.handleLogin))
 	mux.HandleFunc("POST /api/auth/logout", s.withStateChange(s.handleLogout))
 	mux.HandleFunc("GET /api/auth/me", s.requireAuth(s.handleCurrentUser))

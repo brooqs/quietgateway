@@ -142,13 +142,13 @@
           </article>
           <article class="feature">
             <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></div>
-            <h3 data-i18n="f4.title">WireGuard VPN</h3>
-            <p data-i18n="f4.text">Manage the kernel interface and peers from the panel. One-time client configs with QR codes, random non-ephemeral listen port, live handshakes and traffic counters.</p>
+            <h3 data-i18n="f4.title">Optional WireGuard VPN</h3>
+            <p data-i18n="f4.text">Keep standalone WireGuard for devices without Tailscale or as a fallback. One-time client configs with QR codes, random non-ephemeral listen port, live handshakes and traffic counters; disabled WireGuard opens no firewall port.</p>
           </article>
           <article class="feature">
             <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8l-9-5Zm0 9-9-4m9 4 9-4m-9 4v9"/></svg></div>
-            <h3 data-i18n="f5.title">nftables firewall</h3>
-            <p data-i18n="f5.text">Dedicated inet table with local, VPN and public modes. VPN mode hides SSH behind three-stage UDP port knocking, with a timed rollback safety window.</p>
+            <h3 data-i18n="f5.title">nftables firewall &amp; port knocking</h3>
+            <p data-i18n="f5.text">Dedicated inet table with local, private and public modes. Tailscale/Headscale access works through the trusted tailscale0 interface; private mode hides SSH behind three-stage UDP port knocking with a timed rollback safety window.</p>
           </article>
           <article class="feature">
             <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l2-5 4 10 2-5h4"/></svg></div>

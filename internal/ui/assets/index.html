@@ -155,6 +155,31 @@
             <div id="dashboardNodes" class="node-grid"></div>
           </section>
 
+          <section class="panel dashboard-card dashboard-history-card">
+            <div class="dashboard-card__head dashboard-history-head">
+              <div>
+                <p class="eyebrow" data-i18n="dashboard.historyEyebrow">Geriye dönük izleme</p>
+                <h3 data-i18n="dashboard.historyHeading">Kaynak geçmişi</h3>
+              </div>
+              <div class="dashboard-history-controls">
+                <select id="dashboardHistoryTarget" data-i18n-aria-label="dashboard.historyTarget" aria-label="İzlenecek hedef"></select>
+                <div id="dashboardHistoryRanges" class="range-pills" role="group" data-i18n-aria-label="dashboard.historyRange" aria-label="Zaman aralığı">
+                  <button type="button" data-hours="1" data-i18n="dashboard.range1h">1 sa</button>
+                  <button type="button" data-hours="6" data-i18n="dashboard.range6h">6 sa</button>
+                  <button type="button" data-hours="24" class="active" data-i18n="dashboard.range24h">24 sa</button>
+                  <button type="button" data-hours="168" data-i18n="dashboard.range7d">7 gün</button>
+                </div>
+              </div>
+            </div>
+            <div class="history-legend">
+              <span class="history-legend__item history-legend__item--cpu"><i></i><span data-i18n="dashboard.cpu">CPU yükü</span></span>
+              <span class="history-legend__item history-legend__item--memory"><i></i><span data-i18n="dashboard.memory">Bellek</span></span>
+              <span class="history-legend__item history-legend__item--disk"><i></i><span data-i18n="dashboard.disk">Disk</span></span>
+              <span id="dashboardHistoryMeta" class="history-meta"></span>
+            </div>
+            <div id="dashboardHistoryChart" class="history-chart"></div>
+          </section>
+
           <section class="panel dashboard-card dashboard-certs-card">
             <div class="dashboard-card__head">
               <div>
@@ -513,6 +538,7 @@
               <h3 data-i18n="fw.modeTitle">Erişim modu</h3>
               <p class="muted" data-i18n="fw.modeDescription">Modu değiştirmek için bir düğme seçin. VPN modu 5 dakika içinde panel onayı bekler.</p>
               <div class="status" id="fwCurrentMode">—</div>
+              <p id="fwAccessSummary" class="muted firewall-access-summary"></p>
               <div class="fw-mode-actions">
                 <button id="fwModeLocal" class="button button--secondary" type="button" data-i18n="fw.modeLocal">Local (bootstrap)</button>
                 <button id="fwModeVpn" class="button button--primary" type="button" data-i18n="fw.modeVpn">VPN (private gateway)</button>

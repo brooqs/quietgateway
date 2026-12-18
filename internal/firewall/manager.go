@@ -46,6 +46,8 @@ type Status struct {
 	AllowedNetworks   []string   `json:"allowedNetworks"`
 	AllowedInterfaces []string   `json:"allowedInterfaces"`
 	NATInterface      string     `json:"natInterface"`
+	WireGuardEnabled  bool       `json:"wireguardEnabled"`
+	TailscaleTrusted  bool       `json:"tailscaleTrusted"`
 }
 
 // Manager coordinates firewall state, the nftables executor, and the
@@ -86,6 +88,14 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
+	return m.statusFromState(ctx, state), nil
+}
+
+func (m *Manager) statusFromState(ctx context.Context, state model.FirewallState) Status {
+	wireGuardEnabled := false
+	if wg, err := m.store.GetWireGuardConfig(ctx); err == nil {
+		wireGuardEnabled = wg.Enabled
+	}
 	return Status{
 		Mode:              Mode(state.Mode),
 		SecurePending:     state.SecurePending,
@@ -96,7 +106,18 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		AllowedNetworks:   state.AllowedNetworks,
 		AllowedInterfaces: state.AllowedInterfaces,
 		NATInterface:      state.NATInterface,
-	}, nil
+		WireGuardEnabled:  wireGuardEnabled,
+		TailscaleTrusted:  containsInterface(state.AllowedInterfaces, "tailscale0"),
+	}
+}
+
+func containsInterface(interfaces []string, target string) bool {
+	for _, iface := range interfaces {
+		if iface == target {
+			return true
+		}
+	}
+	return false
 }
 
 // input builds the renderer input from the persisted firewall state and
@@ -112,8 +133,6 @@ func (m *Manager) input(ctx context.Context, state model.FirewallState, knock Kn
 	}
 	input := Input{
 		Mode:              Mode(state.Mode),
-		InterfaceName:     wg.InterfaceName,
-		WGListenPort:      wg.ListenPort,
 		SSHPort:           sshPort,
 		KnockStageTimeout: KnockStageTimeout,
 		SSHAllowTTL:       SSHAllowTTL,
@@ -121,6 +140,13 @@ func (m *Manager) input(ctx context.Context, state model.FirewallState, knock Kn
 		AllowedSources:    state.AllowedNetworks,
 		AllowedInterfaces: state.AllowedInterfaces,
 		NATInterface:      state.NATInterface,
+	}
+	// Only expose the WireGuard UDP port when the WireGuard module is
+	// actually enabled. Headscale/Tailscale mesh access does not require an
+	// inbound port; its traffic stays on the trusted tailnet interface.
+	if wg.Enabled {
+		input.InterfaceName = wg.InterfaceName
+		input.WGListenPort = wg.ListenPort
 	}
 	return input, nil
 }
@@ -468,17 +494,7 @@ func (m *Manager) KnockPortsForCLI() (KnockPorts, error) {
 
 // statusLocked builds the status view. Caller must hold m.mu.
 func (m *Manager) statusLocked(ctx context.Context, state model.FirewallState) (Status, error) {
-	return Status{
-		Mode:              Mode(state.Mode),
-		SecurePending:     state.SecurePending,
-		PendingDeadline:   state.PendingDeadline,
-		SSHPort:           state.SSHPort,
-		KnockConfigured:   m.knockPortsExist(),
-		PlatformSupported: m.exec.Available(ctx) == nil,
-		AllowedNetworks:   state.AllowedNetworks,
-		AllowedInterfaces: state.AllowedInterfaces,
-		NATInterface:      state.NATInterface,
-	}, nil
+	return m.statusFromState(ctx, state), nil
 }
 
 // SanitizeModeList is a helper for API docs/messages.

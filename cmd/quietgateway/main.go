@@ -214,6 +214,7 @@ func run() error {
 		Mesh:              meshService,
 		NodeHub:           nodeHubService,
 	})
+	appServer.StartDashboardCollector(ctx)
 	startCertificateRenewal(ctx, appServer, logger)
 
 	httpServer := &http.Server{

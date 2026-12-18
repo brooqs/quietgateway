@@ -15,11 +15,25 @@ import (
 )
 
 const (
-	dashboardTimeout       = 12 * time.Second
-	dashboardNodeTimeout   = 8 * time.Second
-	dashboardNodeFreshness = 10 * time.Minute
-	dashboardCertWarnDays  = 30
+	dashboardTimeout          = 12 * time.Second
+	dashboardNodeTimeout      = 8 * time.Second
+	dashboardNodeFreshness    = 10 * time.Minute
+	dashboardCertWarnDays     = 30
+	dashboardRefreshInterval  = 15 * time.Second
+	dashboardHistoryInterval  = time.Minute
+	dashboardHistoryRetention = 7 * 24 * time.Hour
+	dashboardHistoryMaxPoints = 240
 )
+
+// dashboardState holds the latest background-collected dashboard snapshot.
+// The snapshot is immutable once published, so reads only need to copy the
+// pointer under the read lock.
+type dashboardState struct {
+	mu        sync.RWMutex
+	snapshot  *dashboardResponse
+	refreshMu sync.Mutex
+	startOnce sync.Once
+}
 
 type dashboardResponse struct {
 	GeneratedAt  time.Time              `json:"generatedAt"`
@@ -118,9 +132,43 @@ type dashboardAlert struct {
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
+	// The background collector keeps this snapshot warm so the panel opens
+	// instantly instead of waiting for SSH nodes, Headscale and service
+	// probes on every page load. If the collector has not published its
+	// first snapshot yet (for example immediately after startup, or in unit
+	// tests without a collector), fall back to an on-demand build.
+	if snapshot := s.cachedDashboard(); snapshot != nil {
+		writeJSON(w, http.StatusOK, snapshot)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), dashboardTimeout)
 	defer cancel()
 	writeJSON(w, http.StatusOK, s.buildDashboard(ctx))
+}
+
+func (s *Server) handleDashboardRefresh(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), dashboardTimeout)
+	defer cancel()
+	writeJSON(w, http.StatusOK, s.collectDashboard(ctx))
+}
+
+func (s *Server) cachedDashboard() *dashboardResponse {
+	s.dashboard.mu.RLock()
+	snapshot := s.dashboard.snapshot
+	s.dashboard.mu.RUnlock()
+	return snapshot
+}
+
+// collectDashboard builds a fresh snapshot, serializes concurrent builds and
+// publishes the result for subsequent cached dashboard reads.
+func (s *Server) collectDashboard(ctx context.Context) *dashboardResponse {
+	s.dashboard.refreshMu.Lock()
+	defer s.dashboard.refreshMu.Unlock()
+	snapshot := s.buildDashboard(ctx)
+	s.dashboard.mu.Lock()
+	s.dashboard.snapshot = &snapshot
+	s.dashboard.mu.Unlock()
+	return &snapshot
 }
 
 func (s *Server) buildDashboard(ctx context.Context) dashboardResponse {
