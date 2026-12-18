@@ -106,6 +106,17 @@ Focused on operating VMs and self-hosted apps from the same gateway panel, witho
 - Curated app template catalog (for example Jellyfin, Immich) with resource limits, health checks and one-click proxy-host wiring through Nginx
 - Guardrails: explicit confirmation for destructive actions, no privileged mode by default, and audit entries for every deploy or change
 
+## Phase 8 — Recipes and fleet maintenance (planned)
+
+See [`RECIPES.md`](RECIPES.md) for the proposed manifest format and safety model.
+
+- Track pending package updates, security updates and reboot-required state across hub and edge nodes
+- Single-file versioned recipes (YAML front matter + `check` / `apply` / `verify` shell phases) with typed parameters
+- Verified official recipes for updates, cleanup, backups, Tailscale/nginx/Docker maintenance and node bootstrap
+- Community catalog on the website with search, version history, checksums, PR validation and import into the panel
+- Execution through the node agent or managed SSH with per-node locks, timeouts, redacted logs, audit entries and dry-run mode
+- Opt-in scheduled maintenance windows, node groups, approval flow and rollback hints for elevated/destructive recipes
+
 ## Quality gates
 
 - Go unit and integration tests

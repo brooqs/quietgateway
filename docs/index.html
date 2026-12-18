@@ -346,7 +346,7 @@ make build
         <div class="section-head">
           <span class="eyebrow" data-i18n="road.eyebrow">Roadmap</span>
           <h2 data-i18n="road.title">Where it's going</h2>
-          <p data-i18n="road.lead">Most of the gateway roadmap is shipped in v0.9.3: proxy, firewall, WAN, mesh, edge fleet, dashboard and history. Next up: 1.0 polish with API tokens, RBAC and auditability, followed by Proxmox VE monitoring and a focused Docker app provisioner.</p>
+          <p data-i18n="road.lead">Most of the gateway roadmap is shipped in v0.9.3: proxy, firewall, WAN, mesh, edge fleet, dashboard and history. Next up: 1.0 polish with API tokens, RBAC and auditability, followed by Proxmox VE monitoring, a focused Docker app provisioner and a shared recipe library for fleet maintenance.</p>
         </div>
         <div class="timeline">
           <div class="tl-item done">
@@ -417,6 +417,13 @@ make build
             <div>
               <h3 data-i18n="road.m9.title">Docker app provisioner (Portainer-lite)</h3>
               <p data-i18n="road.m9.text">Container inventory, logs and health first; then compose stacks with templates, secrets at 0600, rollback, resource limits and one-click Nginx proxy hosts. Deployments run through the node agent — the Docker socket is never exposed over TCP.</p>
+            </div>
+          </div>
+          <div class="tl-item planned">
+            <span class="tl-dot"></span>
+            <div>
+              <h3 data-i18n="road.m10.title">Recipe library &amp; fleet maintenance</h3>
+              <p data-i18n="road.m10.text">Track pending updates and reboot requirements across the fleet, then run shareable, versioned recipes (check / apply / verify) for updates, installs, backups and maintenance. A gated community recipe gallery with checksums, dry-run, audit logs and opt-in schedules lives on the website.</p>
             </div>
           </div>
         </div>
