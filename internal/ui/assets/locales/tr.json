@@ -575,7 +575,7 @@
     "edge.nodesButton": "Edge Nodes",
     "edge.eyebrow": "Uzak nginx",
     "edge.title": "Edge Nodes",
-    "edge.help": "Droplet'i Ayarlar'daki public SSH anahtarıyla oluşturun, sonra public IP'yi girip bağlantıyı test edin. \"Kur ve kaydet\" QG'nin VPS'e Tailscale kurup Headscale'e kaydetmesini, nginx'i ve node agent'ını kurmasını sağlar.",
+    "edge.help": "Droplet'i Ayarlar'daki public SSH anahtarıyla oluşturun, sonra public IP'yi girip bağlantıyı test edin. \"Kur ve kaydet\" QG'nin VPS'e Tailscale kurup Headscale'e kaydetmesini, seçilen kullanıcı için edge ACL'lerini eklemesini, nginx'i ve node agent'ını kurmasını sağlar.",
     "edge.name": "Ad",
     "edge.url": "Node URL",
     "edge.add": "Node ekle",

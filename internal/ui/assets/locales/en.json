@@ -575,7 +575,7 @@
     "edge.nodesButton": "Edge Nodes",
     "edge.eyebrow": "Remote nginx",
     "edge.title": "Edge Nodes",
-    "edge.help": "Create the droplet with the public SSH key from Settings, then enter its public IP and test the connection. Deploy and save makes QuietGateway install Tailscale and register the node in Headscale, install nginx and the node agent.",
+    "edge.help": "Create the droplet with the public SSH key from Settings, then enter its public IP and test the connection. Deploy and save makes QuietGateway install Tailscale and register the node in Headscale, add edge ACLs for the selected user, install nginx and the node agent.",
     "edge.name": "Name",
     "edge.url": "Node URL",
     "edge.add": "Add node",

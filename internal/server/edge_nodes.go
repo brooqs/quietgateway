@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/brooqs/quietgateway/internal/headscale"
 	"github.com/brooqs/quietgateway/internal/model"
 	"github.com/brooqs/quietgateway/internal/nodehub"
 	"github.com/brooqs/quietgateway/internal/store"
@@ -217,6 +218,16 @@ func (s *Server) handleProvisionEdgeNode(w http.ResponseWriter, r *http.Request)
 		writeAPIError(w, http.StatusUnprocessableEntity, "validation_error", "remote architecture does not match the hub binary; provision a matching VPS")
 		return
 	}
+	labRoutes := []string{}
+	if s.mesh != nil {
+		if local := s.mesh.Status(r.Context()); local.Connected {
+			labRoutes = append(labRoutes, local.AdvertisedRoutes...)
+		}
+	}
+	if err := s.ensureEdgeNodeACL(r.Context(), headscaleUser, labRoutes); err != nil {
+		s.writeHeadscaleError(w, "ensure edge node ACL", err)
+		return
+	}
 	registered, err := s.headscale.RegisterNode(r.Context(), headscaleUser, false, false, lifetime, nil)
 	if err != nil {
 		s.writeHeadscaleError(w, "register edge node in headscale", err)
@@ -253,6 +264,88 @@ func (s *Server) handleProvisionEdgeNode(w http.ResponseWriter, r *http.Request)
 		"node": provisioned, "token": token,
 		"sshPublicKey": publicKey, "sshInstallCommand": installCommand,
 	})
+}
+
+// ensureEdgeNodeACL makes sure a provisioned edge node (owned by the given
+// Headscale user) is reachable from the hub tailnet group and can reach the
+// advertised lab subnets. It maintains group:edge plus two accept rules and
+// is idempotent.
+func (s *Server) ensureEdgeNodeACL(ctx context.Context, headscaleUser string, labRoutes []string) error {
+	member := strings.TrimSuffix(strings.TrimSpace(headscaleUser), "@") + "@"
+	policy, err := s.headscale.Policy(ctx)
+	if err != nil {
+		return err
+	}
+	edgeMembers := []string{}
+	foundGroup := false
+	for _, group := range policy.Groups {
+		if group.Name == "group:edge" {
+			foundGroup = true
+			edgeMembers = append(edgeMembers, group.Members...)
+		}
+	}
+	hasMember := false
+	for _, existing := range edgeMembers {
+		if existing == member {
+			hasMember = true
+		}
+	}
+	if !foundGroup {
+		if _, err := s.headscale.MutatePolicyGroup(ctx, headscale.PolicyEntryRequest{
+			Op: "create", Name: "group:edge", Members: []string{member},
+		}); err != nil {
+			return err
+		}
+	} else if !hasMember {
+		edgeMembers = append(edgeMembers, member)
+		if _, err := s.headscale.MutatePolicyGroup(ctx, headscale.PolicyEntryRequest{
+			Op: "edit", Name: "group:edge", Members: edgeMembers,
+		}); err != nil {
+			return err
+		}
+	}
+	policy, err = s.headscale.Policy(ctx)
+	if err != nil {
+		return err
+	}
+	hasRule := func(src, dst string) bool {
+		for _, rule := range policy.Rules {
+			if len(rule.Src) != 1 || len(rule.Dst) != 1 || rule.Src[0] != src || rule.Dst[0] != dst {
+				continue
+			}
+			if strings.EqualFold(rule.Action, "accept") {
+				return true
+			}
+		}
+		return false
+	}
+	addRule := func(src, dst string) error {
+		if hasRule(src, dst) {
+			return nil
+		}
+		if _, err := s.headscale.MutatePolicyRule(ctx, headscale.PolicyRuleRequest{
+			Op: "create", Action: "accept", Src: []string{src}, Dst: []string{dst},
+		}); err != nil {
+			return err
+		}
+		policy, err = s.headscale.Policy(ctx)
+		return err
+	}
+	// Hub (personal group) must reach the edge node agent API; admin already
+	// has *:* in the default policy.
+	if err := addRule("group:personal", "group:edge:*"); err != nil {
+		return err
+	}
+	for _, route := range labRoutes {
+		route = strings.TrimSpace(route)
+		if route == "" {
+			continue
+		}
+		if err := addRule("group:edge", route+":*"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Server) handleTestEdgeNode(w http.ResponseWriter, r *http.Request) {
