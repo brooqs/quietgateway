@@ -126,6 +126,22 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      # A force-updated tag can arrive with an older release still attached
+      # to it. Remove it so GoReleaser can recreate it from the corrected
+      # commit.
+      - name: Remove existing release for this tag
+        env:
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+          API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
+        run: |
+          id=$(curl -sS -H "Authorization: token $TOKEN" "$API/releases/tags/${GITHUB_REF_NAME}" | jq -r '.id // empty')
+          if [ -n "$id" ]; then
+            curl -sS -X DELETE -H "Authorization: token $TOKEN" "$API/releases/$id" >/dev/null
+            echo "Removed existing release $id for ${GITHUB_REF_NAME}."
+          else
+            echo "No existing release for ${GITHUB_REF_NAME}."
+          fi
+
       - name: Build Debian packages and publish release
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
