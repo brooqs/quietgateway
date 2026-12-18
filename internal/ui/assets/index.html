@@ -17,10 +17,10 @@
           <select id="loginLanguageSelect" data-i18n-aria-label="language.label" aria-label="Dil"></select>
         </div>
         <div class="brand brand--large">
-          <span class="brand__mark">N</span>
+          <span class="brand__mark">Q</span>
           <div>
             <strong data-i18n="app.title">QuietGateway</strong>
-            <span data-i18n="app.tagline">Proxy Manager</span>
+            <span data-i18n="app.tagline">Gateway Platform</span>
           </div>
         </div>
         <h1 id="loginTitle" data-i18n="login.title">Yönetici girişi</h1>
@@ -43,14 +43,17 @@
     <div id="dashboardView" class="app-shell" hidden>
       <aside class="sidebar">
         <div class="brand">
-          <span class="brand__mark">N</span>
+          <span class="brand__mark">Q</span>
           <div>
             <strong data-i18n="app.title">QuietGateway</strong>
-            <span data-i18n="app.tagline">Proxy Manager</span>
+            <span data-i18n="app.tagline">Gateway Platform</span>
           </div>
         </div>
         <nav class="nav" data-i18n-aria-label="nav.menuLabel" aria-label="Ana menü">
-          <button id="navHosts" class="nav__item nav__item--active" type="button" data-section="hosts">
+          <button id="navOverview" class="nav__item nav__item--active" type="button" data-section="overview">
+            <span aria-hidden="true">◈</span><span data-i18n="nav.overview">Genel Bakış</span>
+          </button>
+          <button id="navHosts" class="nav__item" type="button" data-section="hosts">
             <span aria-hidden="true">⌁</span><span data-i18n="nav.hosts">Proxy Host'ları</span>
           </button>
           <button id="navCertificates" class="nav__item" type="button" data-section="certificates">
@@ -91,7 +94,7 @@
         <header class="topbar">
           <div>
             <p class="eyebrow" data-i18n="topbar.eyebrow">Yönetim paneli</p>
-            <h1 id="pageTitle">Proxy Host'ları</h1>
+            <h1 id="pageTitle">Genel Bakış</h1>
           </div>
           <div class="topbar__actions">
             <div class="nginx-state">
@@ -102,7 +105,68 @@
           </div>
         </header>
 
-        <section id="hostsSection" class="content" aria-labelledby="pageTitle">
+        <section id="overviewSection" class="content" aria-labelledby="pageTitle">
+          <div class="section-heading">
+            <div>
+              <h2 data-i18n="dashboard.heading">Genel Bakış</h2>
+              <p class="muted" data-i18n="dashboard.description">Ana makine, edge node'lar, servisler ve sertifika yaşam döngüsü tek bakışta.</p>
+            </div>
+            <div class="section-actions dashboard-actions">
+              <span id="dashboardUpdated" class="dashboard-updated"></span>
+              <button id="dashboardRefreshButton" class="button button--secondary" type="button" data-i18n="dashboard.refresh">Yenile</button>
+            </div>
+          </div>
+
+          <div id="dashboardAlerts" class="dashboard-alerts" hidden></div>
+          <div id="dashboardStats" class="dashboard-stats"></div>
+
+          <div class="dashboard-columns">
+            <section class="panel dashboard-card dashboard-hub">
+              <div class="dashboard-card__head">
+                <div>
+                  <p class="eyebrow" data-i18n="dashboard.hubEyebrow">Ana makine</p>
+                  <h3 id="dashboardHubHostname">—</h3>
+                </div>
+                <span id="dashboardHubBadge" class="status status--success"></span>
+              </div>
+              <p id="dashboardHubMeta" class="muted dashboard-meta"></p>
+              <div id="dashboardHubResources" class="resource-list"></div>
+            </section>
+
+            <section class="panel dashboard-card dashboard-services-card">
+              <div class="dashboard-card__head">
+                <div>
+                  <p class="eyebrow" data-i18n="dashboard.servicesEyebrow">Servisler</p>
+                  <h3 data-i18n="dashboard.servicesHeading">Sistem durumu</h3>
+                </div>
+              </div>
+              <div id="dashboardServices" class="service-grid"></div>
+            </section>
+          </div>
+
+          <section class="panel dashboard-card dashboard-nodes-card">
+            <div class="dashboard-card__head">
+              <div>
+                <p class="eyebrow" data-i18n="dashboard.nodesEyebrow">Dağıtık ağ</p>
+                <h3 data-i18n="dashboard.nodesHeading">Edge Node'lar</h3>
+              </div>
+              <button id="dashboardEdgeNodesButton" class="button button--ghost button--small" type="button" data-i18n="dashboard.manageNodes">Edge Nodes'u yönet</button>
+            </div>
+            <div id="dashboardNodes" class="node-grid"></div>
+          </section>
+
+          <section class="panel dashboard-card dashboard-certs-card">
+            <div class="dashboard-card__head">
+              <div>
+                <p class="eyebrow" data-i18n="dashboard.certsEyebrow">TLS yaşam döngüsü</p>
+                <h3 data-i18n="dashboard.certsHeading">Sertifika takvimi</h3>
+              </div>
+            </div>
+            <div id="dashboardCertificates" class="cert-timeline"></div>
+          </section>
+        </section>
+
+        <section id="hostsSection" class="content" aria-labelledby="pageTitle" hidden>
           <div class="section-heading">
             <div>
               <h2 data-i18n="hosts.heading">Proxy Host'ları</h2>

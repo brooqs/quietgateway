@@ -173,6 +173,10 @@ CREATE TABLE IF NOT EXISTS edge_nodes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     url TEXT NOT NULL,
+    ssh_host TEXT NOT NULL DEFAULT '',
+    ssh_port INTEGER NOT NULL DEFAULT 0,
+    ssh_user TEXT NOT NULL DEFAULT '',
+    ssh_host_key TEXT NOT NULL DEFAULT '',
     version TEXT NOT NULL DEFAULT '',
     last_error TEXT NOT NULL DEFAULT '',
     last_seen_at TEXT NOT NULL DEFAULT '',
@@ -271,6 +275,16 @@ CREATE TABLE IF NOT EXISTS wan_config (
 	if err := db.ensureColumn(ctx, "proxy_hosts", "node_id", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("migrate proxy host node: %w", err)
 	}
+	for _, migration := range []struct{ column, definition string }{
+		{"ssh_host", "TEXT NOT NULL DEFAULT ''"},
+		{"ssh_port", "INTEGER NOT NULL DEFAULT 0"},
+		{"ssh_user", "TEXT NOT NULL DEFAULT ''"},
+		{"ssh_host_key", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := db.ensureColumn(ctx, "edge_nodes", migration.column, migration.definition); err != nil {
+			return fmt.Errorf("migrate edge node %s: %w", migration.column, err)
+		}
+	}
 	if err := db.ensureColumn(ctx, "proxy_hosts", "certificate_id", "INTEGER REFERENCES certificates(id) ON DELETE RESTRICT"); err != nil {
 		return fmt.Errorf("migrate proxy hosts certificate: %w", err)
 	}
@@ -305,6 +319,14 @@ func (db *DB) ensureColumn(ctx context.Context, table, column, definition string
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN advanced_config TEXT NOT NULL DEFAULT ''`
 	case table == "proxy_hosts" && column == "node_id" && definition == "INTEGER NOT NULL DEFAULT 0":
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN node_id INTEGER NOT NULL DEFAULT 0`
+	case table == "edge_nodes" && column == "ssh_host" && definition == "TEXT NOT NULL DEFAULT ''":
+		statement = `ALTER TABLE edge_nodes ADD COLUMN ssh_host TEXT NOT NULL DEFAULT ''`
+	case table == "edge_nodes" && column == "ssh_port" && definition == "INTEGER NOT NULL DEFAULT 0":
+		statement = `ALTER TABLE edge_nodes ADD COLUMN ssh_port INTEGER NOT NULL DEFAULT 0`
+	case table == "edge_nodes" && column == "ssh_user" && definition == "TEXT NOT NULL DEFAULT ''":
+		statement = `ALTER TABLE edge_nodes ADD COLUMN ssh_user TEXT NOT NULL DEFAULT ''`
+	case table == "edge_nodes" && column == "ssh_host_key" && definition == "TEXT NOT NULL DEFAULT ''":
+		statement = `ALTER TABLE edge_nodes ADD COLUMN ssh_host_key TEXT NOT NULL DEFAULT ''`
 	case table == "proxy_hosts" && column == "certificate_id" && definition == "INTEGER REFERENCES certificates(id) ON DELETE RESTRICT":
 		statement = `ALTER TABLE proxy_hosts ADD COLUMN certificate_id INTEGER REFERENCES certificates(id) ON DELETE RESTRICT`
 	case table == "proxy_hosts" && column == "force_ssl" && definition == "INTEGER NOT NULL DEFAULT 0":

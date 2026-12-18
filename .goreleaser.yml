@@ -51,9 +51,10 @@ nfpms:
     homepage: https://github.com/brooqs/quietgateway
     maintainer: davuthan <davuthan@yaman.tr>
     description: |-
-      QuietGateway reverse proxy management panel.
-      Single-binary Go application with an embedded web UI and a
-      VPN-first private gateway roadmap.
+      QuietGateway single-binary self-hosted gateway platform.
+      Reverse proxy, TLS lifecycle, Headscale/Tailscale mesh, WireGuard,
+      nftables firewall, PPPoE WAN, edge-node fleet management and
+      a live operations dashboard with an embedded web UI.
     license: Apache-2.0
     formats:
       - deb

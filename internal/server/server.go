@@ -147,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/health", s.handleHealth)
+	mux.HandleFunc("GET /api/dashboard", s.requireAuth(s.requirePasswordChanged(s.handleDashboard)))
 	mux.HandleFunc("POST /api/auth/login", s.withStateChange(s.handleLogin))
 	mux.HandleFunc("POST /api/auth/logout", s.withStateChange(s.handleLogout))
 	mux.HandleFunc("GET /api/auth/me", s.requireAuth(s.handleCurrentUser))

@@ -1,5 +1,5 @@
 [Unit]
-Description=QuietGateway reverse proxy manager
+Description=QuietGateway gateway platform
 Documentation=https://github.com/brooqs/quietgateway
 After=network-online.target nginx.service
 Wants=network-online.target

@@ -2,7 +2,7 @@
 
 ## 1. Objective
 
-`QuietGateway` (binary name `quietgateway`) is a reverse proxy management panel similar to Nginx Proxy Manager, implemented with Go, JavaScript, HTML, and CSS, and distributed as a single executable file.
+`QuietGateway` (binary name `quietgateway`) is a self-hosted gateway platform implemented with Go, JavaScript, HTML, and CSS, and distributed as a single executable file. It combines a reverse proxy and TLS lifecycle manager with a Headscale/Tailscale mesh controller, edge-node fleet management and VPS provisioning, WireGuard VPN, nftables firewall, PPPoE WAN management, and a live operations dashboard.
 
 Core goals:
 
@@ -76,9 +76,14 @@ The database change is durable even if the final Nginx reload fails. The API ret
 - `internal/certificate`: ACME DNS-01 issuance through Cloudflare, certificate domain validation, and atomic certificate file storage.
 - `internal/accesslist`: IP rule and username validation, htpasswd hashing, and atomic auth file generation.
 - `internal/settings`: persisted ACME/Cloudflare settings, secret token file storage, and defaults/override resolution.
-- `internal/npmimport`: read-only Nginx Proxy Manager SQLite importer for proxy hosts, custom certificates, and Let's Encrypt files.
+- `internal/npmimport`: optional read-only Nginx Proxy Manager SQLite importer for proxy hosts, custom certificates, and Let's Encrypt files.
 - `internal/password`: password policy, SHA-256 pre-hashing, bcrypt hashing, and verification.
-- `internal/server`: HTTP handlers, sessions, rate limiting, and cross-origin protection.
+- `internal/nodehub`: edge node registry, managed Ed25519 SSH key, SSH preflight/deploy/provisioning, desired-state sync and SSH metrics collection.
+- `internal/node`: token-protected edge node agent API (`quietgateway node`) that materializes desired hosts, certificates and access lists and reloads node Nginx.
+- `internal/headscale`: Headscale REST API client and HuJSON-preserving policy editor; `internal/mesh`: local Tailscale status and subnet-route advertisement.
+- `internal/hostinfo`: cross-platform host metrics used by the dashboard.
+- `internal/wireguard`, `internal/firewall`, `internal/wan`: Linux network and host control modules.
+- `internal/server`: HTTP handlers (including `/api/dashboard`), sessions, rate limiting, and cross-origin protection.
 - `internal/ui`: web application embedded with `go:embed`.
 
 The HTTP layer uses the Go 1.22+ `net/http` routing patterns instead of an external web framework. This keeps the dependency surface and binary size small.
@@ -109,6 +114,9 @@ Initial tables:
 - `proxy_hosts`
 - `proxy_host_domains`
 - `proxy_host_headers`
+- `wireguard_config`, `wireguard_peers`
+- `firewall_state`, `wan_config`
+- `edge_nodes` (including SSH management metadata)
 
 The pure-Go `modernc.org/sqlite` driver is used, allowing static binaries to be built with `CGO_ENABLED=0`.
 

@@ -42,6 +42,10 @@ type EdgeNode struct {
 	ID         int64      `json:"id"`
 	Name       string     `json:"name"`
 	URL        string     `json:"url"`
+	SSHHost    string     `json:"sshHost,omitempty"`
+	SSHPort    int        `json:"sshPort,omitempty"`
+	SSHUser    string     `json:"sshUser,omitempty"`
+	SSHHostKey string     `json:"sshHostKey,omitempty"`
 	Version    string     `json:"version,omitempty"`
 	LastError  string     `json:"lastError,omitempty"`
 	LastSeenAt *time.Time `json:"lastSeenAt,omitempty"`

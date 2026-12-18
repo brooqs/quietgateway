@@ -56,17 +56,27 @@ type remoteExec interface {
 	Close() error
 }
 
-var dialRemote = func(_ context.Context, host, user string, auth []ssh.AuthMethod, hostKeyCallback ssh.HostKeyCallback) (remoteExec, error) {
-	client, err := ssh.Dial("tcp", host, &ssh.ClientConfig{
+var dialRemote = func(ctx context.Context, host, user string, auth []ssh.AuthMethod, hostKeyCallback ssh.HostKeyCallback) (remoteExec, error) {
+	dialer := net.Dialer{Timeout: 15 * time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp", host)
+	if err != nil {
+		return nil, err
+	}
+	// Cancelling the context (for example a dashboard refresh timeout) must
+	// tear down the handshake as well as the TCP connect.
+	stopCancel := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stopCancel()
+	clientConn, channels, requests, err := ssh.NewClientConn(conn, host, &ssh.ClientConfig{
 		User:            user,
 		Auth:            auth,
 		HostKeyCallback: hostKeyCallback,
 		Timeout:         15 * time.Second,
 	})
 	if err != nil {
+		_ = conn.Close()
 		return nil, err
 	}
-	return &sshRemote{client: client}, nil
+	return &sshRemote{client: ssh.NewClient(clientConn, channels, requests)}, nil
 }
 
 type sshRemote struct {
@@ -264,11 +274,20 @@ func (s *Service) Deploy(ctx context.Context, id int64, request DeployRequest) (
 	if err != nil {
 		return model.EdgeNode{}, fmt.Errorf("read quietgateway binary: %w", err)
 	}
-	remote, _, err := s.connect(ctx, &request)
+	remote, hostFingerprint, err := s.connect(ctx, &request)
 	if err != nil {
 		return model.EdgeNode{}, err
 	}
 	defer remote.Close()
+	edgeNode.SSHHost = request.Host
+	edgeNode.SSHPort = request.Port
+	edgeNode.SSHUser = request.User
+	if hostFingerprint != "" {
+		edgeNode.SSHHostKey = hostFingerprint
+	}
+	if err := s.store.UpdateEdgeNode(ctx, edgeNode); err != nil {
+		return model.EdgeNode{}, fmt.Errorf("persist edge node ssh metadata: %w", err)
+	}
 
 	archOutput, err := remote.Run(ctx, "uname -m", nil)
 	if err != nil {

@@ -49,10 +49,10 @@
 ## Phase 4 — Operations
 
 - Audit log
-- Nginx Proxy Manager SQLite import for proxy hosts and certificates with CLI, web upload preview, and selective host import (completed)
+- Optional Nginx Proxy Manager SQLite import for proxy hosts and certificates with CLI, web upload preview, and selective host import (completed)
 - Configuration backup and restore
 - Nginx log viewer
-- System resource metrics
+- Hub and edge-node resource metrics dashboard with SSH telemetry (completed)
 - Prometheus endpoint
 - Optional Prometheus/PostgreSQL storage
 - API tokens and role-based access control
@@ -76,11 +76,14 @@ See `DESIGN-VPN-FIRST.md` for the full design.
 - WireGuard server module (Linux): managed interface, peer CRUD, one-time
   client config/QR, handshake status, netlink/wgctrl runtime backend
   (completed)
-- Panel/Nginx listen address bound to the access mode (local/vpn/public)
-- nftables-based firewall with bootstrap/secure modes, delayed rollback, and
-  silent-drop policies
-- In-kernel SSH port knocking via nftables dynamic sets
-- VPS setup command with non-ephemeral random WireGuard port selection
+- Panel/Nginx listen address bound to the access mode (local/vpn/public) (completed)
+- nftables-based firewall with bootstrap/secure modes, delayed rollback, and silent-drop policies (completed)
+- In-kernel SSH port knocking via nftables dynamic sets (completed)
+- WAN PPPoE management with boot persistence (completed)
+- Headscale/Tailscale mesh integration, ACL policy editor and subnet routing (completed)
+- Edge node agent, fleet sync and one-step VPS provisioning with automatic Headscale enrollment (completed)
+- Operations dashboard with hub and edge-node live metrics over managed SSH (completed)
+- API tokens and role-based access control (planned)
 
 ## Quality gates
 

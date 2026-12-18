@@ -103,6 +103,9 @@ func TestDeployInstallsNodeOverSSH(t *testing.T) {
 	if updated.Version != "0.9.3-test" || updated.LastSeenAt == nil {
 		t.Fatalf("deploy did not verify node status: %+v", updated)
 	}
+	if updated.SSHHost != "203.0.113.10" || updated.SSHPort != 2222 || updated.SSHUser != "root" || !strings.HasPrefix(updated.SSHHostKey, "SHA256:") {
+		t.Fatalf("deploy did not persist SSH management metadata: %+v", updated)
+	}
 	if authHeader != "Bearer "+token {
 		t.Fatalf("node status auth header = %q, want Bearer token", authHeader)
 	}

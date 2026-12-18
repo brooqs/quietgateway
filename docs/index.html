@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>QuietGateway — A quiet, single-binary gateway for your homelab</title>
-  <meta name="description" content="QuietGateway is a clean-room Nginx Proxy Manager alternative in a single Go binary: embedded UI, SQLite, Let's Encrypt via Cloudflare DNS-01, WireGuard VPN, nftables firewall with port knocking, and PPPoE WAN management.">
+  <meta name="description" content="QuietGateway is a single-binary self-hosted gateway platform: reverse proxy, TLS lifecycle, Headscale/Tailscale mesh, WireGuard VPN, nftables firewall, PPPoE WAN, edge-node fleet provisioning and a live operations dashboard.">
   <meta name="theme-color" content="#0b1220">
   <meta property="og:title" content="QuietGateway">
-  <meta property="og:description" content="Reverse proxy, WireGuard VPN, firewall and WAN management in one quiet Go binary.">
+  <meta property="og:description" content="A self-hosted gateway platform: proxy, mesh, edge nodes, firewall, WAN and live telemetry in one quiet Go binary.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://quietgateway.com/">
   <link rel="canonical" href="https://quietgateway.com/">
@@ -50,7 +50,7 @@
         <div class="hero-copy">
           <span class="pill"><span class="dot"></span> <span data-i18n="hero.pill">Single binary · Self-hosted · Apache-2.0</span></span>
           <h1 data-i18n-html="hero.title">Your gateway,<br><em>quietly</em> in control.</h1>
-          <p class="lead" data-i18n="hero.lead">A clean-room Nginx Proxy Manager alternative in one Go binary. Reverse proxy, automatic HTTPS, WireGuard VPN, a real firewall with port knocking, and PPPoE WAN management — all from a single embedded panel.</p>
+          <p class="lead" data-i18n="hero.lead">Your whole private gateway in one Go binary. Reverse proxy, automatic HTTPS, Headscale/Tailscale mesh, edge nodes with one-step VPS provisioning, WireGuard VPN, a real firewall with port knocking, PPPoE WAN management and a live operations dashboard.</p>
           <div class="hero-cta">
             <a class="btn btn--primary" href="https://github.com/brooqs/quietgateway/releases/latest" target="_blank" rel="noopener">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
@@ -77,10 +77,12 @@
             </div>
             <div class="panel-body">
               <aside class="panel-side">
+                <div class="side-item active"><span class="side-ico"></span>Dashboard</div>
                 <div class="side-item"><span class="side-ico"></span>Proxy Hosts</div>
                 <div class="side-item"><span class="side-ico"></span>Certificates</div>
-                <div class="side-item"><span class="side-ico"></span>Access Lists</div>
-                <div class="side-item active"><span class="side-ico"></span>WireGuard</div>
+                <div class="side-item"><span class="side-ico"></span>Edge Nodes</div>
+                <div class="side-item"><span class="side-ico"></span>Headscale</div>
+                <div class="side-item"><span class="side-ico"></span>WireGuard</div>
                 <div class="side-item"><span class="side-ico"></span>Firewall</div>
                 <div class="side-item"><span class="side-ico"></span>WAN</div>
               </aside>
@@ -119,8 +121,8 @@
       <div class="container">
         <div class="section-head">
           <span class="eyebrow" data-i18n="features.eyebrow">Everything in one place</span>
-          <h2 data-i18n="features.title">A proxy manager that grew up into a gateway</h2>
-          <p data-i18n="features.lead">Built from scratch in Go with the operational discipline of infrastructure software: deterministic config, explicit validation, and secrets that never leave the host.</p>
+          <h2 data-i18n="features.title">A complete gateway control plane, not just a proxy panel</h2>
+          <p data-i18n="features.lead">Built from scratch in Go with the operational discipline of infrastructure software: deterministic config, explicit validation, fleet-wide edge nodes, mesh policy and secrets that never leave the host.</p>
         </div>
         <div class="feature-grid">
           <article class="feature">
@@ -135,8 +137,8 @@
           </article>
           <article class="feature">
             <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-4Z"/></svg></div>
-            <h3 data-i18n="f3.title">Automatic HTTPS</h3>
-            <p data-i18n="f3.text">Let's Encrypt certificates via Cloudflare DNS-01, including wildcards. Background renewal, HTTP→HTTPS redirects, and SNI verification for HTTPS upstreams.</p>
+            <h3 data-i18n="f3.title">Automatic HTTPS &amp; custom certs</h3>
+            <p data-i18n="f3.text">Let's Encrypt certificates via Cloudflare DNS-01, including wildcards, plus custom PEM / combined-PEM uploads. Background renewal, HTTP→HTTPS redirects, and SNI verification for HTTPS upstreams.</p>
           </article>
           <article class="feature">
             <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></div>
@@ -159,9 +161,29 @@
             <p data-i18n="f7.text">Ordered IPv4/IPv6 allow and deny rules plus HTTP Basic Auth with bcrypt hashes. Optional satisfy-any mode, and credentials are stripped from upstream requests by default.</p>
           </article>
           <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/></svg></div>
+            <h3 data-i18n="f8.title">Edge nodes &amp; one-step VPS provisioning</h3>
+            <p data-i18n="f8.text">Add a VPS by public IP and let QuietGateway preflight SSH, mint a Headscale preauth key, install nginx and Tailscale, enroll the node, upload its token and systemd agent, and verify it — then push hosts, certificates and access lists automatically.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.4 11 15.6 7.1M8.4 13l7.2 3.9"/></svg></div>
+            <h3 data-i18n="f9.title">Headscale mesh &amp; ACL policy</h3>
+            <p data-i18n="f9.text">Manage Headscale users, nodes, routes, preauth keys and HuJSON-preserved ACL policy from the panel. Edge provisioning automatically maintains groups and accept rules for the API, DNS and lab subnets.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9m5 9V5m5 13v-7m5 7V3"/><path d="M2 21h20"/></svg></div>
+            <h3 data-i18n="f10.title">Live operations dashboard</h3>
+            <p data-i18n="f10.text">Hub and edge-node CPU, memory, disk, uptime and service health at a glance. Collects live telemetry over managed SSH, shows certificate expiry and surfaces prioritized alerts with auto-refresh.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+            <h3 data-i18n="f11.title">Fleet SSH management key</h3>
+            <p data-i18n="f11.text">One fixed Ed25519 management key is generated on the hub, shown as a copyable public key and install command, and used for SSH deploy, provisioning and dashboard telemetry. Private keys stay on the hub with 0600 permissions.</p>
+          </article>
+          <article class="feature">
             <div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Zm0 0v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></div>
-            <h3 data-i18n="f8.title">NPM migration</h3>
-            <p data-i18n="f8.text">Import proxy hosts from an Nginx Proxy Manager SQLite database — from the web UI with host selection or from the CLI. Read-only processing; users and DNS tokens are not imported.</p>
+            <h3 data-i18n="f12.title">Optional NPM migration</h3>
+            <p data-i18n="f12.text">Already have legacy proxy hosts? Import them selectively from a Nginx Proxy Manager SQLite database via the web UI or CLI. Read-only processing; users and DNS tokens are not imported.</p>
           </article>
         </div>
       </div>
@@ -338,7 +360,7 @@ make build
     <div class="container footer-inner">
       <div class="footer-brand">
         <span>QuietGateway</span>
-        <small data-i18n="footer.tagline">Independent clean-room project. Not affiliated with Nginx, Inc. or the Nginx Proxy Manager project.</small>
+        <small data-i18n="footer.tagline">Independent clean-room project. Not affiliated with Nginx, Inc. or any proxy-manager project.</small>
       </div>
       <div class="footer-links">
         <a href="https://github.com/brooqs/quietgateway" target="_blank" rel="noopener">GitHub</a>

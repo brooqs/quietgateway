@@ -3,9 +3,11 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![SAST: Remedify](https://img.shields.io/badge/SAST-Remedify-2ea44f)](https://remedify.io)
 
-A Go + JavaScript + HTML reverse proxy management panel inspired by Nginx Proxy Manager, built with an embedded UI and delivered as a single binary. The roadmap extends the product into a VPN-first private gateway: WireGuard peer management, a firewall with bootstrap/secure modes, and a one-command VPS setup (see the [design document](docs/DESIGN-VPN-FIRST.md)).
+A single-binary, self-hosted **gateway platform** written in Go: reverse proxy, automatic TLS, Headscale/Tailscale mesh, WireGuard VPN, nftables firewall, PPPoE WAN uplink, edge-node fleet management with one-step VPS provisioning, and a live operations dashboard — all behind an embedded bilingual UI and SQLite.
 
-> QuietGateway is an independent implementation. It is not endorsed or supported by Nginx, Inc. or the Nginx Proxy Manager project.
+QuietGateway started as a clean-room reverse-proxy panel and has grown into the control plane for a private network. Proxy hosts are only the entry point: route traffic to local services or push it to VPS edge nodes, enroll nodes in a Headscale tailnet, manage ACL policy, watch hub and node resources over managed SSH, and keep the firewall and uplink in the same place. Nginx remains an external dependency; QuietGateway generates, validates, applies and reloads its configuration deterministically.
+
+> QuietGateway is an independent project. It is not endorsed or supported by Nginx, Inc. or any proxy-manager project. An optional importer for legacy Nginx Proxy Manager databases is included for migration only; QuietGateway itself is a standalone gateway platform.
 
 > **Renamed from npm-go.** Earlier releases shipped as `npm-go` with the
 > `NPM_GO_*` environment prefix, the `/var/lib/npm-go` data directory, the
@@ -18,23 +20,53 @@ A Go + JavaScript + HTML reverse proxy management panel inspired by Nginx Proxy 
 
 ## Current scope
 
-- Web panel embedded directly into a single Go binary
-- Administrator authentication and hashed cookie-based sessions
-- Mandatory password change for initial and reset passwords, with session-token rotation
+### Operations dashboard
+
+- Overview landing page with hub CPU, memory, disk, uptime, OS and load metrics
+- Live edge-node telemetry collected over managed SSH (CPU, memory, disk, nginx/agent services, Tailscale IP, Docker containers)
+- Service health cards for Nginx, WAN, firewall, WireGuard, Tailscale and Headscale
+- Certificate expiry timeline and prioritized attention alerts (expired certificates, WAN down, pending firewall confirmation, offline nodes)
+- Automatic refresh every 30 seconds and click-through navigation to each module
+
+### Reverse proxy and TLS
+
+- Web panel embedded directly into a single Go binary with `go:embed`
+- Administrator authentication, hashed cookie-based sessions, mandatory password rotation, and credential-versioned session rotation
 - Atomic per-client and per-account login rate limiting with trusted-proxy support
-- Proxy host records stored in SQLite
-- Create, list, update, and delete proxy hosts
+- Proxy hosts stored in SQLite; route to local services or a selected edge node
 - Custom upstream headers and allowlisted advanced Nginx directives
-- Deterministic Nginx configuration generation
-- Nginx validation with `nginx -T`, include verification, and controlled reload
+- Deterministic Nginx generation, staging preflight via `nginx -T`, exact include verification, atomic apply and rollback
 - SNI and certificate verification for HTTPS upstreams
-- Let's Encrypt certificates with Cloudflare DNS-01 validation, including wildcard certificates and automatic renewal
-- HTTPS proxy hosts with optional HTTP-to-HTTPS redirection
+- Let's Encrypt certificates via Cloudflare DNS-01 (wildcards included), automatic renewal, custom PEM/combined-PEM uploads, and HTTP-to-HTTPS redirects
 - Access Lists with ordered IP allow/deny rules and HTTP Basic Authentication
-- Web Settings panel for ACME/Cloudflare configuration and system information
-- WireGuard VPN server management (Linux): managed interface, peers with one-time client config and QR, live handshake and transfer status
-- Debian packaging with a systemd service unit
-- Vanilla HTML, CSS, and JavaScript frontend with no runtime Node.js dependency
+
+### Edge nodes and VPS provisioning
+
+- Hub-wide fixed Ed25519 management SSH key generated once, shown as public key + install command, with rotation
+- One-step provisioning: preflight SSH, create a Headscale preauthorization key, register the node, install nginx and Tailscale, join the tailnet, upload the node agent and token, install systemd, and verify connectivity
+- Token-protected edge node agent (`quietgateway node`) listening only on the tailnet/private address
+- Hub pushes desired proxy hosts, certificates and access lists to each edge node on change
+- Edge node records store SSH management metadata so the dashboard can collect live metrics
+
+### Mesh and policy
+
+- Headscale module: connection config, users CRUD, nodes (rename/delete/routes), preauth key registration, and live node overview
+- HuJSON-preserving ACL policy editor with groups, tags, rules and subnet-route helper
+- Tailscale mesh setup wizard (lab-gateway subnet advertisement or VPS hub) with automatic route approval
+- Edge-node provisioning automatically maintains `group:edge` and the required API, DNS and lab-subnet ACL rules
+
+### Network and host control
+
+- WireGuard VPN server management (Linux): managed kernel interface, peers with one-time client configs and QR, live handshake and transfer counters
+- nftables firewall with local/VPN/public modes, three-stage UDP port knocking, timed rollback safety window, trusted-network/interface allowances and NAT masquerade
+- PPPoE WAN management (Linux): interface discovery, peer-file generation, managed `chap-secrets` block, connect/disconnect, boot persistence and live uplink state
+- Web Settings panel for ACME/Cloudflare configuration, system information and the edge SSH key
+
+### Delivery
+
+- Debian packages for amd64 and arm64 with systemd units for hub (`quietgateway.service`) and node agent (`quietgateway-node.service`)
+- Vanilla HTML, CSS and JavaScript frontend with no runtime Node.js dependency; Turkish and English embedded locales
+- Pure-Go SQLite (`modernc.org/sqlite`), static `CGO_ENABLED=0` builds
 
 Documentation:
 
@@ -130,7 +162,9 @@ sudo systemctl restart quietgateway
 sudo journalctl -u quietgateway -f
 ```
 
-## Migrating from Nginx Proxy Manager
+## Optional migration from Nginx Proxy Manager
+
+These tools exist only to move existing proxy hosts into QuietGateway; they are not required to use the platform.
 
 ### Web UI import with host selection
 
@@ -301,6 +335,39 @@ example.com
 
 A wildcard certificate covers exactly one leftmost label: `*.example.com` covers `app.example.com`, but not `example.com` or `a.b.example.com`. Assign a certificate to a proxy host from the host dialog. When **Redirect HTTP to HTTPS** is enabled, Nginx listens on ports 80 and 443 and redirects HTTP requests to HTTPS; otherwise it proxies both schemes. Nginx management must be enabled for TLS hosts. Certificates expiring within 30 days are renewed automatically by a background scheduler every 12 hours, and Nginx is reloaded after a successful renewal.
 
+## Dashboard
+
+After login, QuietGateway opens on **Overview**. The dashboard is served by `GET /api/dashboard` and combines:
+
+- Hub host metrics (`/proc`, filesystem, uptime, OS/kernel) using `internal/hostinfo`
+- Per-edge-node metrics collected concurrently over SSH with the managed Ed25519 key; unreachable nodes fail independently so the rest of the dashboard stays responsive
+- Proxy host, certificate, access list, edge node, Headscale, WireGuard, WAN and firewall summaries
+- Prioritized alerts for expired/expiring certificates, node errors/offline state, WAN outages, pending firewall confirmation, Nginx readiness and Headscale/Tailscale connectivity
+
+The edge node agent API remains the source of desired-state synchronization; SSH is only used for management and telemetry, and credentials are never stored or returned.
+
+## Edge nodes and one-step provisioning
+
+Open **Proxy Hosts → Edge Nodes** to manage the fleet. A provisioning request (`POST /api/edge-nodes/provision`):
+
+1. Runs a read-only SSH preflight (architecture match, nginx/tailscale presence, host key fingerprint) — no node record or preauth key is created if this fails.
+2. Adds the selected Headscale user to `group:edge` and ensures accept rules for the hub API, tailnet DNS resolvers and advertised lab routes.
+3. Mints a Headscale preauth key for the selected user, installs nginx and Tailscale on the VPS, joins the login server with `--accept-routes`, and discovers the tailnet IPv4 address.
+4. Uploads the hub binary, writes the node token (`0600`) and `/etc/quietgateway/node.env`, installs `quietgateway-node.service`, starts the agent, and verifies `/api/node/status`.
+
+Once deployed, the node stores its SSH host, port, user and host-key fingerprint for the dashboard. Add or edit a proxy host and select the edge node as its target; QuietGateway pushes the desired hosts, certificates and access lists automatically and reloads Nginx on the node.
+
+## Headscale mesh
+
+The **Headscale** tab manages a Headscale control plane (v0.29.x REST API) reachable from the hub, normally over the tailnet:
+
+- Connection settings with write-only API key stored in `<data-dir>/secrets/headscale-api-key` (`0600`)
+- Users, nodes, routes, preauth keys and node registration
+- HuJSON-preserving policy editing for groups, tags, rules and subnet ACLs
+- Local Tailscale status and the mesh setup wizard (advertise lab subnet and auto-approve routes)
+
+The hub and edge nodes use Headscale/Tailscale for mesh connectivity while QuietGateway keeps proxy, firewall, DNS and ACL configuration in one place.
+
 ## WireGuard VPN (Linux)
 
 The **WireGuard** tab manages a single kernel interface (default
@@ -395,6 +462,7 @@ The current test suite covers:
 - Nginx rendering, IPv6 targets, HTTPS upstream verification and CA-bundle requirements, TLS proxy hosts, exact include checks, isolated staging preflight, and failed-validation/reload rollback
 - ACME certificate validation, wildcard coverage matching, certificate storage, Cloudflare issuance lifecycle, host assignment, renewal failure handling, and certificate API flows
 - Authenticated API flows, mandatory password changes, session rotation, atomic rate limiting, trusted-proxy parsing, cross-origin rejection, and embedded UI delivery
+- Edge node CRUD/sync, SSH deploy and one-step provisioning, Headscale client/policy mutations, WAL and migration coverage, and dashboard assembly per service
 
 ## Security
 

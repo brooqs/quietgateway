@@ -40,6 +40,8 @@
     headscalePolicyOpen: false,
     meshStatus: null,
     edgeNodes: [],
+    dashboard: null,
+    dashboardLoading: false,
   };
 
   const elements = {
@@ -55,6 +57,20 @@
     loginLanguageSelect: document.querySelector("#loginLanguageSelect"),
     languageSelect: document.querySelector("#languageSelect"),
     userSummary: document.querySelector("#userSummary"),
+    navOverview: document.querySelector("#navOverview"),
+    overviewSection: document.querySelector("#overviewSection"),
+    dashboardUpdated: document.querySelector("#dashboardUpdated"),
+    dashboardRefreshButton: document.querySelector("#dashboardRefreshButton"),
+    dashboardAlerts: document.querySelector("#dashboardAlerts"),
+    dashboardStats: document.querySelector("#dashboardStats"),
+    dashboardHubHostname: document.querySelector("#dashboardHubHostname"),
+    dashboardHubBadge: document.querySelector("#dashboardHubBadge"),
+    dashboardHubMeta: document.querySelector("#dashboardHubMeta"),
+    dashboardHubResources: document.querySelector("#dashboardHubResources"),
+    dashboardServices: document.querySelector("#dashboardServices"),
+    dashboardNodes: document.querySelector("#dashboardNodes"),
+    dashboardCertificates: document.querySelector("#dashboardCertificates"),
+    dashboardEdgeNodesButton: document.querySelector("#dashboardEdgeNodesButton"),
     navHosts: document.querySelector("#navHosts"),
     navCertificates: document.querySelector("#navCertificates"),
     navAccessLists: document.querySelector("#navAccessLists"),
@@ -536,10 +552,11 @@
       syncForceSSL();
     }
     if (elements.dashboardView.hidden) {
-      showSection("hosts");
+      showSection("overview");
       return;
     }
     showSection(state.activeSection);
+    if (state.dashboard) renderDashboard();
     renderHosts();
     renderCertificates();
     renderAccessLists();
@@ -680,8 +697,10 @@
     state.headscalePolicyOpen = false;
     state.meshStatus = null;
     state.edgeNodes = [];
+    state.dashboard = null;
+    state.dashboardLoading = false;
     state.edgeDeployNode = null;
-    state.activeSection = "hosts";
+    state.activeSection = "overview";
     state.passwordChangeRequired = false;
     elements.dashboardView.hidden = true;
     elements.loginView.hidden = false;
@@ -707,45 +726,40 @@
   }
 
   function showSection(section) {
-    const available = ["hosts", "certificates", "accessLists", "wireguard", "firewall", "wan", "headscale", "settings"];
-    state.activeSection = available.includes(section) ? section : "hosts";
-    const showingHosts = state.activeSection === "hosts";
-    const showingCertificates = state.activeSection === "certificates";
-    const showingAccessLists = state.activeSection === "accessLists";
-    const showingWireGuard = state.activeSection === "wireguard";
-    const showingFirewall = state.activeSection === "firewall";
-    const showingWan = state.activeSection === "wan";
-    const showingHeadscale = state.activeSection === "headscale";
-    const showingSettings = state.activeSection === "settings";
-    elements.hostsSection.hidden = !showingHosts;
-    elements.certificatesSection.hidden = !showingCertificates;
-    elements.accessListsSection.hidden = !showingAccessLists;
-    elements.wireguardSection.hidden = !showingWireGuard;
-    elements.firewallSection.hidden = !showingFirewall;
-    elements.wanSection.hidden = !showingWan;
-    elements.headscaleSection.hidden = !showingHeadscale;
-    elements.settingsSection.hidden = !showingSettings;
-    elements.navHosts.classList.toggle("nav__item--active", showingHosts);
-    elements.navCertificates.classList.toggle("nav__item--active", showingCertificates);
-    elements.navAccessLists.classList.toggle("nav__item--active", showingAccessLists);
-    elements.navWireGuard.classList.toggle("nav__item--active", showingWireGuard);
-    elements.navFirewall.classList.toggle("nav__item--active", showingFirewall);
-    elements.navWan.classList.toggle("nav__item--active", showingWan);
-    elements.navHeadscale.classList.toggle("nav__item--active", showingHeadscale);
-    elements.navSettings.classList.toggle("nav__item--active", showingSettings);
-    elements.pageTitle.textContent = showingCertificates
-      ? t("topbar.pageCertificates")
-      : (showingAccessLists
-        ? t("topbar.pageAccessLists")
-        : (showingWireGuard
-          ? t("topbar.pageWireGuard")
-          : (showingFirewall
-            ? t("topbar.pageFirewall")
-            : (showingWan
-              ? t("topbar.pageWan")
-              : (showingHeadscale
-                ? t("topbar.pageHeadscale")
-                : (showingSettings ? t("topbar.pageSettings") : t("topbar.pageHosts")))))));
+    const available = ["overview", "hosts", "certificates", "accessLists", "wireguard", "firewall", "wan", "headscale", "settings"];
+    state.activeSection = available.includes(section) ? section : "overview";
+    const showing = state.activeSection;
+    elements.overviewSection.hidden = showing !== "overview";
+    elements.hostsSection.hidden = showing !== "hosts";
+    elements.certificatesSection.hidden = showing !== "certificates";
+    elements.accessListsSection.hidden = showing !== "accessLists";
+    elements.wireguardSection.hidden = showing !== "wireguard";
+    elements.firewallSection.hidden = showing !== "firewall";
+    elements.wanSection.hidden = showing !== "wan";
+    elements.headscaleSection.hidden = showing !== "headscale";
+    elements.settingsSection.hidden = showing !== "settings";
+    elements.navOverview.classList.toggle("nav__item--active", showing === "overview");
+    elements.navHosts.classList.toggle("nav__item--active", showing === "hosts");
+    elements.navCertificates.classList.toggle("nav__item--active", showing === "certificates");
+    elements.navAccessLists.classList.toggle("nav__item--active", showing === "accessLists");
+    elements.navWireGuard.classList.toggle("nav__item--active", showing === "wireguard");
+    elements.navFirewall.classList.toggle("nav__item--active", showing === "firewall");
+    elements.navWan.classList.toggle("nav__item--active", showing === "wan");
+    elements.navHeadscale.classList.toggle("nav__item--active", showing === "headscale");
+    elements.navSettings.classList.toggle("nav__item--active", showing === "settings");
+    const titles = {
+      overview: "topbar.pageOverview",
+      hosts: "topbar.pageHosts",
+      certificates: "topbar.pageCertificates",
+      accessLists: "topbar.pageAccessLists",
+      wireguard: "topbar.pageWireGuard",
+      firewall: "topbar.pageFirewall",
+      wan: "topbar.pageWan",
+      headscale: "topbar.pageHeadscale",
+      settings: "topbar.pageSettings",
+    };
+    elements.pageTitle.textContent = t(titles[showing] || "topbar.pageOverview");
+    if (showing === "overview" && state.dashboard) renderDashboard();
   }
 
   function showDashboard() {
@@ -754,11 +768,11 @@
     elements.userSummary.textContent = state.user?.email || "";
     const uiVersion = document.querySelector('meta[name="ui-version"]')?.content || "";
     elements.userVersion.textContent = uiVersion ? `UI: ${uiVersion}` : "";
-    showSection("hosts");
+    showSection("overview");
   }
 
   async function loadAll() {
-    await Promise.all([loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan(), loadHeadscale(), loadEdgeNodes()]);
+    await Promise.all([loadDashboard(), loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan(), loadHeadscale(), loadEdgeNodes()]);
   }
 
   function setLoginError(message) {
@@ -2625,6 +2639,483 @@
     }
   }
 
+  function dashboardFormatBytes(value) {
+    const bytes = Number(value) || 0;
+    if (bytes <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let amount = bytes;
+    let unit = 0;
+    while (amount >= 1024 && unit < units.length - 1) {
+      amount /= 1024;
+      unit += 1;
+    }
+    return `${unit === 0 || amount >= 100 ? Math.round(amount) : amount.toFixed(1)} ${units[unit]}`;
+  }
+
+  function dashboardUptime(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (total <= 0) return "—";
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    if (days > 0) return t("dashboard.uptimeDays", { days, hours });
+    if (hours > 0) return t("dashboard.uptimeHours", { hours, minutes });
+    return t("dashboard.uptimeMinutes", { minutes });
+  }
+
+  function dashboardPercent(used, total) {
+    const denominator = Number(total) || 0;
+    if (denominator <= 0) return 0;
+    return Math.max(0, Math.min(100, ((Number(used) || 0) / denominator) * 100));
+  }
+
+  function dashboardResource(label, value, detail, percent) {
+    const row = document.createElement("div");
+    row.className = "resource-row";
+    const head = document.createElement("div");
+    head.className = "resource-row__head";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const amount = document.createElement("strong");
+    amount.textContent = value;
+    head.append(name, amount);
+    const bar = document.createElement("div");
+    bar.className = "resource-bar";
+    const fill = document.createElement("span");
+    const clamped = Math.max(0, Math.min(100, Number(percent) || 0));
+    if (clamped >= 90) fill.className = "resource-bar__fill resource-bar__fill--danger";
+    else if (clamped >= 80) fill.className = "resource-bar__fill resource-bar__fill--warning";
+    else fill.className = "resource-bar__fill";
+    fill.style.width = `${clamped}%`;
+    bar.appendChild(fill);
+    const note = document.createElement("small");
+    note.textContent = detail || "—";
+    row.append(head, bar, note);
+    return row;
+  }
+
+  function dashboardStatusPill(status) {
+    const pill = document.createElement("span");
+    const normalized = status || "disabled";
+    const tone = normalized === "ok" ? "success"
+      : normalized === "error" ? "danger"
+        : normalized === "warning" ? "warning"
+          : "loading";
+    pill.className = `status status--${tone}`;
+    const key = `dashboard.state.${normalized}`;
+    pill.textContent = t(key);
+    return pill;
+  }
+
+  function dashboardFirewallMode(mode) {
+    const key = `dashboard.firewall.${mode || "unknown"}`;
+    return t(key);
+  }
+
+  function dashboardAlertTitle(alert) {
+    switch (alert.code) {
+      case "cert_error": return t("dashboard.alert.certError", { name: alert.name || "" });
+      case "cert_expired": return t("dashboard.alert.certExpired", { name: alert.name || "" });
+      case "cert_expiring": return t("dashboard.alert.certExpiring", { name: alert.name || "", days: alert.detail || "0" });
+      case "wan_down": return t("dashboard.alert.wanDown");
+      case "firewall_pending": return t("dashboard.alert.firewallPending");
+      case "nginx_not_ready": return t("dashboard.alert.nginxNotReady");
+      case "headscale_disconnected": return t("dashboard.alert.headscaleDisconnected");
+      case "tailscale_disconnected": return t("dashboard.alert.tailscaleDisconnected");
+      case "node_error": return t("dashboard.alert.nodeError", { name: alert.name || "" });
+      case "node_offline": return t("dashboard.alert.nodeOffline", { name: alert.name || "" });
+      default: return alert.code || "";
+    }
+  }
+
+  function dashboardServiceMeta(service, summary) {
+    switch (service.id) {
+      case "nginx":
+        return summary.nginxReady ? t("dashboard.serviceMeta.nginxReady") : t("dashboard.serviceMeta.nginxPending");
+      case "wan":
+        if (!summary.wanEnabled) return t("dashboard.disabled");
+        if (!summary.wanConnected) return t("dashboard.down");
+        return `${summary.wanInterface || "WAN"} · ${summary.wanAddress || "—"} · ${dashboardUptime(summary.wanUptimeSeconds)}`;
+      case "firewall":
+        if (summary.firewallPending) return t("dashboard.alert.firewallPending");
+        return t("dashboard.serviceMeta.firewall", {
+          mode: dashboardFirewallMode(summary.firewallMode),
+          networks: (summary.firewallAllowedNetworks || []).length,
+        });
+      case "wireguard":
+        if (!summary.wireguardEnabled) return t("dashboard.disabled");
+        return t("dashboard.serviceMeta.wireguard", {
+          connected: summary.wireguardConnected || 0,
+          peers: summary.wireguardPeers || 0,
+        });
+      case "tailscale":
+        if (!summary.tailscaleInstalled) return t("dashboard.disabled");
+        if (!summary.tailscaleConnected) return t("dashboard.disconnected");
+        return (summary.tailscaleIps || [])[0] || t("dashboard.connected");
+      case "headscale":
+        if (!summary.headscaleConfigured) return t("dashboard.disabled");
+        if (!summary.headscaleConnected) return t("dashboard.disconnected");
+        return t("dashboard.serviceMeta.headscale", {
+          online: summary.headscaleOnline || 0,
+          nodes: summary.headscaleNodes || 0,
+          users: summary.headscaleUsers || 0,
+          version: summary.headscaleVersion || "—",
+        });
+      default:
+        return service.value || "—";
+    }
+  }
+
+  function dashboardNodeCard(node) {
+    const card = document.createElement("article");
+    card.className = `node-card${node.online ? "" : " node-card--offline"}`;
+    const head = document.createElement("div");
+    head.className = "node-card__head";
+    const identity = document.createElement("div");
+    const name = document.createElement("h4");
+    name.textContent = node.name || `#${node.id}`;
+    const url = document.createElement("small");
+    url.className = "muted";
+    url.textContent = node.url || "";
+    identity.append(name, url);
+    const pill = document.createElement("span");
+    pill.className = `status status--${node.online ? "success" : "danger"}`;
+    pill.textContent = t(node.online ? "dashboard.online" : "dashboard.offline");
+    head.append(identity, pill);
+    card.appendChild(head);
+
+    const metrics = node.metrics;
+    if (metrics) {
+      const meta = document.createElement("p");
+      meta.className = "node-card__meta muted";
+      const metaParts = [];
+      if (metrics.os) metaParts.push(metrics.os);
+      if (metrics.kernel) metaParts.push(metrics.kernel);
+      metaParts.push(t("dashboard.uptimeValue", { value: dashboardUptime(metrics.uptimeSeconds) }));
+      meta.textContent = metaParts.join(" · ");
+      card.appendChild(meta);
+
+      const resources = document.createElement("div");
+      resources.className = "resource-list";
+      const cpuPct = metrics.cpuCount > 0 ? (Number(metrics.load1) || 0) / metrics.cpuCount * 100 : 0;
+      resources.appendChild(dashboardResource(
+        t("dashboard.cpu"),
+        `${Number(metrics.load1 || 0).toFixed(2)} / ${metrics.cpuCount || 0} vCPU`,
+        t("dashboard.loadAvg", {
+          load1: Number(metrics.load1 || 0).toFixed(2),
+          load5: Number(metrics.load5 || 0).toFixed(2),
+          load15: Number(metrics.load15 || 0).toFixed(2),
+        }),
+        cpuPct,
+      ));
+      resources.appendChild(dashboardResource(
+        t("dashboard.memory"),
+        `${dashboardFormatBytes(metrics.memoryUsedBytes)} / ${dashboardFormatBytes(metrics.memoryTotalBytes)}`,
+        `${Math.round(dashboardPercent(metrics.memoryUsedBytes, metrics.memoryTotalBytes))}%`,
+        dashboardPercent(metrics.memoryUsedBytes, metrics.memoryTotalBytes),
+      ));
+      resources.appendChild(dashboardResource(
+        t("dashboard.disk"),
+        `${dashboardFormatBytes(metrics.diskUsedBytes)} / ${dashboardFormatBytes(metrics.diskTotalBytes)}`,
+        `${Math.round(dashboardPercent(metrics.diskUsedBytes, metrics.diskTotalBytes))}%`,
+        dashboardPercent(metrics.diskUsedBytes, metrics.diskTotalBytes),
+      ));
+      card.appendChild(resources);
+
+      const chips = document.createElement("div");
+      chips.className = "node-card__chips";
+      const addChip = (text, tone = "") => {
+        const chip = document.createElement("span");
+        chip.className = `node-chip${tone ? ` node-chip--${tone}` : ""}`;
+        chip.textContent = text;
+        chips.appendChild(chip);
+      };
+      addChip(`nginx: ${metrics.nginxActive ? t("dashboard.on") : t("dashboard.off")}`, metrics.nginxActive ? "ok" : "bad");
+      addChip(`agent: ${metrics.nodeActive ? t("dashboard.on") : t("dashboard.off")}`, metrics.nodeActive ? "ok" : "bad");
+      if (metrics.tailscaleIP) addChip(`tailscale: ${metrics.tailscaleIP}`);
+      if (metrics.dockerContainers > 0) addChip(`docker: ${metrics.dockerContainers}`);
+      if (node.version) addChip(node.version);
+      card.appendChild(chips);
+    } else {
+      const warning = document.createElement("p");
+      warning.className = "node-card__warning";
+      warning.textContent = node.metricsError
+        || node.lastError
+        || t(node.sshConfigured ? "dashboard.nodeMetricsUnavailable" : "dashboard.nodeSshMissing");
+      card.appendChild(warning);
+    }
+
+    const footerParts = [];
+    if (node.sshConfigured) footerParts.push(t("dashboard.sshManaged"));
+    if (node.version) footerParts.push(node.version);
+    if (node.lastSeenAt) footerParts.push(t("dashboard.lastSeen", { time: formatHsTime(node.lastSeenAt) }));
+    if (footerParts.length > 0) {
+      const footer = document.createElement("small");
+      footer.className = "node-card__footer muted";
+      footer.textContent = footerParts.join(" · ");
+      card.appendChild(footer);
+    }
+    return card;
+  }
+
+  function renderDashboard() {
+    const data = state.dashboard;
+    if (!data) return;
+    const summary = data.summary || {};
+    const hub = data.hub || {};
+    const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+    const stamp = data.generatedAt ? new Date(data.generatedAt).toLocaleTimeString(
+      state.locale === "tr" ? "tr-TR" : "en-US",
+      { hour: "2-digit", minute: "2-digit", second: "2-digit" },
+    ) : "—";
+    elements.dashboardUpdated.textContent = t("dashboard.updated", { time: stamp });
+
+    elements.dashboardAlerts.replaceChildren();
+    if (alerts.length === 0) {
+      elements.dashboardAlerts.hidden = true;
+    } else {
+      elements.dashboardAlerts.hidden = false;
+      for (const alert of alerts) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = `dashboard-alert dashboard-alert--${alert.severity || "warning"}`;
+        const title = document.createElement("strong");
+        title.textContent = dashboardAlertTitle(alert);
+        const detail = document.createElement("span");
+        detail.textContent = alert.detail || "";
+        item.append(title);
+        if (alert.detail) item.appendChild(detail);
+        if (alert.section) {
+          item.addEventListener("click", () => showSection(alert.section));
+        }
+        elements.dashboardAlerts.appendChild(item);
+      }
+    }
+
+    elements.dashboardStats.replaceChildren();
+    const addStat = (label, value, meta, section, tone = "") => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `stat-card${tone ? ` stat-card--${tone}` : ""}`;
+      const labelEl = document.createElement("span");
+      labelEl.className = "stat-card__label";
+      labelEl.textContent = label;
+      const valueEl = document.createElement("strong");
+      valueEl.className = "stat-card__value";
+      valueEl.textContent = value;
+      const metaEl = document.createElement("span");
+      metaEl.className = "stat-card__meta";
+      metaEl.textContent = meta;
+      card.append(labelEl, valueEl, metaEl);
+      card.addEventListener("click", () => showSection(section));
+      elements.dashboardStats.appendChild(card);
+    };
+    addStat(
+      t("dashboard.statHosts"),
+      String(summary.proxyHosts ?? 0),
+      t("dashboard.statHostsMeta", {
+        active: summary.activeProxyHosts ?? 0,
+        edge: summary.edgeProxyHosts ?? 0,
+      }),
+      "hosts",
+    );
+    addStat(
+      t("dashboard.statCertificates"),
+      String(summary.certificates ?? 0),
+      t("dashboard.statCertificatesMeta", {
+        ready: summary.certificatesReady ?? 0,
+        expiring: summary.certificatesExpiring ?? 0,
+      }),
+      "certificates",
+      (summary.certificatesError || 0) > 0 ? "danger" : ((summary.certificatesExpiring || 0) > 0 ? "warning" : ""),
+    );
+    addStat(
+      t("dashboard.statNodes"),
+      `${summary.edgeNodesOnline ?? 0}/${summary.edgeNodes ?? 0}`,
+      t("dashboard.statNodesMeta"),
+      "hosts",
+      (summary.edgeNodes || 0) > 0 && (summary.edgeNodesOnline || 0) < summary.edgeNodes ? "warning" : "",
+    );
+    addStat(
+      t("dashboard.statMesh"),
+      summary.headscaleConnected ? `${summary.headscaleOnline ?? 0}/${summary.headscaleNodes ?? 0}` : "—",
+      summary.headscaleConnected
+        ? t("dashboard.statMeshMeta", { users: summary.headscaleUsers ?? 0 })
+        : t("dashboard.disconnected"),
+      "headscale",
+      summary.headscaleConnected ? "" : "warning",
+    );
+    addStat(
+      t("dashboard.statWan"),
+      summary.wanConnected ? (summary.wanInterface || "WAN") : (summary.wanEnabled ? t("dashboard.down") : "—"),
+      summary.wanConnected
+        ? `${summary.wanAddress || "—"} · ${dashboardUptime(summary.wanUptimeSeconds)}`
+        : (summary.wanEnabled ? t("dashboard.statWanMetaDown") : t("dashboard.disabled")),
+      "wan",
+      summary.wanEnabled && !summary.wanConnected ? "danger" : "",
+    );
+    addStat(
+      t("dashboard.statFirewall"),
+      dashboardFirewallMode(summary.firewallMode),
+      summary.firewallPending
+        ? t("dashboard.alert.firewallPending")
+        : t("dashboard.statFirewallMeta", {
+          networks: (summary.firewallAllowedNetworks || []).length,
+          interfaces: (summary.firewallAllowedInterfaces || []).length,
+        }),
+      "firewall",
+      summary.firewallPending ? "danger" : "",
+    );
+
+    elements.dashboardHubHostname.textContent = hub.hostname || "—";
+    const hasError = alerts.some((alert) => alert.severity === "error");
+    elements.dashboardHubBadge.className = `status status--${hasError ? "danger" : "success"}`;
+    elements.dashboardHubBadge.textContent = t(hasError ? "dashboard.hubAttention" : "dashboard.hubHealthy");
+    const metaParts = [];
+    if (hub.os) metaParts.push(hub.os);
+    if (hub.kernel) metaParts.push(`Linux ${hub.kernel}`);
+    if (hub.arch) metaParts.push(hub.arch);
+    metaParts.push(t("dashboard.uptimeValue", { value: dashboardUptime(hub.uptimeSeconds) }));
+    elements.dashboardHubMeta.textContent = metaParts.join(" · ");
+
+    elements.dashboardHubResources.replaceChildren();
+    const cpuPercent = hub.cpuCount > 0 ? (Number(hub.load1) || 0) / hub.cpuCount * 100 : 0;
+    elements.dashboardHubResources.append(
+      dashboardResource(
+        t("dashboard.cpu"),
+        `${Number(hub.load1 || 0).toFixed(2)} / ${hub.cpuCount || 0} vCPU`,
+        t("dashboard.loadAvg", {
+          load1: Number(hub.load1 || 0).toFixed(2),
+          load5: Number(hub.load5 || 0).toFixed(2),
+          load15: Number(hub.load15 || 0).toFixed(2),
+        }),
+        cpuPercent,
+      ),
+      dashboardResource(
+        t("dashboard.memory"),
+        `${dashboardFormatBytes(hub.memoryUsedBytes)} / ${dashboardFormatBytes(hub.memoryTotalBytes)}`,
+        `${Math.round(dashboardPercent(hub.memoryUsedBytes, hub.memoryTotalBytes))}%`,
+        dashboardPercent(hub.memoryUsedBytes, hub.memoryTotalBytes),
+      ),
+      dashboardResource(
+        t("dashboard.disk"),
+        `${dashboardFormatBytes(hub.diskUsedBytes)} / ${dashboardFormatBytes(hub.diskTotalBytes)}`,
+        `${Math.round(dashboardPercent(hub.diskUsedBytes, hub.diskTotalBytes))}%`,
+        dashboardPercent(hub.diskUsedBytes, hub.diskTotalBytes),
+      ),
+    );
+
+    elements.dashboardServices.replaceChildren();
+    const services = Array.isArray(data.services) ? data.services : [];
+    const serviceIcons = { nginx: "◆", wan: "⇄", firewall: "⛨", wireguard: "⛓", tailscale: "✦", headscale: "❖" };
+    if (services.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = t("dashboard.noServices");
+      elements.dashboardServices.appendChild(empty);
+    } else {
+      for (const service of services) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `service-card service-card--${service.status || "disabled"}`;
+        if (service.detail) card.title = service.detail;
+        const top = document.createElement("div");
+        top.className = "service-card__top";
+        const icon = document.createElement("span");
+        icon.className = "service-card__icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = serviceIcons[service.id] || "●";
+        const name = document.createElement("strong");
+        name.textContent = t(`dashboard.service.${service.id}`);
+        top.append(icon, name, dashboardStatusPill(service.status));
+        const meta = document.createElement("span");
+        meta.className = "service-card__meta";
+        const metaText = dashboardServiceMeta(service, summary);
+        meta.textContent = service.status === "error" && service.detail ? service.detail : metaText;
+        card.append(top, meta);
+        if (service.section) card.addEventListener("click", () => showSection(service.section));
+        elements.dashboardServices.appendChild(card);
+      }
+    }
+
+    elements.dashboardNodes.replaceChildren();
+    const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+    if (nodes.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted dashboard-empty";
+      empty.textContent = t("dashboard.noNodes");
+      elements.dashboardNodes.appendChild(empty);
+    } else {
+      for (const node of nodes) elements.dashboardNodes.appendChild(dashboardNodeCard(node));
+    }
+
+    elements.dashboardCertificates.replaceChildren();
+    const certs = Array.isArray(data.certificates) ? data.certificates : [];
+    if (certs.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted dashboard-empty";
+      empty.textContent = t("dashboard.noCertificates");
+      elements.dashboardCertificates.appendChild(empty);
+    } else {
+      for (const cert of certs) {
+        const row = document.createElement("div");
+        row.className = "cert-row";
+        const identity = document.createElement("div");
+        identity.className = "cert-row__identity";
+        const name = document.createElement("strong");
+        name.textContent = cert.name || `#${cert.id}`;
+        const detail = document.createElement("small");
+        detail.className = "muted";
+        detail.textContent = `${(cert.domains || []).join(", ") || "—"} · ${cert.provider || "—"} · ${t(`certs.status${cert.status === "issued" ? "Ready" : cert.status === "error" ? "Error" : "Pending"}`)}`;
+        identity.append(name, detail);
+        const right = document.createElement("div");
+        right.className = "cert-row__right";
+        const badge = document.createElement("span");
+        const days = cert.daysLeft;
+        let tone = "success";
+        let text = t("certs.notIssuedYet");
+        if (days !== null && days !== undefined) {
+          if (days < 0) { tone = "danger"; text = t("dashboard.certExpired"); }
+          else if (days <= 14) { tone = "danger"; text = t("certs.expiryDays", { days }); }
+          else if (days <= 30) { tone = "warning"; text = t("certs.expiryDays", { days }); }
+          else { text = t("certs.expiryDays", { days }); }
+        }
+        if (cert.status === "error") tone = "danger";
+        badge.className = `cert-days cert-days--${tone}`;
+        badge.textContent = text;
+        right.appendChild(badge);
+        if (cert.notAfter) {
+          const date = document.createElement("small");
+          date.className = "muted";
+          date.textContent = formatHsTime(cert.notAfter);
+          right.appendChild(date);
+        }
+        row.append(identity, right);
+        elements.dashboardCertificates.appendChild(row);
+      }
+    }
+  }
+
+  async function loadDashboard(options = {}) {
+    if (state.dashboardLoading) return;
+    state.dashboardLoading = true;
+    elements.dashboardRefreshButton.disabled = true;
+    try {
+      const payload = await api("/api/dashboard");
+      state.dashboard = payload;
+      renderDashboard();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      if (!options.silent) showToast(error.message, "error");
+    } finally {
+      state.dashboardLoading = false;
+      elements.dashboardRefreshButton.disabled = false;
+    }
+  }
+
   async function loadWireGuard() {
     try {
       const payload = await api("/api/wireguard/config");
@@ -4051,6 +4542,12 @@
   elements.changePasswordButton.addEventListener("click", () => openPasswordDialog(false));
   elements.passwordForm.addEventListener("submit", savePassword);
   elements.cancelPasswordButton.addEventListener("click", closePasswordDialog);
+  elements.navOverview.addEventListener("click", () => {
+    showSection("overview");
+    loadDashboard({ silent: Boolean(state.dashboard) });
+  });
+  elements.dashboardRefreshButton.addEventListener("click", () => loadDashboard());
+  elements.dashboardEdgeNodesButton.addEventListener("click", openEdgeNodesDialog);
   elements.navHosts.addEventListener("click", () => showSection("hosts"));
   elements.navCertificates.addEventListener("click", () => showSection("certificates"));
   elements.navAccessLists.addEventListener("click", () => showSection("accessLists"));
@@ -4218,6 +4715,11 @@
       }
       showDashboard();
       await loadAll();
+      window.setInterval(() => {
+        if (!elements.dashboardView.hidden && state.activeSection === "overview" && !state.dashboardLoading) {
+          loadDashboard({ silent: true });
+        }
+      }, 30000);
     } catch (_) {
       showLogin();
     }

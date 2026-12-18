@@ -14,7 +14,11 @@ import (
 func scanEdgeNode(row interface{ Scan(...any) error }) (model.EdgeNode, error) {
 	var node model.EdgeNode
 	var lastSeen, createdAt, updatedAt string
-	if err := row.Scan(&node.ID, &node.Name, &node.URL, &node.Version, &node.LastError, &lastSeen, &createdAt, &updatedAt); err != nil {
+	if err := row.Scan(
+		&node.ID, &node.Name, &node.URL,
+		&node.SSHHost, &node.SSHPort, &node.SSHUser, &node.SSHHostKey,
+		&node.Version, &node.LastError, &lastSeen, &createdAt, &updatedAt,
+	); err != nil {
 		return model.EdgeNode{}, err
 	}
 	if lastSeen != "" {
@@ -34,7 +38,8 @@ func scanEdgeNode(row interface{ Scan(...any) error }) (model.EdgeNode, error) {
 // ListEdgeNodes returns all registered edge nodes.
 func (db *DB) ListEdgeNodes(ctx context.Context) ([]model.EdgeNode, error) {
 	rows, err := db.db.QueryContext(ctx, `
-SELECT id, name, url, version, last_error, last_seen_at, created_at, updated_at
+SELECT id, name, url, ssh_host, ssh_port, ssh_user, ssh_host_key,
+       version, last_error, last_seen_at, created_at, updated_at
 FROM edge_nodes ORDER BY id ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("list edge nodes: %w", err)
@@ -57,7 +62,8 @@ FROM edge_nodes ORDER BY id ASC`)
 // EdgeNodeByID returns a single edge node.
 func (db *DB) EdgeNodeByID(ctx context.Context, id int64) (model.EdgeNode, error) {
 	row := db.db.QueryRowContext(ctx, `
-SELECT id, name, url, version, last_error, last_seen_at, created_at, updated_at
+SELECT id, name, url, ssh_host, ssh_port, ssh_user, ssh_host_key,
+       version, last_error, last_seen_at, created_at, updated_at
 FROM edge_nodes WHERE id = ?`, id)
 	node, err := scanEdgeNode(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -73,9 +79,11 @@ FROM edge_nodes WHERE id = ?`, id)
 func (db *DB) CreateEdgeNode(ctx context.Context, node model.EdgeNode) (model.EdgeNode, error) {
 	now := time.Now().UTC()
 	result, err := db.db.ExecContext(ctx, `
-INSERT INTO edge_nodes (name, url, version, last_error, last_seen_at, created_at, updated_at)
-VALUES (?, ?, '', '', '', ?, ?)`,
-		node.Name, node.URL, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano))
+INSERT INTO edge_nodes (name, url, ssh_host, ssh_port, ssh_user, ssh_host_key,
+    version, last_error, last_seen_at, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, '', '', '', ?, ?)`,
+		node.Name, node.URL, node.SSHHost, node.SSHPort, node.SSHUser, node.SSHHostKey,
+		now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano))
 	if err != nil {
 		return model.EdgeNode{}, fmt.Errorf("create edge node: %w", err)
 	}
@@ -95,9 +103,11 @@ func (db *DB) UpdateEdgeNode(ctx context.Context, node model.EdgeNode) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	result, err := db.db.ExecContext(ctx, `
 UPDATE edge_nodes
-SET name = ?, url = ?, version = ?, last_error = ?, last_seen_at = ?, updated_at = ?
+SET name = ?, url = ?, ssh_host = ?, ssh_port = ?, ssh_user = ?, ssh_host_key = ?,
+    version = ?, last_error = ?, last_seen_at = ?, updated_at = ?
 WHERE id = ?`,
-		node.Name, node.URL, node.Version, node.LastError, lastSeen, now, node.ID)
+		node.Name, node.URL, node.SSHHost, node.SSHPort, node.SSHUser, node.SSHHostKey,
+		node.Version, node.LastError, lastSeen, now, node.ID)
 	if err != nil {
 		return fmt.Errorf("update edge node: %w", err)
 	}
