@@ -308,23 +308,47 @@ func (s *Server) ensureEdgeNodeACL(ctx context.Context, headscaleUser string, la
 	if err != nil {
 		return err
 	}
-	hasRule := func(src, dst string) bool {
+	hasRule := func(src string, dsts []string) bool {
 		for _, rule := range policy.Rules {
-			if len(rule.Src) != 1 || len(rule.Dst) != 1 || rule.Src[0] != src || rule.Dst[0] != dst {
+			if !strings.EqualFold(rule.Action, "accept") {
 				continue
 			}
-			if strings.EqualFold(rule.Action, "accept") {
+			srcMatch := false
+			for _, existing := range rule.Src {
+				if existing == src || existing == "*" {
+					srcMatch = true
+					break
+				}
+			}
+			if !srcMatch {
+				continue
+			}
+			covered := true
+			for _, want := range dsts {
+				found := false
+				for _, existing := range rule.Dst {
+					if existing == want || existing == "*:*" || existing == "*" {
+						found = true
+						break
+					}
+				}
+				if !found {
+					covered = false
+					break
+				}
+			}
+			if covered {
 				return true
 			}
 		}
 		return false
 	}
-	addRule := func(src, dst string) error {
-		if hasRule(src, dst) {
+	addRule := func(src string, dsts ...string) error {
+		if hasRule(src, dsts) {
 			return nil
 		}
 		if _, err := s.headscale.MutatePolicyRule(ctx, headscale.PolicyRuleRequest{
-			Op: "create", Action: "accept", Src: []string{src}, Dst: []string{dst},
+			Op: "create", Action: "accept", Src: []string{src}, Dst: dsts,
 		}); err != nil {
 			return err
 		}
@@ -334,6 +358,11 @@ func (s *Server) ensureEdgeNodeACL(ctx context.Context, headscaleUser string, la
 	// Hub (personal group) must reach the edge node agent API; admin already
 	// has *:* in the default policy.
 	if err := addRule("group:personal", "group:edge:*"); err != nil {
+		return err
+	}
+	// Edge nodes use the tailnet DNS resolvers (the gateway and headscale
+	// host run Pi-hole / DNS on tailnet IPs); allow port 53 only.
+	if err := addRule("group:edge", "100.64.0.4:53", "100.64.0.6:53"); err != nil {
 		return err
 	}
 	for _, route := range labRoutes {
