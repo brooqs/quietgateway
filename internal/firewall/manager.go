@@ -182,6 +182,34 @@ func (m *Manager) SetAllowances(ctx context.Context, sources, interfaces []strin
 	return m.statusLocked(ctx, state)
 }
 
+// Refresh re-renders and applies the ruleset for the persisted firewall
+// state. It is used when another module changes firewall inputs, such as a
+// WireGuard enable/disable or listen-port change, so the UDP allow rule stays
+// in sync without requiring a firewall mode change.
+func (m *Manager) Refresh(ctx context.Context) (Status, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state, err := m.store.GetFirewallState(ctx)
+	if err != nil {
+		return Status{}, err
+	}
+	if state.CreatedAt.IsZero() {
+		return m.statusLocked(ctx, state)
+	}
+	input, err := m.buildInput(ctx, &state)
+	if err != nil {
+		return Status{}, err
+	}
+	ruleset, err := RenderRuleset(input)
+	if err != nil {
+		return Status{}, err
+	}
+	if err := m.exec.Apply(ctx, ruleset); err != nil {
+		return Status{}, fmt.Errorf("apply firewall ruleset: %w", err)
+	}
+	return m.statusLocked(ctx, state)
+}
+
 // SetMode transitions the host firewall. Transitions to vpn start the
 // rollback window; the release only becomes permanent after ConfirmSecure.
 func (m *Manager) SetMode(ctx context.Context, mode Mode) (Status, error) {

@@ -105,6 +105,11 @@ func (s *Server) handleWireGuardPutConfig(w http.ResponseWriter, r *http.Request
 		s.writeWireGuardError(w, "save wireguard config", err)
 		return
 	}
+	if s.firewall != nil {
+		if _, err := s.firewall.Refresh(r.Context()); err != nil {
+			s.logger.Warn("refresh firewall after wireguard config change", "error", err)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"config": saved})
 }
 

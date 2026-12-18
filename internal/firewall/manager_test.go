@@ -122,6 +122,9 @@ func (s *fakeStore) SaveFirewallState(ctx context.Context, state model.FirewallS
 	if err := s.failFP["save"]; err != nil {
 		return err
 	}
+	if state.CreatedAt.IsZero() {
+		state.CreatedAt = time.Now().UTC()
+	}
 	s.fw = state
 	s.saved++
 	return nil
@@ -567,6 +570,22 @@ func TestWireGuardPortOnlyOpenedWhenEnabled(t *testing.T) {
 	}
 	if !status.WireGuardEnabled {
 		t.Fatal("status must report WireGuard as enabled")
+	}
+
+	store.mu.Lock()
+	store.wg.Enabled = false
+	store.mu.Unlock()
+	if _, err := manager.Refresh(ctx); err != nil {
+		t.Fatalf("refresh after disabling wireguard: %v", err)
+	}
+	exec.mu.Lock()
+	refreshed := exec.applied[len(exec.applied)-1]
+	exec.mu.Unlock()
+	if strings.Contains(refreshed, "udp dport 21820 accept") {
+		t.Fatal("disabling WireGuard must remove its UDP allow rule on refresh")
+	}
+	if !strings.Contains(refreshed, "policy drop;") {
+		t.Fatal("refresh must apply a complete persisted ruleset")
 	}
 }
 
