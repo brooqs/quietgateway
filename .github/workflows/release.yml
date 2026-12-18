@@ -59,6 +59,15 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      # A force-updated tag (for example after fixing release-gate
+      # findings) can arrive with an older release still attached to it.
+      # Remove that release first so GoReleaser can recreate it from the
+      # corrected commit.
+      - name: Remove existing release for this tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release delete "${GITHUB_REF_NAME}" --yes || true
+
       - name: Build Debian packages and publish release
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
