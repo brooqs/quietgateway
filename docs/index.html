@@ -315,7 +315,7 @@
               <span data-i18n="install.debTitle">Debian / Ubuntu package</span>
               <button class="copy-btn" type="button" data-copy="#debCmd" data-i18n="install.copy">Copy</button>
             </div>
-            <pre><code id="debCmd">VERSION=$(basename "$(curl -sIL -o /dev/null -w '%{url_effective}' https://github.com/brooqs/quietgateway/releases/latest)")
+            <pre><code id="debCmd">VERSION=$(curl -sIL -o /dev/null -w '%{url_effective}' https://github.com/brooqs/quietgateway/releases/latest | sed 's#.*/tag/v##')
 curl -LO "https://github.com/brooqs/quietgateway/releases/download/v${VERSION}/quietgateway_${VERSION}_amd64.deb"
 sudo apt install "./quietgateway_${VERSION}_amd64.deb"
 sudo cp /etc/quietgateway/quietgateway.env.example /etc/quietgateway/quietgateway.env
@@ -336,7 +336,8 @@ make build
         </div>
         <div class="install-links">
           <a class="link-arrow" href="https://github.com/brooqs/quietgateway/releases" target="_blank" rel="noopener" data-i18n="install.releases">All releases &amp; checksums →</a>
-          <a class="link-arrow" href="https://github.com/brooqs/quietgateway/blob/main/README.md" target="_blank" rel="noopener" data-i18n="install.docs">Full documentation →</a>
+          <a class="link-arrow" href="https://github.com/brooqs/quietgateway/blob/main/docs/README.md" target="_blank" rel="noopener" data-i18n="install.docs">Documentation index →</a>
+          <a class="link-arrow" href="https://github.com/brooqs/quietgateway/blob/main/docs/USER-GUIDE.md" target="_blank" rel="noopener" data-i18n="install.guide">User guide →</a>
         </div>
       </div>
     </section>

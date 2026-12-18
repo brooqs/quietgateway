@@ -73,6 +73,10 @@ QuietGateway started as a clean-room reverse-proxy panel and has grown into the 
 
 Documentation:
 
+- [Documentation index](docs/README.md)
+- [Installation and configuration](docs/INSTALL.md)
+- [User guide](docs/USER-GUIDE.md)
+- [Operations and troubleshooting](docs/OPERATIONS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Recipes and fleet maintenance design](docs/RECIPES.md)
