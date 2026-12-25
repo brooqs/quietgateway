@@ -22,7 +22,7 @@ import (
 	"github.com/brooqs/quietgateway/internal/store"
 )
 
-const setupStateSettingKey = "setup_wizard"
+const setupStateSetting = "setup_wizard"
 
 type setupState struct {
 	Profile     string    `json:"profile,omitempty"`
@@ -198,7 +198,7 @@ var setupMeshPlans = map[string]bool{
 func (s *Server) handleGetSetupState(w http.ResponseWriter, r *http.Request) {
 	state, err := s.loadSetupState(r.Context())
 	if err != nil {
-		s.internalError(w, "load setup state", err)
+		s.setupStateError(w, "load setup state", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, state)
@@ -251,7 +251,7 @@ func (s *Server) handleSetupApply(w http.ResponseWriter, r *http.Request) {
 	}
 	state, err := s.loadSetupState(ctx)
 	if err != nil {
-		s.internalError(w, "load setup state", err)
+		s.setupStateError(w, "load setup state", err)
 		return
 	}
 	previousState := state
@@ -373,7 +373,7 @@ func (s *Server) handleSetupApply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.saveSetupState(ctx, state); err != nil {
-		s.internalError(w, "save setup state", err)
+		s.setupStateError(w, "save setup state", err)
 		return
 	}
 	response := setupApplyResponse{
@@ -402,14 +402,14 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	state, err := s.loadSetupState(r.Context())
 	if err != nil {
-		s.internalError(w, "load setup state", err)
+		s.setupStateError(w, "load setup state", err)
 		return
 	}
 	state.Completed = true
 	state.Skipped = request.Skipped
 	state.UpdatedAt = time.Now().UTC()
 	if err := s.saveSetupState(r.Context(), state); err != nil {
-		s.internalError(w, "save setup state", err)
+		s.setupStateError(w, "save setup state", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, state)
@@ -418,21 +418,36 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSetupReset(w http.ResponseWriter, r *http.Request) {
 	state, err := s.loadSetupState(r.Context())
 	if err != nil {
-		s.internalError(w, "load setup state", err)
+		s.setupStateError(w, "load setup state", err)
 		return
 	}
 	state.Completed = false
 	state.Skipped = false
 	state.UpdatedAt = time.Now().UTC()
 	if err := s.saveSetupState(r.Context(), state); err != nil {
-		s.internalError(w, "save setup state", err)
+		s.setupStateError(w, "save setup state", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, state)
 }
 
+// setupStateError logs setup state failures without forwarding request-derived
+// text into log lines; control characters are replaced before logging.
+func (s *Server) setupStateError(w http.ResponseWriter, operation string, err error) {
+	if err != nil {
+		sanitized := strings.Map(func(r rune) rune {
+			if r < 0x20 || r == 0x7f {
+				return ' '
+			}
+			return r
+		}, err.Error())
+		s.logger.Error(operation, "error", sanitized)
+	}
+	writeAPIError(w, http.StatusInternalServerError, "internal_error", "The operation could not be completed.")
+}
+
 func (s *Server) loadSetupState(ctx context.Context) (setupState, error) {
-	raw, err := s.store.GetSetting(ctx, setupStateSettingKey)
+	raw, err := s.store.GetSetting(ctx, setupStateSetting)
 	if errors.Is(err, store.ErrNotFound) {
 		return setupState{}, nil
 	}
@@ -454,7 +469,7 @@ func (s *Server) saveSetupState(ctx context.Context, state setupState) error {
 	if err != nil {
 		return fmt.Errorf("encode setup state: %w", err)
 	}
-	if err := s.store.SetSetting(ctx, setupStateSettingKey, string(payload)); err != nil {
+	if err := s.store.SetSetting(ctx, setupStateSetting, string(payload)); err != nil {
 		return fmt.Errorf("save setup state: %w", err)
 	}
 	return nil
