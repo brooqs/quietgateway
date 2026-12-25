@@ -35,12 +35,20 @@ jobs:
 
       - name: Install remedifyctl
         run: |
-          curl -fsSL https://pkg.remedify.io/setup.sh | bash
-          apt-get install -y remedifyctl
+          set -euo pipefail
+          # The public package repository serves the CLI without credentials.
+          # Match the CLI version to the Remedify server that runs the gate.
+          version=$(curl -fsSL https://remedify.yaman.tr/api/version | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+          if [ -z "$version" ]; then version="1.26.0"; fi
+          case "$(uname -m)" in
+            aarch64|arm64) arch="arm64" ;;
+            *) arch="amd64" ;;
+          esac
+          package="/tmp/remedifyctl_${version}_linux_${arch}.deb"
+          curl -fsSL "https://pkg.remedify.io/deb/pool/main/r/remedify/remedifyctl_${version}_linux_${arch}.deb" -o "$package"
+          apt-get install -y "$package"
         env:
           DEBIAN_FRONTEND: noninteractive
-          REMEDIFY_REPO_USER: ${{ secrets.REMEDIFY_REPO_USER }}
-          REMEDIFY_REPO_KEY: ${{ secrets.REMEDIFY_REPO_KEY }}
 
       # SAST policy gate: the release stops unless the Remedify server
       # verdict is "pass". Runs only on the internal runner, which can
