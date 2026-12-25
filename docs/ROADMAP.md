@@ -117,6 +117,16 @@ See [`RECIPES.md`](RECIPES.md) for the proposed manifest format and safety model
 - Execution through the node agent or managed SSH with per-node locks, timeouts, redacted logs, audit entries and dry-run mode
 - Opt-in scheduled maintenance windows, node groups, approval flow and rollback hints for elevated/destructive recipes
 
+## Phase 9 — First-run setup wizard (planned)
+
+See [`SETUP-WIZARD.md`](SETUP-WIZARD.md) for the full design draft.
+
+- Ask where QuietGateway will run (CGNAT lab, public VPS, LAN with port forwarding, existing tailnet) and how the administrator will reach the panel
+- Read-only host/network preflight: interfaces, WAN/CGNAT detection, Nginx/nftables/pppd/Tailscale availability and admin-path safety checks
+- Profile-based presets for admin access/TLS, Headscale/Tailscale connection, firewall trusted interfaces/NAT and optional WireGuard
+- Preview-before-apply review with per-section results, resumable state, idempotent re-run and safe rollback/confirmation rules
+- Guided Headscale onboarding: connect an existing control plane, mint a node key, advertise/approve a lab subnet; later phase automates Headscale installation on a VPS over SSH
+
 ## Quality gates
 
 - Go unit and integration tests

@@ -80,6 +80,7 @@ Documentation:
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Recipes and fleet maintenance design](docs/RECIPES.md)
+- [First-run setup wizard design](docs/SETUP-WIZARD.md)
 - [VPN-first private gateway design](docs/DESIGN-VPN-FIRST.md)
 
 ## Requirements
