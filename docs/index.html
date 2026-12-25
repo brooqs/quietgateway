@@ -132,30 +132,30 @@
     <section class="section section--tight" id="highlights">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow" data-i18n="highlights.eyebrow">New in v0.9.3</span>
-          <h2 data-i18n="highlights.title">Built for day-two operations, not just day-one setup</h2>
-          <p data-i18n="highlights.lead">The latest release turns QuietGateway into an observable, fleet-ready gateway: warm dashboard snapshots, a week of resource history, a polished dark theme and a release pipeline that proves itself before publishing.</p>
+          <span class="eyebrow" data-i18n="highlights.eyebrow">New in v0.10.0</span>
+          <h2 data-i18n="highlights.title">From first boot to a working gateway, without lockouts</h2>
+          <p data-i18n="highlights.lead">The first-run setup wizard detects the host, recommends a deployment profile and previews every change before applying it through the same validated services the rest of the panel uses.</p>
         </div>
         <div class="highlight-grid">
           <article class="highlight">
-            <span class="highlight-tag" data-i18n="hl1.tag">Dashboard</span>
-            <h3 data-i18n="hl1.title">Instant, warm snapshots</h3>
-            <p data-i18n="hl1.text">A background collector refreshes the dashboard every 15 seconds, so opening the panel answers from cache in milliseconds. The manual refresh button triggers a fresh collection on demand.</p>
+            <span class="highlight-tag" data-i18n="hl1.tag">Setup wizard</span>
+            <h3 data-i18n="hl1.title">Guided first-run onboarding</h3>
+            <p data-i18n="hl1.text">Choose where QuietGateway runs — CGNAT lab, public VPS, LAN or an existing tailnet — and get safe presets for admin access, TLS settings, Headscale/Tailscale mesh, firewall/NAT and optional WireGuard guidance.</p>
           </article>
           <article class="highlight">
-            <span class="highlight-tag" data-i18n="hl2.tag">History</span>
-            <h3 data-i18n="hl2.title">7 days of resource history</h3>
-            <p data-i18n="hl2.text">Hub and edge nodes are sampled every minute into SQLite. Explore CPU, memory and disk trends over 1h, 6h, 24h or 7d, with automatic downsampling for fast charts.</p>
+            <span class="highlight-tag" data-i18n="hl2.tag">Preflight</span>
+            <h3 data-i18n="hl2.title">Read-only host detection</h3>
+            <p data-i18n="hl2.text">Interfaces, WAN/CGNAT classification, panel listener, Nginx readiness, firewall state, Tailscale/Headscale connectivity, WireGuard and PPPoE WAN are inspected before anything changes.</p>
           </article>
           <article class="highlight">
-            <span class="highlight-tag" data-i18n="hl3.tag">Interface</span>
-            <h3 data-i18n="hl3.title">Automatic or manual dark theme</h3>
-            <p data-i18n="hl3.text">Pick Auto, Light or Dark from the login screen or sidebar. Auto follows the operating system live, the choice persists in the browser and the theme is applied before styles load — no flash.</p>
+            <span class="highlight-tag" data-i18n="hl3.tag">Safety</span>
+            <h3 data-i18n="hl3.title">Preview first, lockout guarded</h3>
+            <p data-i18n="hl3.text">Review every planned action before applying. WAN/default-route interfaces can never be trusted, unsafe private-mode admin paths are blocked, and private mode keeps its five-minute confirmation and rollback window.</p>
           </article>
           <article class="highlight">
-            <span class="highlight-tag" data-i18n="hl4.tag">Release safety</span>
-            <h3 data-i18n="hl4.title">Gated, reproducible releases</h3>
-            <p data-i18n="hl4.text">Every tag runs tests, govulncheck and a Remedify SAST policy gate before Debian packages, checksums and the GitHub mirror release are published.</p>
+            <span class="highlight-tag" data-i18n="hl4.tag">Idempotent</span>
+            <h3 data-i18n="hl4.title">Re-run safely from Settings</h3>
+            <p data-i18n="hl4.text">Re-applying the same choices reports unchanged sections, existing Headscale credentials and firewall settings are preserved, and the wizard can be skipped and reopened any time from Settings.</p>
           </article>
         </div>
       </div>
@@ -347,7 +347,7 @@ make build
         <div class="section-head">
           <span class="eyebrow" data-i18n="road.eyebrow">Roadmap</span>
           <h2 data-i18n="road.title">Where it's going</h2>
-          <p data-i18n="road.lead">Most of the gateway roadmap is shipped in v0.9.3: proxy, firewall, WAN, mesh, edge fleet, dashboard and history. The first-run setup wizard MVP is now implemented for profile-based CGNAT/VPS/tailnet onboarding (connect existing Headscale, advertise a lab subnet, safe firewall presets). Next up: 1.0 polish with API tokens, RBAC and auditability, guided Headscale installation on a new VPS, Proxmox VE monitoring, a focused Docker app provisioner and a shared recipe library for fleet maintenance.</p>
+          <p data-i18n="road.lead">Most of the gateway roadmap is shipped in v0.9.3: proxy, firewall, WAN, mesh, edge fleet, dashboard and history. v0.10.0 adds the first-run setup wizard MVP for profile-based CGNAT/VPS/tailnet onboarding (connect existing Headscale, advertise a lab subnet, safe firewall presets). Next up: 1.0 polish with API tokens, RBAC and auditability, guided Headscale installation on a new VPS, Proxmox VE monitoring, a focused Docker app provisioner and a shared recipe library for fleet maintenance.</p>
         </div>
         <div class="timeline">
           <div class="tl-item done">
