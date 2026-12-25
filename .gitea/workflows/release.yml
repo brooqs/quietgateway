@@ -39,6 +39,8 @@ jobs:
           apt-get install -y remedifyctl
         env:
           DEBIAN_FRONTEND: noninteractive
+          REMEDIFY_REPO_USER: ${{ secrets.REMEDIFY_REPO_USER }}
+          REMEDIFY_REPO_KEY: ${{ secrets.REMEDIFY_REPO_KEY }}
 
       # SAST policy gate: the release stops unless the Remedify server
       # verdict is "pass". Runs only on the internal runner, which can
