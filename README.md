@@ -61,6 +61,7 @@ QuietGateway started as a clean-room reverse-proxy panel and has grown into the 
 
 - Optional WireGuard VPN server management (Linux): managed kernel interface, peers with one-time client configs and QR, live handshake and transfer counters; disabled WireGuard no longer opens a firewall port
 - nftables firewall with local/private/public modes, three-stage UDP port knocking, timed rollback safety window, trusted-network/interface allowances and NAT masquerade; Tailscale/Headscale access works through the trusted `tailscale0` interface without requiring WireGuard
+- First-run setup wizard: profile-based deployment presets (CGNAT lab, VPS, LAN, existing tailnet, manual), read-only host preflight, preview-before-apply plan, Headscale connection, lab-subnet advertisement/approval, firewall allowances/mode with admin-lockout guards, and reopen from Settings
 - PPPoE WAN management (Linux): interface discovery, peer-file generation, managed `chap-secrets` block, connect/disconnect, boot persistence and live uplink state
 - Web Settings panel for ACME/Cloudflare configuration, system information and the edge SSH key
 
@@ -80,7 +81,7 @@ Documentation:
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Recipes and fleet maintenance design](docs/RECIPES.md)
-- [First-run setup wizard design](docs/SETUP-WIZARD.md)
+- [First-run setup wizard](docs/SETUP-WIZARD.md)
 - [VPN-first private gateway design](docs/DESIGN-VPN-FIRST.md)
 
 ## Requirements

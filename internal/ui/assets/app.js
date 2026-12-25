@@ -48,6 +48,28 @@
     dashboardHistoryRequestID: 0,
     theme: "auto",
     themeEffective: "light",
+    setupState: null,
+    setupPreflight: null,
+    setupPlan: null,
+    setupResults: null,
+    setupStep: 0,
+    setupLoading: false,
+    setupForm: {
+      profile: "manual",
+      adminAccess: "lan",
+      meshPlan: "none",
+      domain: "",
+      acmeEmail: "",
+      cloudflareApiToken: "",
+      labSubnet: "",
+      firewallMode: "local",
+      allowedInterfaces: "",
+      allowedNetworks: "",
+      natInterface: "",
+      headscaleApiUrl: "",
+      headscaleLoginServer: "",
+      headscaleApiKey: "",
+    },
   };
 
   const elements = {
@@ -273,6 +295,56 @@
     settingsEdgeSshCopy: document.querySelector("#settingsEdgeSshCopy"),
     settingsEdgeSshRotate: document.querySelector("#settingsEdgeSshRotate"),
     settingsEdgeSshError: document.querySelector("#settingsEdgeSshError"),
+    settingsSetupWizardButton: document.querySelector("#settingsSetupWizardButton"),
+    setupWizardDialog: document.querySelector("#setupWizardDialog"),
+    setupWizardTitle: document.querySelector("#setupWizardTitle"),
+    setupWizardProgress: document.querySelector("#setupWizardProgress"),
+    setupStepWelcome: document.querySelector("#setupStepWelcome"),
+    setupStepPreflight: document.querySelector("#setupStepPreflight"),
+    setupStepAccess: document.querySelector("#setupStepAccess"),
+    setupStepMesh: document.querySelector("#setupStepMesh"),
+    setupStepFirewall: document.querySelector("#setupStepFirewall"),
+    setupStepReview: document.querySelector("#setupStepReview"),
+    setupStepResults: document.querySelector("#setupStepResults"),
+    setupProfile: document.querySelector("#setupProfile"),
+    setupProfileHint: document.querySelector("#setupProfileHint"),
+    setupAdminAccess: document.querySelector("#setupAdminAccess"),
+    setupMeshPlan: document.querySelector("#setupMeshPlan"),
+    setupPreflightRefresh: document.querySelector("#setupPreflightRefresh"),
+    setupUseSuggested: document.querySelector("#setupUseSuggested"),
+    setupPreflightSummary: document.querySelector("#setupPreflightSummary"),
+    setupPreflightWarnings: document.querySelector("#setupPreflightWarnings"),
+    setupDomain: document.querySelector("#setupDomain"),
+    setupAcmeEmail: document.querySelector("#setupAcmeEmail"),
+    setupCloudflareToken: document.querySelector("#setupCloudflareToken"),
+    setupAccessNote: document.querySelector("#setupAccessNote"),
+    setupLabSubnetWrapper: document.querySelector("#setupLabSubnetWrapper"),
+    setupLabSubnet: document.querySelector("#setupLabSubnet"),
+    setupHeadscaleFields: document.querySelector("#setupHeadscaleFields"),
+    setupHeadscaleApiUrl: document.querySelector("#setupHeadscaleApiUrl"),
+    setupHeadscaleLoginServer: document.querySelector("#setupHeadscaleLoginServer"),
+    setupHeadscaleApiKey: document.querySelector("#setupHeadscaleApiKey"),
+    setupHeadscaleKeyHint: document.querySelector("#setupHeadscaleKeyHint"),
+    setupMeshNote: document.querySelector("#setupMeshNote"),
+    setupFirewallMode: document.querySelector("#setupFirewallMode"),
+    setupNatInterface: document.querySelector("#setupNatInterface"),
+    setupAllowedInterfaces: document.querySelector("#setupAllowedInterfaces"),
+    setupAllowedNetworks: document.querySelector("#setupAllowedNetworks"),
+    setupReviewSummary: document.querySelector("#setupReviewSummary"),
+    setupPlanWarnings: document.querySelector("#setupPlanWarnings"),
+    setupPlanActions: document.querySelector("#setupPlanActions"),
+    setupPlanError: document.querySelector("#setupPlanError"),
+    setupResultList: document.querySelector("#setupResultList"),
+    setupResultWarnings: document.querySelector("#setupResultWarnings"),
+    setupPendingBox: document.querySelector("#setupPendingBox"),
+    setupPendingDeadline: document.querySelector("#setupPendingDeadline"),
+    setupConfirmFirewall: document.querySelector("#setupConfirmFirewall"),
+    setupWizardError: document.querySelector("#setupWizardError"),
+    setupSkipButton: document.querySelector("#setupSkipButton"),
+    setupBackButton: document.querySelector("#setupBackButton"),
+    setupNextButton: document.querySelector("#setupNextButton"),
+    setupApplyButton: document.querySelector("#setupApplyButton"),
+    setupFinishButton: document.querySelector("#setupFinishButton"),
     addAccessListButton: document.querySelector("#addAccessListButton"),
     addFirstAccessListButton: document.querySelector("#addFirstAccessListButton"),
     accessListsLoading: document.querySelector("#accessListsLoading"),
@@ -646,6 +718,12 @@
     if (state.importPreview) {
       renderImportPreview();
     }
+    if (elements.setupWizardDialog.open) {
+      readSetupForm();
+      populateSetupSelects();
+      writeSetupForm();
+      renderSetupWizard();
+    }
     loadNginxStatus();
   }
 
@@ -780,6 +858,12 @@
     state.dashboardHistoryTarget = "hub";
     state.dashboardHistoryHours = 24;
     state.dashboardHistoryRequestID = 0;
+    state.setupState = null;
+    state.setupPreflight = null;
+    state.setupPlan = null;
+    state.setupResults = null;
+    state.setupStep = 0;
+    state.setupLoading = false;
     state.edgeDeployNode = null;
     state.activeSection = "overview";
     state.passwordChangeRequired = false;
@@ -796,6 +880,7 @@
     if (elements.edgeNodesDialog.open) elements.edgeNodesDialog.close();
     if (elements.customCertDialog.open) elements.customCertDialog.close();
     if (elements.edgeDeployDialog.open) elements.edgeDeployDialog.close();
+    if (elements.setupWizardDialog.open) elements.setupWizardDialog.close();
     resetImportDialog();
     resetAccessListDialog();
     elements.passwordForm.reset();
@@ -853,7 +938,7 @@
   }
 
   async function loadAll() {
-    await Promise.all([loadDashboard(), loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan(), loadHeadscale(), loadEdgeNodes()]);
+    await Promise.all([loadDashboard(), loadHosts(), loadCertificates(), loadAccessLists(), loadSettings(), loadNginxStatus(), loadWireGuard(), loadFirewall(), loadWan(), loadHeadscale(), loadEdgeNodes(), loadSetupState()]);
   }
 
   function setLoginError(message) {
@@ -959,6 +1044,7 @@
       elements.passwordForm.reset();
       showDashboard();
       await loadAll();
+      maybeOpenSetupWizard();
       showToast(t("password.changed"), "success");
     } catch (error) {
       setPasswordError(error.message);
@@ -1001,6 +1087,7 @@
       }
       showDashboard();
       await loadAll();
+      maybeOpenSetupWizard();
     } catch (error) {
       setLoginError(error.message);
     } finally {
@@ -1613,6 +1700,568 @@
         return;
       }
       setSettingsEdgeSshError(error.message);
+    }
+  }
+
+  async function loadSetupState() {
+    try {
+      const payload = await api("/api/setup/state");
+      state.setupState = payload || null;
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+      }
+    }
+  }
+
+  function maybeOpenSetupWizard() {
+    if (!state.setupState || state.setupState.completed) return;
+    if (elements.setupWizardDialog.open) return;
+    openSetupWizard();
+  }
+
+  function setSetupError(message) {
+    elements.setupWizardError.textContent = message || "";
+    elements.setupWizardError.hidden = !message;
+  }
+
+  function setupOptionValue(value, allowed, fallback) {
+    return allowed.includes(value) ? value : fallback;
+  }
+
+  function populateSetupSelects() {
+    const form = state.setupForm;
+    const profiles = ["lab-cgnat", "vps-gateway", "lan-public", "existing-tailnet", "manual"];
+    const adminOptions = ["lan", "tailnet", "public-https", "loopback"];
+    const meshOptions = ["existing-headscale", "existing-tailnet", "wireguard-only", "none"];
+    const firewallOptions = ["keep", "local", "private", "public"];
+    const fill = (select, values, prefix, current, fallback) => {
+      if (!select) return;
+      const selected = setupOptionValue(current || select.value, values, fallback);
+      select.replaceChildren();
+      for (const value of values) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = t(`${prefix}.${value}`);
+        select.appendChild(option);
+      }
+      select.value = selected;
+      if (select === elements.setupProfile) state.setupForm.profile = selected;
+      if (select === elements.setupAdminAccess) state.setupForm.adminAccess = selected;
+      if (select === elements.setupMeshPlan) state.setupForm.meshPlan = selected;
+      if (select === elements.setupFirewallMode) state.setupForm.firewallMode = selected;
+    };
+    fill(elements.setupProfile, profiles, "setup.profile", form.profile, "manual");
+    fill(elements.setupAdminAccess, adminOptions, "setup.admin", form.adminAccess, "lan");
+    fill(elements.setupMeshPlan, meshOptions, "setup.mesh", form.meshPlan, "none");
+    fill(elements.setupFirewallMode, firewallOptions, "setup.firewallMode", form.firewallMode, "local");
+    updateSetupProfileHint();
+  }
+
+  function writeSetupForm() {
+    const form = state.setupForm;
+    if (elements.setupProfile) elements.setupProfile.value = form.profile || "manual";
+    if (elements.setupAdminAccess) elements.setupAdminAccess.value = form.adminAccess || "lan";
+    if (elements.setupMeshPlan) elements.setupMeshPlan.value = form.meshPlan || "none";
+    if (elements.setupFirewallMode) elements.setupFirewallMode.value = form.firewallMode || "local";
+    if (elements.setupDomain) elements.setupDomain.value = form.domain || "";
+    if (elements.setupAcmeEmail) elements.setupAcmeEmail.value = form.acmeEmail || "";
+    if (elements.setupCloudflareToken) elements.setupCloudflareToken.value = form.cloudflareApiToken || "";
+    if (elements.setupLabSubnet) elements.setupLabSubnet.value = form.labSubnet || "";
+    if (elements.setupNatInterface) elements.setupNatInterface.value = form.natInterface || "";
+    if (elements.setupAllowedInterfaces) elements.setupAllowedInterfaces.value = form.allowedInterfaces || "";
+    if (elements.setupAllowedNetworks) elements.setupAllowedNetworks.value = form.allowedNetworks || "";
+    if (elements.setupHeadscaleApiUrl) elements.setupHeadscaleApiUrl.value = form.headscaleApiUrl || "";
+    if (elements.setupHeadscaleLoginServer) elements.setupHeadscaleLoginServer.value = form.headscaleLoginServer || "";
+    if (elements.setupHeadscaleApiKey) elements.setupHeadscaleApiKey.value = form.headscaleApiKey || "";
+    updateSetupProfileHint();
+    renderSetupAccessNote();
+    renderSetupMeshFields();
+  }
+
+  function readSetupForm() {
+    const form = state.setupForm;
+    if (!elements.setupProfile) return form;
+    form.profile = elements.setupProfile.value || form.profile || "manual";
+    form.adminAccess = elements.setupAdminAccess.value || form.adminAccess || "lan";
+    form.meshPlan = elements.setupMeshPlan.value || form.meshPlan || "none";
+    form.firewallMode = elements.setupFirewallMode.value || form.firewallMode || "local";
+    form.domain = elements.setupDomain.value.trim();
+    form.acmeEmail = elements.setupAcmeEmail.value.trim();
+    form.cloudflareApiToken = elements.setupCloudflareToken.value.trim();
+    form.labSubnet = elements.setupLabSubnet.value.trim();
+    form.natInterface = elements.setupNatInterface.value.trim();
+    form.allowedInterfaces = elements.setupAllowedInterfaces.value;
+    form.allowedNetworks = elements.setupAllowedNetworks.value;
+    form.headscaleApiUrl = elements.setupHeadscaleApiUrl.value.trim();
+    form.headscaleLoginServer = elements.setupHeadscaleLoginServer.value.trim();
+    form.headscaleApiKey = elements.setupHeadscaleApiKey.value.trim();
+    return form;
+  }
+
+  function updateSetupProfileHint() {
+    if (!elements.setupProfileHint) return;
+    const profile = state.setupForm.profile || elements.setupProfile?.value || "manual";
+    elements.setupProfileHint.textContent = t(`setup.profileDesc.${profile}`);
+  }
+
+  function renderSetupAccessNote() {
+    if (!elements.setupAccessNote) return;
+    const access = state.setupForm.adminAccess || elements.setupAdminAccess?.value || "lan";
+    elements.setupAccessNote.textContent = t(`setup.accessNote.${access}`);
+  }
+
+  function renderSetupMeshFields() {
+    const mesh = state.setupForm.meshPlan || elements.setupMeshPlan?.value || "none";
+    const advertises = mesh === "existing-headscale" || mesh === "existing-tailnet";
+    elements.setupLabSubnetWrapper.hidden = !advertises;
+    elements.setupHeadscaleFields.hidden = mesh !== "existing-headscale";
+    if (mesh === "existing-headscale") {
+      const configured = Boolean(state.setupPreflight?.headscale?.configured);
+      elements.setupHeadscaleKeyHint.textContent = configured
+        ? t("setup.headscaleKeyStored")
+        : t("setup.headscaleKeyRequired");
+    }
+  }
+
+  function splitSetupValue(value, separator) {
+    return String(value || "").split(separator).map((item) => item.trim()).filter(Boolean);
+  }
+
+  function setupPayload() {
+    const form = readSetupForm();
+    return {
+      profile: form.profile,
+      adminAccess: form.adminAccess,
+      meshPlan: form.meshPlan,
+      domain: form.domain,
+      acmeEmail: form.acmeEmail,
+      cloudflareApiToken: form.cloudflareApiToken,
+      labSubnet: form.labSubnet,
+      firewallMode: form.firewallMode,
+      allowedNetworks: splitSetupValue(form.allowedNetworks, /[\n,]+/),
+      allowedInterfaces: splitSetupValue(form.allowedInterfaces, /[\n,]+/),
+      natInterface: form.natInterface,
+      headscaleApiUrl: form.headscaleApiUrl,
+      headscaleLoginServer: form.headscaleLoginServer,
+      headscaleApiKey: form.headscaleApiKey,
+    };
+  }
+
+  function applySetupSuggested(preflight, force) {
+    if (!preflight) return;
+    const form = state.setupForm;
+    if (!force && form.profile && form.profile !== "manual" && state.setupPreflight) {
+      // Keep the user's current selections on a manual preflight refresh.
+      if (elements.setupWizardDialog.open) renderSetupWizard();
+      return;
+    }
+    const suggested = preflight.suggested || {};
+    form.profile = suggested.profile || "manual";
+    form.adminAccess = suggested.adminAccess || "lan";
+    form.meshPlan = suggested.meshPlan || "none";
+    form.firewallMode = suggested.firewallMode || "local";
+    form.allowedInterfaces = (suggested.allowedInterfaces || []).join(", ");
+    form.allowedNetworks = (suggested.allowedNetworks || []).join("\n");
+    form.natInterface = suggested.natInterface || "";
+    if (preflight.headscale?.configured) {
+      form.headscaleApiUrl = preflight.headscale.apiUrl || "";
+      form.headscaleLoginServer = preflight.headscale.loginServer || "";
+    }
+    if (!form.acmeEmail) form.acmeEmail = state.settings?.acmeEmail || "";
+    populateSetupSelects();
+    writeSetupForm();
+    renderSetupWizard();
+  }
+
+  async function loadSetupPreflight(forceSuggested = false) {
+    elements.setupPreflightRefresh.disabled = true;
+    try {
+      const payload = await api("/api/setup/preflight");
+      state.setupPreflight = payload;
+      if (forceSuggested) {
+        applySetupSuggested(payload, true);
+      }
+      renderSetupWizard();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setSetupError(error.message);
+    } finally {
+      elements.setupPreflightRefresh.disabled = false;
+    }
+  }
+
+  async function openSetupWizard(options = {}) {
+    try {
+      if (options.reset) {
+        const reset = await api("/api/setup/reset", { method: "POST", body: "{}" });
+        state.setupState = reset;
+      }
+      const current = state.setupState || {};
+      state.setupForm = {
+        ...state.setupForm,
+        profile: current.profile || state.setupForm.profile || "manual",
+        adminAccess: current.adminAccess || state.setupForm.adminAccess || "lan",
+        meshPlan: current.meshPlan || state.setupForm.meshPlan || "none",
+        domain: "",
+        acmeEmail: state.setupForm.acmeEmail || state.settings?.acmeEmail || "",
+        cloudflareApiToken: "",
+        labSubnet: "",
+        firewallMode: state.setupForm.firewallMode || "local",
+        allowedInterfaces: "",
+        allowedNetworks: "",
+        natInterface: "",
+        headscaleApiUrl: state.setupPreflight?.headscale?.apiUrl || current.apiUrl || "",
+        headscaleLoginServer: state.setupPreflight?.headscale?.loginServer || "",
+        headscaleApiKey: "",
+      };
+      state.setupPlan = null;
+      state.setupResults = null;
+      state.setupStep = 0;
+      setSetupError("");
+      populateSetupSelects();
+      writeSetupForm();
+      renderSetupWizard();
+      if (!elements.setupWizardDialog.open) elements.setupWizardDialog.showModal();
+      const suggestDefaults = !current.profile;
+      await loadSetupPreflight(suggestDefaults);
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    }
+  }
+
+  function clearSetupSecrets() {
+    state.setupForm.cloudflareApiToken = "";
+    state.setupForm.headscaleApiKey = "";
+    if (elements.setupCloudflareToken) elements.setupCloudflareToken.value = "";
+    if (elements.setupHeadscaleApiKey) elements.setupHeadscaleApiKey.value = "";
+  }
+
+  function closeSetupWizard() {
+    if (elements.setupWizardDialog.open) elements.setupWizardDialog.close();
+    state.setupStep = 0;
+    state.setupPlan = null;
+    state.setupResults = null;
+    clearSetupSecrets();
+    setSetupError("");
+  }
+
+  function setupWarningTitle(code) {
+    const key = `setup.warn.${code}`;
+    const value = t(key);
+    return value === key ? code : value;
+  }
+
+  function renderSetupWarnings(container, warnings) {
+    if (!container) return;
+    container.replaceChildren();
+    const list = Array.isArray(warnings) ? warnings : [];
+    if (list.length === 0) {
+      container.hidden = true;
+      return;
+    }
+    container.hidden = false;
+    for (const warning of list) {
+      const item = document.createElement("div");
+      const severity = warning.severity || "warning";
+      item.className = `dashboard-alert dashboard-alert--${severity === "error" ? "error" : severity === "info" ? "info" : "warning"}`;
+      const strong = document.createElement("strong");
+      strong.textContent = setupWarningTitle(warning.code);
+      item.appendChild(strong);
+      if (warning.detail) {
+        const detail = document.createElement("span");
+        detail.textContent = warning.detail;
+        item.appendChild(detail);
+      }
+      container.appendChild(item);
+    }
+  }
+
+  function setupPill(status) {
+    const pill = document.createElement("span");
+    const tone = status === "ok" || status === "ready" || status === "unchanged" ? "success"
+      : status === "failed" || status === "blocked" ? "danger"
+        : status === "warning" ? "warning"
+          : "loading";
+    pill.className = `status status--${tone}`;
+    const labels = {
+      ok: "setup.result.ok", failed: "setup.result.failed", warning: "setup.result.warning",
+      skipped: "setup.result.skipped", unchanged: "setup.result.unchanged",
+      ready: "setup.actionStatus.ready",
+      blocked: "setup.actionStatus.blocked", manual: "setup.actionStatus.manual",
+    };
+    pill.textContent = t(labels[status] || "setup.result.skipped");
+    return pill;
+  }
+
+  function renderSetupPreflight() {
+    if (!elements.setupPreflightSummary) return;
+    elements.setupPreflightSummary.replaceChildren();
+    const preflight = state.setupPreflight;
+    if (!preflight) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = t("setup.preflightLoading");
+      elements.setupPreflightSummary.appendChild(empty);
+      elements.setupPreflightWarnings.hidden = true;
+      return;
+    }
+    const addCard = (labelKey, value, detail = "") => {
+      const card = document.createElement("div");
+      card.className = "setup-preflight-card";
+      const label = document.createElement("span");
+      label.className = "setup-preflight-card__label";
+      label.textContent = t(labelKey);
+      const strong = document.createElement("strong");
+      strong.textContent = value || "—";
+      card.append(label, strong);
+      if (detail) {
+        const small = document.createElement("small");
+        small.className = "muted";
+        small.textContent = detail;
+        card.appendChild(small);
+      }
+      elements.setupPreflightSummary.appendChild(card);
+    };
+    const pre = "setup.preflight";
+    addCard(`${pre}.host`, preflight.hostname, [preflight.os, preflight.kernel, preflight.arch].filter(Boolean).join(" · "));
+    addCard(`${pre}.network`, t(`setup.network.${preflight.networkClass || "unknown"}`), [preflight.defaultInterface || "—", preflight.wanAddress || "—"].join(" · "));
+    addCard(`${pre}.panel`, preflight.panel?.listenAddr || "—", preflight.panel?.loopbackOnly ? t("setup.preflight.loopbackOnly") : t("setup.preflight.loopbackNo"));
+    const nginx = preflight.nginx || {};
+    addCard(`${pre}.nginx`, nginx.managed ? (nginx.ready ? t("setup.preflight.ready") : t("setup.preflight.notReady")) : t("setup.preflight.disabled"), nginx.lastError || nginx.config || "");
+    const fw = preflight.firewall || {};
+    const fwDetail = fw.supported ? [fw.allowedInterfaces?.join(", "), fw.allowedNetworks?.join(", "), fw.natInterface].filter(Boolean).join(" · ") : "";
+    addCard(`${pre}.firewall`, fw.supported ? (fw.mode || "—") : t("setup.preflight.unsupported"), fwDetail);
+    const ts = preflight.tailscale || {};
+    addCard(`${pre}.tailscale`, ts.installed ? (ts.connected ? t("setup.preflight.connected") : t("setup.preflight.notConnected")) : t("setup.preflight.notInstalled"), (ts.ips || []).join(", "));
+    const hs = preflight.headscale || {};
+    addCard(`${pre}.headscale`, hs.configured ? (hs.connected ? t("setup.preflight.connected") : t("setup.preflight.notConnected")) : t("setup.preflight.disabled"), hs.version || hs.apiUrl || hs.error || "");
+    const wg = preflight.wireguard || {};
+    addCard(`${pre}.wireguard`, wg.supported ? (wg.enabled ? t("setup.preflight.enabled") : t("setup.preflight.disabled")) : t("setup.preflight.unsupported"), wg.interfaceName ? `${wg.interfaceName}:${wg.listenPort || ""}` : "");
+    const wan = preflight.wan || {};
+    addCard(`${pre}.wan`, wan.supported ? (wan.connected ? t("setup.preflight.connected") : t("setup.preflight.notConnected")) : t("setup.preflight.unsupported"), wan.address || wan.interface || "");
+    const interfaceText = (preflight.interfaces || [])
+      .map((iface) => `${iface.name}: ${(iface.addresses || []).join(", ") || "—"}`)
+      .join("\n");
+    if (interfaceText) {
+      addCard(`${pre}.interfaces`, t("setup.preflight.detectedInterfaces"), interfaceText);
+      const lastCard = elements.setupPreflightSummary.lastElementChild;
+      if (lastCard) lastCard.classList.add("setup-preflight-card--wide");
+      const small = lastCard?.querySelector("small");
+      if (small) small.style.whiteSpace = "pre-line";
+    }
+    renderSetupWarnings(elements.setupPreflightWarnings, preflight.warnings || []);
+  }
+
+  function renderSetupPlan() {
+    if (!elements.setupPlanActions) return;
+    elements.setupPlanActions.replaceChildren();
+    elements.setupPlanWarnings.hidden = true;
+    const plan = state.setupPlan;
+    if (!plan) return;
+    elements.setupReviewSummary.textContent = `${t(`setup.profile.${plan.profile}`)} · ${t(`setup.admin.${plan.adminAccess}`)} · ${t(`setup.mesh.${plan.meshPlan}`)}${plan.firewallMode && plan.firewallMode !== "keep" ? ` · ${t(`setup.firewallMode.${plan.firewallMode === "vpn" ? "private" : plan.firewallMode}`)}` : ""}`;
+    renderSetupWarnings(elements.setupPlanWarnings, plan.warnings || []);
+    for (const action of (plan.actions || [])) {
+      const item = document.createElement("div");
+      item.className = "setup-plan-item";
+      item.appendChild(setupPill(action.status));
+      const text = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = t(`setup.action.${action.id}`);
+      text.appendChild(strong);
+      if (action.detail) {
+        const detail = document.createElement("small");
+        detail.className = "muted";
+        detail.textContent = action.detail;
+        text.appendChild(detail);
+      }
+      item.appendChild(text);
+      elements.setupPlanActions.appendChild(item);
+    }
+    elements.setupApplyButton.disabled = (plan.warnings || []).some((warning) => warning.severity === "error");
+  }
+
+  async function loadSetupPlan() {
+    const payload = await api("/api/setup/plan", { method: "POST", body: JSON.stringify(setupPayload()) });
+    state.setupPlan = payload;
+  }
+
+  function renderSetupResults() {
+    if (!elements.setupResultList) return;
+    elements.setupResultList.replaceChildren();
+    const results = state.setupResults;
+    if (!results) return;
+    for (const result of (results.results || [])) {
+      const item = document.createElement("div");
+      item.className = "setup-plan-item";
+      item.appendChild(setupPill(result.status));
+      const text = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = t(`setup.action.${result.id}`);
+      text.appendChild(strong);
+      if (result.detail) {
+        const detail = document.createElement("small");
+        detail.className = "muted";
+        detail.textContent = result.detail;
+        text.appendChild(detail);
+      }
+      item.appendChild(text);
+      elements.setupResultList.appendChild(item);
+    }
+    renderSetupWarnings(elements.setupResultWarnings, results.warnings || []);
+    const pending = Boolean(results.securePending);
+    elements.setupPendingBox.hidden = !pending;
+    if (pending) {
+      elements.setupPendingDeadline.textContent = results.pendingDeadline
+        ? t("setup.pendingDeadline", { time: formatHsTime(results.pendingDeadline) })
+        : "";
+    }
+  }
+
+  function renderSetupWizard() {
+    const steps = [
+      elements.setupStepWelcome, elements.setupStepPreflight, elements.setupStepAccess,
+      elements.setupStepMesh, elements.setupStepFirewall, elements.setupStepReview,
+      elements.setupStepResults,
+    ];
+    steps.forEach((step, index) => {
+      if (step) step.hidden = index !== state.setupStep;
+    });
+    const total = 6;
+    if (state.setupStep >= 6) {
+      elements.setupWizardProgress.textContent = t("setup.progressDone");
+    } else {
+      elements.setupWizardProgress.textContent = t("setup.progress", { current: state.setupStep + 1, total });
+    }
+    elements.setupBackButton.hidden = state.setupStep === 0 || state.setupStep >= 6;
+    elements.setupNextButton.hidden = state.setupStep >= 5;
+    elements.setupApplyButton.hidden = state.setupStep !== 5;
+    elements.setupFinishButton.hidden = state.setupStep !== 6;
+    elements.setupSkipButton.hidden = state.setupStep >= 6;
+    elements.setupWizardTitle.textContent = state.setupStep === 6 ? t("setup.doneTitle") : t("setup.title");
+    updateSetupProfileHint();
+    renderSetupAccessNote();
+    renderSetupMeshFields();
+    renderSetupPreflight();
+    if (state.setupStep === 5) renderSetupPlan();
+    if (state.setupStep === 6) renderSetupResults();
+  }
+
+  function setupGoToStep(step) {
+    state.setupStep = Math.max(0, Math.min(6, step));
+    setSetupError("");
+    renderSetupWizard();
+  }
+
+  async function setupNextStep() {
+    readSetupForm();
+    setSetupError("");
+    if (state.setupStep < 0 || state.setupStep >= 5) return;
+    if (state.setupStep === 0 && !state.setupForm.profile) {
+      setSetupError(t("setup.profileRequired"));
+      return;
+    }
+    if (state.setupStep === 4) {
+      elements.setupNextButton.disabled = true;
+      try {
+        await loadSetupPlan();
+        setupGoToStep(5);
+      } catch (error) {
+        if (error.status === 401) {
+          showLogin();
+          return;
+        }
+        setSetupError(error.message);
+      } finally {
+        elements.setupNextButton.disabled = false;
+      }
+      return;
+    }
+    setupGoToStep(state.setupStep + 1);
+  }
+
+  async function applySetupWizard() {
+    if (state.setupLoading) return;
+    readSetupForm();
+    setSetupError("");
+    elements.setupPlanError.hidden = true;
+    state.setupLoading = true;
+    elements.setupApplyButton.disabled = true;
+    elements.setupApplyButton.textContent = t("setup.applying");
+    try {
+      const payload = await api("/api/setup/apply", { method: "POST", body: JSON.stringify(setupPayload()) });
+      state.setupResults = payload;
+      state.setupPlan = null;
+      clearSetupSecrets();
+      setupGoToStep(6);
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      elements.setupPlanError.textContent = error.message;
+      elements.setupPlanError.hidden = false;
+    } finally {
+      state.setupLoading = false;
+      elements.setupApplyButton.disabled = false;
+      elements.setupApplyButton.textContent = t("setup.apply");
+    }
+  }
+
+  async function confirmSetupFirewall() {
+    elements.setupConfirmFirewall.disabled = true;
+    try {
+      await api("/api/firewall/secure/confirm", { method: "POST", body: "{}" });
+      if (state.setupResults) state.setupResults.securePending = false;
+      elements.setupPendingBox.hidden = true;
+      showToast(t("fw.confirmedToast"), "success");
+      await loadFirewall();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      showToast(error.message, "error");
+    } finally {
+      elements.setupConfirmFirewall.disabled = false;
+    }
+  }
+
+  async function finishSetupWizard() {
+    try {
+      const payload = await api("/api/setup/complete", { method: "POST", body: JSON.stringify({ skipped: false }) });
+      state.setupState = payload;
+      closeSetupWizard();
+      showToast(t("setup.appliedToast"), "success");
+      await loadAll();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setSetupError(error.message);
+    }
+  }
+
+  async function skipSetupWizard() {
+    try {
+      const payload = await api("/api/setup/complete", { method: "POST", body: JSON.stringify({ skipped: true }) });
+      state.setupState = payload;
+      closeSetupWizard();
+      showToast(t("setup.skippedToast"), "info");
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        return;
+      }
+      setSetupError(error.message);
     }
   }
 
@@ -4818,6 +5467,30 @@
   elements.settingsClearCloudflareToken.addEventListener("change", syncSettingsClearToken);
   elements.settingsEdgeSshCopy.addEventListener("click", copySettingsEdgeSshCommand);
   elements.settingsEdgeSshRotate.addEventListener("click", rotateSettingsEdgeSshKey);
+  elements.settingsSetupWizardButton.addEventListener("click", () => openSetupWizard({ reset: true }));
+  elements.setupSkipButton.addEventListener("click", skipSetupWizard);
+  elements.setupBackButton.addEventListener("click", () => setupGoToStep(Math.max(0, state.setupStep - 1)));
+  elements.setupNextButton.addEventListener("click", setupNextStep);
+  elements.setupApplyButton.addEventListener("click", applySetupWizard);
+  elements.setupFinishButton.addEventListener("click", finishSetupWizard);
+  elements.setupPreflightRefresh.addEventListener("click", () => loadSetupPreflight(false));
+  elements.setupUseSuggested.addEventListener("click", () => applySetupSuggested(state.setupPreflight, true));
+  elements.setupConfirmFirewall.addEventListener("click", confirmSetupFirewall);
+  elements.setupProfile.addEventListener("change", () => {
+    readSetupForm();
+    updateSetupProfileHint();
+  });
+  elements.setupMeshPlan.addEventListener("change", () => {
+    readSetupForm();
+    renderSetupMeshFields();
+  });
+  elements.setupAdminAccess.addEventListener("change", () => {
+    readSetupForm();
+    renderSetupAccessNote();
+  });
+  elements.setupWizardDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+  });
   elements.addAccessListButton.addEventListener("click", () => openAccessListDialog());
   elements.addFirstAccessListButton.addEventListener("click", () => openAccessListDialog());
   elements.addAccessListClientButton.addEventListener("click", () => addAccessListClientRow());
@@ -4974,6 +5647,7 @@
       }
       showDashboard();
       await loadAll();
+      maybeOpenSetupWizard();
       window.setInterval(() => {
         if (!elements.dashboardView.hidden && state.activeSection === "overview" && !state.dashboardLoading) {
           loadDashboard({ silent: true });

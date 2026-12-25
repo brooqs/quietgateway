@@ -63,6 +63,7 @@ type Options struct {
 	Headscale         *headscale.Service
 	Mesh              *mesh.Service
 	NodeHub           *nodehub.Service
+	ListenAddr        string
 }
 
 // Server exposes the embedded API and web UI.
@@ -90,6 +91,7 @@ type Server struct {
 	headscale           *headscale.Service
 	mesh                *mesh.Service
 	nodeHub             *nodehub.Service
+	listenAddr          string
 	dashboard           dashboardState
 }
 
@@ -140,6 +142,7 @@ func New(options Options) *Server {
 		headscale:           options.Headscale,
 		mesh:                options.Mesh,
 		nodeHub:             options.NodeHub,
+		listenAddr:          options.ListenAddr,
 	}
 }
 
@@ -155,6 +158,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", s.withStateChange(s.handleLogout))
 	mux.HandleFunc("GET /api/auth/me", s.requireAuth(s.handleCurrentUser))
 	mux.HandleFunc("POST /api/auth/password", s.requireAuth(s.withStateChange(s.handleChangePassword)))
+
+	mux.HandleFunc("GET /api/setup/state", s.requireAuth(s.requirePasswordChanged(s.handleGetSetupState)))
+	mux.HandleFunc("GET /api/setup/preflight", s.requireAuth(s.requirePasswordChanged(s.handleSetupPreflight)))
+	mux.HandleFunc("POST /api/setup/plan", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleSetupPlan))))
+	mux.HandleFunc("POST /api/setup/apply", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleSetupApply))))
+	mux.HandleFunc("POST /api/setup/complete", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleSetupComplete))))
+	mux.HandleFunc("POST /api/setup/reset", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleSetupReset))))
 
 	mux.HandleFunc("GET /api/proxy-hosts", s.requireAuth(s.requirePasswordChanged(s.handleListProxyHosts)))
 	mux.HandleFunc("POST /api/proxy-hosts", s.requireAuth(s.requirePasswordChanged(s.withStateChange(s.handleCreateProxyHost))))

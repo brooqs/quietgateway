@@ -117,15 +117,17 @@ See [`RECIPES.md`](RECIPES.md) for the proposed manifest format and safety model
 - Execution through the node agent or managed SSH with per-node locks, timeouts, redacted logs, audit entries and dry-run mode
 - Opt-in scheduled maintenance windows, node groups, approval flow and rollback hints for elevated/destructive recipes
 
-## Phase 9 — First-run setup wizard (planned)
+## Phase 9 — First-run setup wizard (MVP completed; guided VPS automation planned)
 
-See [`SETUP-WIZARD.md`](SETUP-WIZARD.md) for the full design draft.
+See [`SETUP-WIZARD.md`](SETUP-WIZARD.md) for the design and delivery phases.
 
-- Ask where QuietGateway will run (CGNAT lab, public VPS, LAN with port forwarding, existing tailnet) and how the administrator will reach the panel
-- Read-only host/network preflight: interfaces, WAN/CGNAT detection, Nginx/nftables/pppd/Tailscale availability and admin-path safety checks
-- Profile-based presets for admin access/TLS, Headscale/Tailscale connection, firewall trusted interfaces/NAT and optional WireGuard
-- Preview-before-apply review with per-section results, resumable state, idempotent re-run and safe rollback/confirmation rules
-- Guided Headscale onboarding: connect an existing control plane, mint a node key, advertise/approve a lab subnet; later phase automates Headscale installation on a VPS over SSH
+- Ask where QuietGateway will run (CGNAT lab, public VPS, LAN with port forwarding, existing tailnet, manual) and how the administrator will reach the panel (completed)
+- Read-only host/network preflight: interfaces, WAN/CGNAT detection, Nginx/nftables/pppd/Tailscale availability and admin-path safety checks (completed)
+- Profile-based presets for admin access/TLS settings, Headscale/Tailscale connection, firewall trusted interfaces/NAT and optional WireGuard guidance (completed)
+- Preview-before-apply review with per-section results, resumable profile state, idempotent re-run and safe rollback/confirmation rules (completed)
+- Wizard-admin lockout guards block unsafe private-mode combinations before any change; WAN/default-route interfaces can never be trusted (completed)
+- Connect an existing Headscale and advertise/approve a lab subnet from the wizard (completed)
+- Guided new-Headscale VPS onboarding: SSH preflight, install/configure Headscale and TLS, mint API key and verify a client join (planned W4)
 
 ## Quality gates
 

@@ -1,8 +1,10 @@
-# First-run setup wizard (design draft)
+# First-run setup wizard
 
-People setting up a homelab behind CGNAT often get stuck on the Headscale/Tailscale part, TLS/domains and firewall safety. This document describes a first-run **Setup Wizard** for QuietGateway that asks where the product will run, detects the host environment, and prepares profile-specific network, TLS, mesh and firewall presets.
+People setting up a homelab behind CGNAT often get stuck on the Headscale/Tailscale part, TLS/domains and firewall safety. This document describes the first-run **Setup Wizard** for QuietGateway that asks where the product will run, detects the host environment, and prepares profile-specific network, TLS, mesh and firewall presets.
 
 The wizard is opt-in and preview-first: no external port, firewall mode or mesh change is applied without a clear review screen and confirmation.
+
+> **Implementation status:** the W0–W3 MVP is implemented — profile/admin/mesh questions, read-only preflight, preview plan, Headscale connection, lab-subnet advertise/approve, ACME/Cloudflare settings, firewall allowances/mode with admin-lockout guards, per-section results, idempotent re-run and Settings re-open. Guided new-Headscale VPS automation (W4), the ACL starter checklist and in-wizard node registration/key minting remain planned; use the Headscale page for those today.
 
 ## Goals
 

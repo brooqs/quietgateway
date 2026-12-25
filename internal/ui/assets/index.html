@@ -421,6 +421,14 @@
             </div>
             <p id="settingsEdgeSshError" class="form-error" role="alert" hidden></p>
           </div>
+
+          <div class="panel settings-card">
+            <h3 data-i18n="settings.setupWizardTitle">Setup wizard</h3>
+            <p class="muted" data-i18n="settings.setupWizardDescription">Re-run the first-run guide to review the deployment profile, admin access, mesh and firewall presets. Existing configuration is not deleted.</p>
+            <div class="dialog__actions dialog__actions--start">
+              <button id="settingsSetupWizardButton" class="button button--secondary" type="button" data-i18n="settings.setupWizardButton">Open setup wizard</button>
+            </div>
+          </div>
         </section>
 
         <section id="wireguardSection" class="content" aria-labelledby="pageTitle" hidden>
@@ -1506,6 +1514,152 @@
         <div class="dialog__actions dialog__actions--start">
           <button id="wgPeerConfigDownload" class="button button--secondary" type="button" data-i18n="wg.download">.conf indir</button>
           <button id="wgPeerConfigClose" class="button button--primary" type="button" data-i18n="wg.savedConfirm">Kaydettim, kapat</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="setupWizardDialog" class="dialog dialog--wide setup-wizard">
+      <div class="dialog__body setup-wizard__body">
+        <div class="dialog__header">
+          <div>
+            <p class="eyebrow" data-i18n="setup.eyebrow">Initial setup</p>
+            <h2 id="setupWizardTitle" data-i18n="setup.title">Setup wizard</h2>
+          </div>
+          <span id="setupWizardProgress" class="setup-progress"></span>
+        </div>
+
+        <div id="setupStepWelcome" class="setup-step">
+          <p class="muted" data-i18n="setup.welcomeText">Tell QuietGateway where it runs and how you reach the panel. The wizard detects the host, suggests safe defaults and applies only after you review the plan.</p>
+          <div class="form-grid">
+            <label class="form-grid__full">
+              <span data-i18n="setup.profile">Where will QuietGateway run?</span>
+              <select id="setupProfile"></select>
+              <small id="setupProfileHint" class="muted"></small>
+            </label>
+            <label>
+              <span data-i18n="setup.adminAccess">How will you reach the panel?</span>
+              <select id="setupAdminAccess"></select>
+            </label>
+            <label>
+              <span data-i18n="setup.meshPlan">Mesh / remote access plan</span>
+              <select id="setupMeshPlan"></select>
+            </label>
+          </div>
+          <div class="notice" data-i18n="setup.welcomeNote">Nothing is applied until the review step. You can skip the wizard and reopen it later from Settings.</div>
+        </div>
+
+        <div id="setupStepPreflight" class="setup-step" hidden>
+          <div class="setup-preflight-toolbar">
+            <p class="muted" data-i18n="setup.preflightHelp">Read-only host check: interfaces, WAN/CGNAT state, Nginx, firewall, Tailscale/Headscale and WAN services.</p>
+            <div class="section-actions">
+              <button id="setupPreflightRefresh" class="button button--secondary button--small" type="button" data-i18n="setup.refresh">Refresh</button>
+              <button id="setupUseSuggested" class="button button--secondary button--small" type="button" data-i18n="setup.useSuggested">Use suggested settings</button>
+            </div>
+          </div>
+          <div id="setupPreflightSummary" class="setup-preflight-grid"></div>
+          <div id="setupPreflightWarnings" class="dashboard-alerts" hidden></div>
+        </div>
+
+        <div id="setupStepAccess" class="setup-step" hidden>
+          <p class="muted" data-i18n="setup.accessHelp">Optionally configure TLS/ACME settings for your public domains. Listener changes require a service restart and are only shown as guidance.</p>
+          <div class="form-grid">
+            <label>
+              <span data-i18n="setup.domain">Public domain (optional)</span>
+              <input id="setupDomain" type="text" maxlength="253" placeholder="gateway.example.com" autocomplete="off">
+            </label>
+            <label>
+              <span data-i18n="setup.acmeEmail">ACME email (optional)</span>
+              <input id="setupAcmeEmail" type="email" maxlength="254" autocomplete="off">
+            </label>
+            <label class="form-grid__full">
+              <span data-i18n="setup.cloudflareToken">Cloudflare API token (optional)</span>
+              <input id="setupCloudflareToken" type="password" maxlength="4096" autocomplete="new-password">
+              <small data-i18n="setup.cloudflareTokenHelp">Write-only. Leave blank to keep the existing token or environment value unchanged.</small>
+            </label>
+          </div>
+          <p id="setupAccessNote" class="notice"></p>
+        </div>
+
+        <div id="setupStepMesh" class="setup-step" hidden>
+          <p class="muted" data-i18n="setup.meshIntro">Connect an existing Headscale/Tailscale control plane or prepare a lab subnet. You can generate client keys and approve routes later from the Headscale page.</p>
+          <div class="form-grid">
+            <label class="form-grid__full" id="setupLabSubnetWrapper" hidden>
+              <span data-i18n="setup.labSubnet">Lab subnet to advertise (optional)</span>
+              <input id="setupLabSubnet" type="text" maxlength="64" placeholder="172.16.128.0/24" autocomplete="off">
+            </label>
+            <div class="form-grid__full setup-headscale-fields" id="setupHeadscaleFields" hidden>
+              <span class="setup-field-title" data-i18n="setup.headscaleTitle">Headscale connection</span>
+              <div class="form-grid">
+                <label>
+                  <span data-i18n="setup.headscaleApiUrl">API URL</span>
+                  <input id="setupHeadscaleApiUrl" type="url" maxlength="255" placeholder="http://100.64.0.6:8443" autocomplete="off">
+                </label>
+                <label>
+                  <span data-i18n="setup.headscaleLoginServer">Login server</span>
+                  <input id="setupHeadscaleLoginServer" type="url" maxlength="255" placeholder="https://s.dhy.tr" autocomplete="off">
+                </label>
+                <label class="form-grid__full">
+                  <span data-i18n="setup.headscaleApiKey">API key</span>
+                  <input id="setupHeadscaleApiKey" type="password" maxlength="512" autocomplete="new-password">
+                  <small id="setupHeadscaleKeyHint" class="muted"></small>
+                </label>
+              </div>
+            </div>
+          </div>
+          <p id="setupMeshNote" class="notice" data-i18n="setup.meshNote">Headscale automation on a new VPS is planned for a later wizard phase; for now connect an existing Headscale or use the Tailscale CLI setup.</p>
+        </div>
+
+        <div id="setupStepFirewall" class="setup-step" hidden>
+          <p class="muted" data-i18n="setup.firewallIntro">Preview and apply a safe firewall starting point. Trusted interfaces are accepted wholesale; never add your WAN/default-route interface.</p>
+          <div class="form-grid">
+            <label>
+              <span data-i18n="setup.firewallMode">Starting firewall mode</span>
+              <select id="setupFirewallMode"></select>
+            </label>
+            <label>
+              <span data-i18n="setup.natInterface">NAT interface (WAN, optional)</span>
+              <input id="setupNatInterface" type="text" maxlength="15" placeholder="ppp0" autocomplete="off">
+            </label>
+            <label class="form-grid__full">
+              <span data-i18n="setup.allowedInterfaces">Trusted interfaces</span>
+              <input id="setupAllowedInterfaces" type="text" placeholder="ens18, tailscale0" autocomplete="off">
+            </label>
+            <label class="form-grid__full">
+              <span data-i18n="setup.allowedNetworks">Trusted networks (CIDR)</span>
+              <textarea id="setupAllowedNetworks" rows="3" placeholder="172.16.128.0/24&#10;100.64.0.0/10"></textarea>
+            </label>
+          </div>
+          <div class="notice notice--warning" data-i18n="setup.firewallNote">Private mode starts a 5-minute confirmation window and rolls back automatically if not confirmed. Keep a LAN/Tailscale path available before changing firewall modes.</div>
+        </div>
+
+        <div id="setupStepReview" class="setup-step" hidden>
+          <p id="setupReviewSummary" class="muted"></p>
+          <div id="setupPlanWarnings" class="dashboard-alerts" hidden></div>
+          <div id="setupPlanActions" class="setup-plan-list"></div>
+          <p id="setupPlanError" class="form-error" role="alert" hidden></p>
+        </div>
+
+        <div id="setupStepResults" class="setup-step" hidden>
+          <p class="muted" data-i18n="setup.resultsHelp">Review what changed. Sections marked skipped or failed can be applied later from their page; your existing configuration was not deleted.</p>
+          <div id="setupResultList" class="setup-plan-list"></div>
+          <div id="setupResultWarnings" class="dashboard-alerts" hidden></div>
+          <div id="setupPendingBox" class="notice notice--warning" hidden>
+            <p data-i18n="setup.pendingText">Private firewall mode is waiting for confirmation. Confirm before the deadline or it rolls back to local mode.</p>
+            <p id="setupPendingDeadline" class="muted"></p>
+            <button id="setupConfirmFirewall" class="button button--primary" type="button" data-i18n="setup.confirmFirewall">Confirm firewall</button>
+          </div>
+        </div>
+
+        <p id="setupWizardError" class="form-error" role="alert" hidden></p>
+
+        <div class="dialog__actions setup-wizard__actions">
+          <button id="setupSkipButton" class="button button--ghost" type="button" data-i18n="setup.skip">Skip for now</button>
+          <div class="setup-wizard__nav">
+            <button id="setupBackButton" class="button button--secondary" type="button" data-i18n="setup.back">Back</button>
+            <button id="setupNextButton" class="button button--primary" type="button" data-i18n="setup.next">Continue</button>
+            <button id="setupApplyButton" class="button button--primary" type="button" data-i18n="setup.apply" hidden>Apply</button>
+            <button id="setupFinishButton" class="button button--primary" type="button" data-i18n="setup.finish" hidden>Finish</button>
+          </div>
         </div>
       </div>
     </dialog>

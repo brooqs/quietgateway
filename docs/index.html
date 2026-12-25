@@ -347,7 +347,7 @@ make build
         <div class="section-head">
           <span class="eyebrow" data-i18n="road.eyebrow">Roadmap</span>
           <h2 data-i18n="road.title">Where it's going</h2>
-          <p data-i18n="road.lead">Most of the gateway roadmap is shipped in v0.9.3: proxy, firewall, WAN, mesh, edge fleet, dashboard and history. Next up: 1.0 polish with API tokens, RBAC and auditability, a first-run setup wizard for profile-based CGNAT/VPS/Tailscale onboarding, Proxmox VE monitoring, a focused Docker app provisioner and a shared recipe library for fleet maintenance.</p>
+          <p data-i18n="road.lead">Most of the gateway roadmap is shipped in v0.9.3: proxy, firewall, WAN, mesh, edge fleet, dashboard and history. The first-run setup wizard MVP is now implemented for profile-based CGNAT/VPS/tailnet onboarding (connect existing Headscale, advertise a lab subnet, safe firewall presets). Next up: 1.0 polish with API tokens, RBAC and auditability, guided Headscale installation on a new VPS, Proxmox VE monitoring, a focused Docker app provisioner and a shared recipe library for fleet maintenance.</p>
         </div>
         <div class="timeline">
           <div class="tl-item done">
@@ -427,11 +427,11 @@ make build
               <p data-i18n="road.m10.text">Track pending updates and reboot requirements across the fleet, then run shareable, versioned recipes (check / apply / verify) for updates, installs, backups and maintenance. A gated community recipe gallery with checksums, dry-run, audit logs and opt-in schedules lives on the website.</p>
             </div>
           </div>
-          <div class="tl-item planned">
+          <div class="tl-item done">
             <span class="tl-dot"></span>
             <div>
               <h3 data-i18n="road.m11.title">First-run setup wizard</h3>
-              <p data-i18n="road.m11.text">Tell QuietGateway where it runs — CGNAT homelab, public VPS, LAN with port forwarding or an existing tailnet — and get safe profile presets for admin access, TLS, Headscale/Tailscale mesh, firewall/NAT and optional WireGuard. Host preflight, preview-before-apply, guided Headscale connection and later a VPS Headscale installer.</p>
+              <p data-i18n="road.m11.text">Tell QuietGateway where it runs — CGNAT homelab, public VPS, LAN with port forwarding or an existing tailnet — and get safe profile presets for admin access, TLS, Headscale/Tailscale mesh, firewall/NAT and optional WireGuard. Host preflight, preview-before-apply, lockout guards, idempotent apply and Settings re-open are live; guided Headscale installation on a new VPS is the next phase.</p>
             </div>
           </div>
         </div>

@@ -213,6 +213,7 @@ func run() error {
 		Headscale:         headscaleService,
 		Mesh:              meshService,
 		NodeHub:           nodeHubService,
+		ListenAddr:        cfg.ListenAddr,
 	})
 	appServer.StartDashboardCollector(ctx)
 	startCertificateRenewal(ctx, appServer, logger)

@@ -9,6 +9,22 @@ This guide walks through every section of the QuietGateway panel. The UI is avai
 - **Theme** can be **Auto**, **Light** or **Dark**. Auto follows the operating system preference live; the choice is stored in the browser and applied before styles load so the panel opens without a light/dark flash.
 - Chrome is blocked from caching; the sidebar shows the UI version and a version mismatch automatically refreshes stale tabs.
 
+## First-run setup wizard
+
+On a fresh installation the setup wizard opens automatically after the mandatory first password change. The same wizard can be reopened any time from **Settings → Setup wizard**; reopening never deletes existing configuration.
+
+The wizard is preview-first:
+
+1. **Welcome** — choose where QuietGateway runs (**CGNAT lab**, **public VPS**, **LAN with port forwarding**, **existing tailnet** or **manual**), how you reach the panel (**LAN**, **tailnet**, **public HTTPS** or **loopback/SSH tunnel**) and the mesh plan.
+2. **Environment check** — read-only host preflight: interfaces and addresses, default-route/WAN and CGNAT/private/public classification, panel listener, Nginx readiness, firewall mode/trusted allowances, Tailscale/Headscale state, WireGuard and PPPoE WAN status. **Use suggested settings** fills a safe preset; WAN/default-route interfaces are never suggested as trusted.
+3. **Admin access & TLS** — optional public domain guidance, ACME email and write-only Cloudflare API token. Listener changes are shown as guidance and never restart the service unattended.
+4. **Mesh / Headscale** — connect an existing Headscale (API URL, login server and API key stored as a `0600` secret and never returned), or keep an existing tailnet. Optionally advertise a lab subnet; the wizard calls `tailscale set --advertise-routes` preserving existing routes and auto-approves the new route when Headscale is configured.
+5. **Firewall & safety** — choose the starting mode (`keep`, `local`, `private`/VPN or `public`) and preview trusted interfaces, trusted CIDR networks and NAT interface. Private mode keeps the 5-minute confirmation/rollback window. The plan blocks unsafe combinations before applying anything: trusting a WAN/default-route interface, invalid firewall allowances, or a private-mode admin path that would be cut off (for example public HTTPS admin access, or tailnet access without a connected and trusted `tailscale0`).
+6. **Review & apply** — review every planned action and warning. Apply runs each section through its existing validated service and reports `applied`, `unchanged`, `warning`, `failed` or `skipped` per section. Private mode shows the pending deadline and a **Confirm firewall** button; if it is not confirmed the firewall rolls back to local automatically.
+7. **Finish** — records completion in the non-secret `setup_wizard` setting. Skipping the wizard keeps it incomplete until you finish or skip explicitly, and you can reopen it from Settings.
+
+The wizard never stores tokens or SSH credentials in its state. It is safe to run again: unchanged selections are reported as **unchanged**.
+
 ## Dashboard (Overview)
 
 The **Overview** page opens first after login and is assembled by a background collector:
@@ -238,6 +254,7 @@ The firewall's NAT interface should match the WAN PPP interface (for example `pp
 - **ACME and Cloudflare**: default ACME email, Let's Encrypt staging toggle, ACME DNS resolvers (one per line), Cloudflare API token (write-only; status shows environment/stored/none; clear stored token to fall back to environment).
 - **System information**: version, data directory, Nginx management state, main/generated config paths, upstream TLS verification.
 - **Edge Node Management SSH Key**: public key, copyable authorized_keys install command and rotate button.
+- **Setup wizard**: reopen the first-run guide to review the deployment profile, admin access, mesh and firewall presets without deleting existing configuration.
 
 Settings persist in SQLite except secrets which are stored as `0600` files under `<data-dir>/secrets`.
 
